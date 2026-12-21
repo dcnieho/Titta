@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61", "wheel", "pybind11>=2.10.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "TittaPy"
+version = "2.1.0"
+authors = [
+    { name = "Diederick C. Niehorster", email = "diederick_c.niehorster@humlab.lu.se" },
+]
+description = "Interface to Tobii eye trackers using Tobii Pro SDK"
+readme = { file = "README.md", content-type = "text/markdown" }
+requires-python = ">=3.8"
+keywords = ["Tobii", "PsychoPy", "Eye-tracking"]
+dependencies = ["numpy"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Software Development :: Libraries",
+    "Environment :: MacOS X",
+    "Environment :: Win32 (MS Windows)",
+    "Environment :: X11 Applications",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS :: MacOS X",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: C++",
+]
+
+[project.urls]
+Homepage = "https://github.com/dcnieho/Titta"

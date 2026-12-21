@@ -12,12 +12,6 @@ import platform
 isOSX = sys.platform.startswith("darwin")
 isAppleSilicon = isOSX and 'arm64' in platform.uname().version.lower()
 
-__version__ = '2.1.0'
-
-with open('README.md') as f:
-    readme = f.read()
-
-
 class get_pybind_include(object):
     """Helper class to determine the pybind11 include path
 
@@ -118,32 +112,6 @@ class BuildExt(build_ext):
                 os.system('install_name_tool -change @rpath/libtobii_research.dylib @rpath/libtobii_research.1.dylib ' + ext_path)
 
 setup(
-    name='TittaLSLPy',
-    version=__version__,
-    author='Diederick C. Niehorster',
-    author_email='diederick_c.niehorster@humlab.lu.se',
-    url='https://github.com/dcnieho/Titta',
-    description='Interface for streaming and receiving Tobii eye tracker data using Lab Streaming Layer',
-    keywords="Tobii PsychoPy Eye-tracking streaming remote LSL",
-    long_description=readme,
-    long_description_content_type = 'text/markdown',
     ext_modules=ext_modules,
-    python_requires=">=3.8",
-    setup_requires=['pybind11>=2.10.1'],  # this fixes problem if c++23 std::forward_like is available that i ran into
-    install_requires=['numpy',f'TittaPy=={__version__}'],
     cmdclass={'build_ext': BuildExt},
-    classifiers=[
-        'Development Status :: 5 - Production/Stable',
-        'Intended Audience :: Science/Research',
-        'Topic :: Scientific/Engineering',
-        'Topic :: Software Development :: Libraries',
-        'Environment :: MacOS X',
-        'Environment :: Win32 (MS Windows)',
-        'Environment :: X11 Applications',
-        'Operating System :: Microsoft :: Windows',
-        'Operating System :: MacOS :: MacOS X',
-        'Operating System :: POSIX :: Linux',
-        'Programming Language :: Python :: 3',
-        'Programming Language :: C++',
-    ]
 )
