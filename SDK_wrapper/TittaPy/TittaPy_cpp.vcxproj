@@ -59,9 +59,9 @@
       <WarningLevel>Level3</WarningLevel>
       <Optimization>Disabled</Optimization>
       <SDLCheck>true</SDLCheck>
-      <AdditionalIncludeDirectories>..;../deps/include;../deps/include/SDKv2;$(PYTHON_ROOT)\include;$(PYTHON_ROOT)\Lib\site-packages\pybind11\include</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..;../deps/include;../deps/include/SDKv2;$(PYTHON_ROOT)\include;$(PYTHON_ROOT)\Lib\site-packages\nanobind\include;$(PYTHON_ROOT)\Lib\site-packages\nanobind\ext\robin_map\include</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpplatest</LanguageStandard>
-      <PreprocessorDefinitions>_WINDLL;_DEBUG;TOBII_SDK_MAJOR_VERSION=2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_WINDLL;_DEBUG;TOBII_SDK_MAJOR_VERSION=2;NB_DOMAIN=titta_v2_d;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalOptions>/bigobj %(AdditionalOptions)</AdditionalOptions>
       <ConformanceMode>true</ConformanceMode>
     </ClCompile>
@@ -83,9 +83,9 @@
       <Optimization>MaxSpeed</Optimization>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
-      <AdditionalIncludeDirectories>..;../deps/include;../deps/include/SDKv2;$(PYTHON_ROOT)\include;$(PYTHON_ROOT)\Lib\site-packages\pybind11\include</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..;../deps/include;../deps/include/SDKv2;$(PYTHON_ROOT)\include;$(PYTHON_ROOT)\Lib\site-packages\nanobind\include;$(PYTHON_ROOT)\Lib\site-packages\nanobind\ext\robin_map\include</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpplatest</LanguageStandard>
-      <PreprocessorDefinitions>_WINDLL;NDEBUG;TOBII_SDK_MAJOR_VERSION=2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_WINDLL;NDEBUG;NB_COMPACT_ASSERTIONS;TOBII_SDK_MAJOR_VERSION=2;NB_DOMAIN=titta_v2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <SDLCheck>true</SDLCheck>
     </ClCompile>
@@ -103,6 +103,8 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="TittaPy.cpp" />
+    <ClCompile Include="$(PYTHON_ROOT)\Lib\site-packages\nanobind\src\nb_combined.cpp" />
+    <ClInclude Include="titta_python_helpers.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\.github\dependabot.yml" />

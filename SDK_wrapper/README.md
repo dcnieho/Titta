@@ -35,11 +35,11 @@ To update the Tobii Pro C SDK used to build Titta against, you need to manually 
 4. The Windows `tobii_research_v2.lib` link library generated in step 1 is placed in `\SDK_wrapper\deps\lib`.
 5. The \*.dll and \*.so files are placed in the respective output directories, `\SDK_wrapper\TittaMex\64\Windows` and `\SDK_wrapper\TittaMex\64\Linux`, respectively. For Linux, create symbolic links of `tobii_research.so.2.x.x` to `tobii_research.so.2` and `tobii_research.so`.
 
-### [PsychoPy](https://www.psychopy.org/) and [PyBind11](https://github.com/pybind/pybind11)
-Please note that the code for the Python wrapper is currently not actively maintained and will not build as is now. However, assuming its updated, the following steps will build the code:
+### [PsychoPy](https://www.psychopy.org/) and [nanobind](https://github.com/wjakob/nanobind)
+The Python wrapper is built as a native extension. The following steps configure Visual Studio to use the same Python environment and nanobind headers as the packaging build:
 1. Make sure the PsychoPy version you want to work with is installed.
 2. Make sure the `PYTHON_ROOT` environment variable is set to the location of your PsychoPy installation.
-3. Install PyBind11: in the root folder of your PsychoPy installation, execute `python -m pip install pybind11`. Alternatively, install pybind11 through a package manager like vcpkg.
+3. Install nanobind 3.1 or newer in the root folder of your PsychoPy installation: execute `python -m pip install "nanobind>=3.1.0"`.
 4. As per [here](https://docs.microsoft.com/en-us/visualstudio/python/working-with-c-cpp-python-in-visual-studio?view=vs-2019#prerequisites), make sure you have the Python Development workload for visual studio installed. Note however that you can unselect the Python 3 installation, the web tools and the miniconda installation that it by default installs, as we will be using the PsychoPy installation's Python environment. Check the "Python native development tools" option.
 
 ## Set up the Python environment for Visual Studio Python integration
@@ -47,7 +47,7 @@ Last, visual studio needs to be able to find your PsychoPy's Python environment.
 
 ### Enabling native debugging
 To be able to debug both the Python and C++ side of things with PsychoPy, you must install the debug symbols for the Python installation. This is done through the installer normally, but we don't have an option to do that with PyschoPy. So we have to add them manually. Here's how:
-1. For 64bit Python 3.8.10 (what I am using in the current example), navigate to this [download location](https://www.python.org/ftp/python/3.8.10/amd64/).
+1. For 64-bit Python 3.10 or newer, navigate to the matching [Windows download location](https://www.python.org/downloads/windows/).
 2. Download all `*_d.msi` and `*_pdb.msi` files there (might be overkill, but better have them all).
 3. Open a cmd with admin privileges, navigate to your download location.
 4. Execute for each file a command like: `core_d.msi TARGETDIR="C:\Program Files\PsychoPy"`, where the `TARGETDIR` is set to the location of your PsychoPy installation.

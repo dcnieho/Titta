@@ -1,4 +1,5 @@
 #pragma once
+#include <stdexcept>
 #include <string>
 #include <memory>
 #include <tobii_research.h>
@@ -38,11 +39,5 @@ std::string TobiiResearchEyeImageToExplanation(TobiiResearchEyeImageType trl_);
 std::string TobiiResearchLicenseValidationResultToString     (TobiiResearchLicenseValidationResult trl_);
 std::string TobiiResearchLicenseValidationResultToExplanation(TobiiResearchLicenseValidationResult trl_);
 
-// the below function is called when an error occurred and application execution should halt
-// this function is not defined in this library, it is for the user to implement depending on his platform
-[[ noreturn ]] void DoExitWithMsg(std::string errMsg_);
-// this function is used to simply relay a message, it should also be implemented by the user for their platform
-void RelayMsg(std::string msg_);
-
-// wrapper around DoExitWithMsg() that nicely formats the Tobii SDK error code
+// Throw a standard exception with the SDK status and explanation.
 [[ noreturn ]] void ErrorExit(std::string_view errMsg_, TobiiResearchStatus errCode_);

@@ -2,6 +2,7 @@
 # to install, run python -m pip install .
 # add -v switch to see output during build
 
+import nanobind
 from setuptools import setup, Extension
 from setuptools.command.build_ext import build_ext
 import sys
@@ -12,28 +13,19 @@ import platform
 isOSX = sys.platform.startswith("darwin")
 isAppleSilicon = isOSX and 'arm64' in platform.uname().version.lower()
 
-class get_pybind_include(object):
-    """Helper class to determine the pybind11 include path
-
-    The purpose of this class is to postpone importing pybind11
-    until it is actually installed, so that the ``get_include()``
-    method can be invoked. """
-
-    def __init__(self, user=False):
-        self.user = user
-
-    def __str__(self):
-        import pybind11
-        return pybind11.get_include(self.user)
+nanobind_root = os.path.dirname(nanobind.source_dir())
+nanobind_sources = [os.path.join(nanobind.source_dir(), 'nb_combined.cpp')]
+nanobind_include_dirs = [
+    nanobind.include_dir(),
+    os.path.join(nanobind_root, 'ext', 'robin_map', 'include'),
+]
 
 def get_extension_def(sdk_version):
     return Extension(
         'TittaLSLPy_v%d' % sdk_version,
-        ['../SDK_wrapper/src/Titta.cpp','../SDK_wrapper/src/types.cpp','../SDK_wrapper/src/utils.cpp','src/TittaLSL.cpp','TittaLSLPy/TittaLSLPy.cpp'],
-        include_dirs=[
-            # Path to pybind11 headers
-            get_pybind_include(),
-            get_pybind_include(user=True),
+        ['../SDK_wrapper/src/Titta.cpp','../SDK_wrapper/src/types.cpp','../SDK_wrapper/src/utils.cpp','src/TittaLSL.cpp','TittaLSLPy/TittaLSLPy.cpp'] + nanobind_sources,
+        depends=['../SDK_wrapper/TittaPy/titta_python_helpers.h'],
+        include_dirs=nanobind_include_dirs + [
             '.',
             'deps/include',
             '../SDK_wrapper',
@@ -60,8 +52,8 @@ else:
 class BuildExt(build_ext):
     """A custom build extension for adding compiler-specific options."""
     c_opts = {
-        'msvc': ['/DBUILD_FROM_SCRIPT','/DNDEBUG','/Zp8','/GR','/W3','/EHs','/nologo','/MD','/std:c++latest','/Gy','/Oi','/GL','/permissive-','/O2'],
-        'unix': ['-DBUILD_FROM_SCRIPT','-DNDEBUG','-std=c++2a','-O3','-fvisibility=hidden','-ffunction-sections','-fdata-sections','-flto'],
+        'msvc': ['/DBUILD_FROM_SCRIPT','/DNDEBUG','/DNB_COMPACT_ASSERTIONS','/Zp8','/GR','/W3','/EHs','/nologo','/MD','/std:c++latest','/Gy','/Oi','/GL','/permissive-','/O2','/bigobj'],
+        'unix': ['-DBUILD_FROM_SCRIPT','-DNDEBUG','-DNB_COMPACT_ASSERTIONS','-std=c++2a','-O3','-fvisibility=hidden','-ffunction-sections','-fdata-sections','-fno-strict-aliasing','-flto'],
     }
     l_opts = {
         'msvc': ['/LTCG','/OPT:REF','/OPT:ICF'],
@@ -88,8 +80,10 @@ class BuildExt(build_ext):
             sdk_version = int(ext.name[-1])
             if ct == 'msvc':
                 this_opts.append('/DTOBII_SDK_MAJOR_VERSION=%d' % sdk_version)
+                this_opts.append('/DNB_DOMAIN=titta_v%d' % sdk_version)
             elif ct == 'unix':
                 this_opts.append('-DTOBII_SDK_MAJOR_VERSION=%d' % sdk_version)
+                this_opts.append('-DNB_DOMAIN=titta_v%d' % sdk_version)
                 if isOSX:
                     this_link_opts.append('-ltobii_research.%d' % sdk_version)
                 else:

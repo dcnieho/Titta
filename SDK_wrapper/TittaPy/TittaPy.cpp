@@ -8,150 +8,34 @@
 #include <variant>
 #include <optional>
 #include <cstdio>
+#include <stdexcept>
 #include <cinttypes>
 
-#include <pybind11/pybind11.h>
-#include <pybind11/stl.h>
-#include <pybind11/numpy.h>
-namespace py = pybind11;
-using namespace pybind11::literals;
+#include <nanobind/nanobind.h>
+#include <nanobind/ndarray.h>
+#include <nanobind/stl/array.h>
+#include <nanobind/stl/optional.h>
+#include <nanobind/stl/string.h>
+#include <nanobind/stl/variant.h>
+#include <nanobind/stl/vector.h>
+namespace py = nanobind;
+using namespace nanobind::literals;
 
-#include "cpp_mex_helpers/get_field_nested.h"
-#include "cpp_mex_helpers/mem_var_trait.h"
-#include "tobii_elem_count.h"
+#include "TittaPy/titta_python_helpers.h"
 
 
 namespace
 {
-// default output is storage type corresponding to the type of the member variable accessed through this function, but it can be overridden through type tag dispatch (see nested_field::getWrapper implementation)
-template<bool UseArray, typename V, typename... Fs>
-void FieldToNpArray(py::dict& out_, const std::vector<V>& data_, const std::string& name_, Fs... fields_)
-{
-    using U = decltype(nested_field::getWrapper(std::declval<V>(), fields_...));
-    auto nElem = static_cast<py::ssize_t>(data_.size());
-
-    if constexpr (UseArray)
-    {
-        py::array_t<U> a;
-        a.resize({ nElem });
-
-        if (data_.size())
-        {
-            auto storage = a.mutable_data();
-            for (auto&& item : data_)
-                (*storage++) = nested_field::getWrapper(item, fields_...);
-        }
-
-        out_[name_.c_str()] = a;
-    }
-    else
-    {
-        py::list l;
-
-        if (data_.size())
-            for (auto&& item : data_)
-                l.append(nested_field::getWrapper(item, fields_...));
-
-        out_[name_.c_str()] = l;
-    }
-}
-
-template<typename V, typename... Fs>
-void TobiiFieldToNpArray(py::dict& out_, const std::vector<V>& data_, const std::string& name_, Fs... fields)
-{
-    // get type member variable accessed through the last pointer-to-member-variable in the parameter pack (this is not necessarily the last type in the parameter pack as that can also be the type tag if the user explicitly requested a return type)
-    using memVar = std::conditional_t<std::is_member_object_pointer_v<last<0, V, Fs...>>, last<0, V, Fs...>, last<1, V, Fs...>>;
-    using retT = memVarType_t<memVar>;
-    // based on type, get number of rows for output
-    constexpr auto numElements = getNumElements<retT>();
-
-    // this is one of the 2D/3D point types
-    // determine what return type we get
-    // NB: appending extra field to access leads to wrong order if type tag was provided by user. nested_field::getWrapper detects this and corrects for it
-    using U = decltype(nested_field::getWrapper(std::declval<V>(), std::forward<Fs>(fields)..., &retT::x));
-
-    FieldToNpArray<true>(out_, data_, name_ + "_x", std::forward<Fs>(fields)..., &retT::x);
-    FieldToNpArray<true>(out_, data_, name_ + "_y", std::forward<Fs>(fields)..., &retT::y);
-    if constexpr (numElements == 3)
-        FieldToNpArray<true>(out_, data_, name_ + "_z", std::forward<Fs>(fields)..., &retT::z);
-}
-
-void FieldToNpArray(py::dict& out_, const std::vector<Titta::gaze>& data_, const std::string& name_, TobiiTypes::eyeData Titta::gaze::* field_)
-{
-    // 1. gaze_point
-    auto localName = name_ + "_gaze_point_";
-    // 1.1 gaze_point_on_display_area
-    TobiiFieldToNpArray (out_, data_, localName+"on_display_area"    , field_, &TobiiTypes::eyeData::gaze_point, &TobiiTypes::gazePoint::position_on_display_area);
-    // 1.2 gaze_point_in_user_coordinates
-    TobiiFieldToNpArray (out_, data_, localName+"in_user_coordinates", field_, &TobiiTypes::eyeData::gaze_point, &TobiiTypes::gazePoint::position_in_user_coordinates);
-    // 1.3 gaze_point_valid
-    FieldToNpArray<true>(out_, data_, localName+"valid"              , field_, &TobiiTypes::eyeData::gaze_point, &TobiiTypes::gazePoint::validity, TOBII_RESEARCH_VALIDITY_VALID);
-    // 1.4 gaze_point_available
-    FieldToNpArray<true>(out_, data_, localName+"available"          , field_, &TobiiTypes::eyeData::gaze_point, &TobiiTypes::gazePoint::available);
-
-    // 2. pupil
-    localName = name_ + "_pupil_";
-    // 2.1 pupil_diameter
-    FieldToNpArray<true>(out_, data_, localName + "diameter" , field_, &TobiiTypes::eyeData::pupil, &TobiiTypes::pupilData::diameter);
-    // 2.2 pupil_valid
-    FieldToNpArray<true>(out_, data_, localName + "valid"    , field_, &TobiiTypes::eyeData::pupil, &TobiiTypes::pupilData::validity, TOBII_RESEARCH_VALIDITY_VALID);
-    // 2.3 pupil_available
-    FieldToNpArray<true>(out_, data_, localName + "available", field_, &TobiiTypes::eyeData::pupil, &TobiiTypes::pupilData::available);
-
-    // 3. gazeOrigin
-    localName = name_ + "_gaze_origin_";
-    // 3.1 gaze_origin_in_user_coordinates
-    TobiiFieldToNpArray (out_, data_, localName + "in_user_coordinates"     , field_, &TobiiTypes::eyeData::gaze_origin, &TobiiTypes::gazeOrigin::position_in_user_coordinates);
-    // 3.2 gaze_origin_valid
-    FieldToNpArray<true>(out_, data_, localName + "valid"                   , field_, &TobiiTypes::eyeData::gaze_origin, &TobiiTypes::gazeOrigin::validity, TOBII_RESEARCH_VALIDITY_VALID);
-    // 3.3 gaze_origin_available
-    FieldToNpArray<true>(out_, data_, localName + "available"               , field_, &TobiiTypes::eyeData::gaze_origin, &TobiiTypes::gazeOrigin::available);
-
-    // 4. eyeOpenness
-    localName = name_ + "_eye_openness_";
-    // 4.1 eye_openness_diameter
-    FieldToNpArray<true>(out_, data_, localName + "diameter"  , field_, &TobiiTypes::eyeData::eye_openness, &TobiiTypes::eyeOpenness::diameter);
-    // 4.2 eye_openness_valid
-    FieldToNpArray<true>(out_, data_, localName + "valid"     , field_, &TobiiTypes::eyeData::eye_openness, &TobiiTypes::eyeOpenness::validity, TOBII_RESEARCH_VALIDITY_VALID);
-    // 4.3 eye_openness_available
-    FieldToNpArray<true>(out_, data_, localName + "available" , field_, &TobiiTypes::eyeData::eye_openness, &TobiiTypes::eyeOpenness::available);
-}
-
+using titta_python::FieldToNpArray;
+using titta_python::TobiiFieldToNpArray;
 
 // eye images
-template <typename S, typename T, typename R>
-bool allEquals(const std::vector<S>& data_, T S::* field_, const R& ref_)
+void outputEyeImages(py::dict& out_, std::vector<Titta::eyeImage>& frames, const std::string& name_)
 {
-    for (auto& frame : data_)
-        if (frame.*field_ != ref_)
-            return false;
-    return true;
-}
-
-py::array_t<uint8_t> imageToNumpy(const TobiiTypes::eyeImage& e_)
-{
-    py::array_t<uint8_t> a;
-    a.resize({ e_.height, e_.width });
-    std::memcpy(a.mutable_data(), e_.data(), e_.data_size);
-    return a;
-}
-void outputEyeImages(py::dict& out_, const std::vector<Titta::eyeImage>& data_, const std::string& name_)
-{
-    if (data_.empty())
-    {
-        out_[name_.c_str()] = py::list();
-        return;
-    }
-
-    py::list l;
-    for (const auto& frame : data_)
-    {
-        if (!frame.is_gif)
-            l.append(imageToNumpy(frame));
-        else
-            l.append(py::array_t<uint8_t>(static_cast<py::ssize_t>(frame.data_size), static_cast<uint8_t*>(frame.data())));
-    }
-    out_[name_.c_str()] = l;
+    py::list images;
+    for (auto& frame : frames)
+        images.append(titta_python::imageToNumpy(std::move(frame)));
+    out_[name_.c_str()] = images;
 }
 
 
@@ -161,13 +45,13 @@ py::dict StructVectorToDict(std::vector<Titta::gaze>&& data_)
     py::dict out;
 
     // 1. device timestamps
-    FieldToNpArray<true>(out, data_, "device_time_stamp", &Titta::gaze::device_time_stamp);
+    titta_python::FieldToNpArray<true>(out, data_, "device_time_stamp", &Titta::gaze::device_time_stamp);
     // 2. system timestamps
-    FieldToNpArray<true>(out, data_, "system_time_stamp", &Titta::gaze::system_time_stamp);
+    titta_python::FieldToNpArray<true>(out, data_, "system_time_stamp", &Titta::gaze::system_time_stamp);
     // 3. left  eye data
-    FieldToNpArray(out, data_, "left" , &Titta::gaze::left_eye);
+    titta_python::eyeDataToNumpyArrays(out, data_, "left", &Titta::gaze::left_eye);
     // 4. right eye data
-    FieldToNpArray(out, data_, "right", &Titta::gaze::right_eye);
+    titta_python::eyeDataToNumpyArrays(out, data_, "right", &Titta::gaze::right_eye);
 
     return out;
 }
@@ -177,7 +61,7 @@ py::dict StructVectorToDict(std::vector<Titta::eyeImage>&& data_)
     py::dict out;
 
     // check if all gif, then don't output unneeded fields
-    const bool allGif = allEquals(data_, &Titta::eyeImage::is_gif, true);
+    const bool allGif = titta_python::allEquals(data_, &Titta::eyeImage::is_gif, true);
 
     FieldToNpArray<true>(out, data_, "device_time_stamp", &Titta::eyeImage::device_time_stamp);
     FieldToNpArray<true>(out, data_, "system_time_stamp", &Titta::eyeImage::system_time_stamp);
@@ -280,7 +164,7 @@ py::list StructVectorToList(std::vector<std::variant<TobiiTypes::logMessage, Tob
     return out;
 }
 
-py::list StructToList(const TobiiResearchPoint3D& data_)
+py::object StructToList(const TobiiResearchPoint3D& data_)
 {
     return py::cast(std::array<float, 3>{data_.x, data_.y, data_.z});
 }
@@ -351,48 +235,12 @@ py::dict StructToDict(const TobiiTypes::CalibrationWorkResult& data_)
     return d;
 }
 
-py::list CapabilitiesToList(TobiiResearchCapabilities data_)
-{
-    py::list l;
-    if (data_ & TOBII_RESEARCH_CAPABILITIES_CAN_SET_DISPLAY_AREA)
-        l.append(TOBII_RESEARCH_CAPABILITIES_CAN_SET_DISPLAY_AREA);
-    if (data_ & TOBII_RESEARCH_CAPABILITIES_HAS_EXTERNAL_SIGNAL)
-        l.append(TOBII_RESEARCH_CAPABILITIES_HAS_EXTERNAL_SIGNAL);
-    if (data_ & TOBII_RESEARCH_CAPABILITIES_HAS_EYE_IMAGES)
-        l.append(TOBII_RESEARCH_CAPABILITIES_HAS_EYE_IMAGES);
-    if (data_ & TOBII_RESEARCH_CAPABILITIES_HAS_GAZE_DATA)
-        l.append(TOBII_RESEARCH_CAPABILITIES_HAS_GAZE_DATA);
-    if (data_ & TOBII_RESEARCH_CAPABILITIES_CAN_DO_SCREEN_BASED_CALIBRATION)
-        l.append(TOBII_RESEARCH_CAPABILITIES_CAN_DO_SCREEN_BASED_CALIBRATION);
-    if (data_ & TOBII_RESEARCH_CAPABILITIES_CAN_DO_MONOCULAR_CALIBRATION)
-        l.append(TOBII_RESEARCH_CAPABILITIES_CAN_DO_MONOCULAR_CALIBRATION);
-    if (data_ & TOBII_RESEARCH_CAPABILITIES_HAS_EYE_OPENNESS_DATA)
-        l.append(TOBII_RESEARCH_CAPABILITIES_HAS_EYE_OPENNESS_DATA);
-    return l;
-}
-
-py::dict StructToDict(const TobiiTypes::eyeTracker& data_)
-{
-    py::dict d;
-    d["device_name"] = data_.deviceName;
-    d["serial_number"] = data_.serialNumber;
-    d["model"] = data_.model;
-    d["firmware_version"] = data_.firmwareVersion;
-    d["runtime_version"] = data_.runtimeVersion;
-    d["address"] = data_.address;
-    d["frequency"] = data_.frequency;
-    d["tracking_mode"] = data_.trackingMode;
-    d["capabilities"] = CapabilitiesToList(data_.capabilities);
-    d["supported_frequencies"] = data_.supportedFrequencies;
-    d["supported_modes"] = data_.supportedModes;
-    return d;
-}
 py::list StructVectorToList(const std::vector<TobiiTypes::eyeTracker>& data_)
 {
     py::list out;
 
     for (auto&& i : data_)
-        out.append(StructToDict(i));
+        out.append(titta_python::eyeTrackerToDict(i));
 
     return out;
 }
@@ -421,10 +269,10 @@ py::dict StructToDict(const TobiiResearchDisplayArea& data_)
 #else
 #   define MODULE_NAME MAKE_MODULE_NAME(TittaPy)##_d
 #endif
-PYBIND11_MODULE(MODULE_NAME, m)
+NB_MODULE(MODULE_NAME, m)
 {
     // capabilities
-    py::enum_<TobiiResearchCapabilities>(m, "capability", py::module_local())
+    py::enum_<TobiiResearchCapabilities>(m, "capability")
         .value("can_set_display_area", TOBII_RESEARCH_CAPABILITIES_CAN_SET_DISPLAY_AREA)
         .value("has_external_signal", TOBII_RESEARCH_CAPABILITIES_HAS_EXTERNAL_SIGNAL)
         .value("has_eye_images", TOBII_RESEARCH_CAPABILITIES_HAS_EYE_IMAGES)
@@ -434,19 +282,19 @@ PYBIND11_MODULE(MODULE_NAME, m)
         .value("has_eye_openness_data", TOBII_RESEARCH_CAPABILITIES_HAS_EYE_OPENNESS_DATA)
         ;
     // logging
-    py::enum_<TobiiResearchLogSource>(m, "log_source", py::module_local())
+    py::enum_<TobiiResearchLogSource>(m, "log_source")
         .value("stream_engine", TobiiResearchLogSource::TOBII_RESEARCH_LOG_SOURCE_STREAM_ENGINE)
         .value("SDK", TobiiResearchLogSource::TOBII_RESEARCH_LOG_SOURCE_SDK)
         .value("firmware_upgrade", TobiiResearchLogSource::TOBII_RESEARCH_LOG_SOURCE_FIRMWARE_UPGRADE)
         ;
-    py::enum_<TobiiResearchLogLevel>(m, "log_level", py::module_local())
+    py::enum_<TobiiResearchLogLevel>(m, "log_level")
         .value("error", TobiiResearchLogLevel::TOBII_RESEARCH_LOG_LEVEL_ERROR)
         .value("warning", TobiiResearchLogLevel::TOBII_RESEARCH_LOG_LEVEL_WARNING)
         .value("information", TobiiResearchLogLevel::TOBII_RESEARCH_LOG_LEVEL_INFORMATION)
         .value("debug", TobiiResearchLogLevel::TOBII_RESEARCH_LOG_LEVEL_DEBUG)
         .value("trace", TobiiResearchLogLevel::TOBII_RESEARCH_LOG_LEVEL_TRACE)
         ;
-    py::enum_<TobiiResearchStreamError>(m, "stream_error", py::module_local())
+    py::enum_<TobiiResearchStreamError>(m, "stream_error")
         .value("connection_lost", TobiiResearchStreamError::TOBII_RESEARCH_STREAM_ERROR_CONNECTION_LOST)
         .value("insufficient_license", TobiiResearchStreamError::TOBII_RESEARCH_STREAM_ERROR_INSUFFICIENT_LICENSE)
         .value("not_supported", TobiiResearchStreamError::TOBII_RESEARCH_STREAM_ERROR_NOT_SUPPORTED)
@@ -454,7 +302,7 @@ PYBIND11_MODULE(MODULE_NAME, m)
         .value("internal_error", TobiiResearchStreamError::TOBII_RESEARCH_STREAM_ERROR_INTERNAL_ERROR)
         .value("user_error", TobiiResearchStreamError::TOBII_RESEARCH_STREAM_ERROR_USER_ERROR)
         ;
-    py::enum_<TobiiResearchStreamErrorSource>(m, "stream_error_source", py::module_local())
+    py::enum_<TobiiResearchStreamErrorSource>(m, "stream_error_source")
         .value("user", TobiiResearchStreamErrorSource::TOBII_RESEARCH_STREAM_ERROR_SOURCE_USER)
         .value("stream_pump", TobiiResearchStreamErrorSource::TOBII_RESEARCH_STREAM_ERROR_SOURCE_STREAM_PUMP)
         .value("subscription_gaze_data", TobiiResearchStreamErrorSource::TOBII_RESEARCH_STREAM_ERROR_SOURCE_SUBSCRIPTION_GAZE_DATA)
@@ -465,7 +313,7 @@ PYBIND11_MODULE(MODULE_NAME, m)
         .value("subscription_user_position_guide", TobiiResearchStreamErrorSource::TOBII_RESEARCH_STREAM_ERROR_SOURCE_SUBSCRIPTION_USER_POSITION_GUIDE)
         ;
     // license
-    py::enum_<TobiiResearchLicenseValidationResult>(m, "license_validation_result", py::module_local())
+    py::enum_<TobiiResearchLicenseValidationResult>(m, "license_validation_result")
         .value("ok", TobiiResearchLicenseValidationResult::TOBII_RESEARCH_LICENSE_VALIDATION_RESULT_OK)
         .value("tampered", TobiiResearchLicenseValidationResult::TOBII_RESEARCH_LICENSE_VALIDATION_RESULT_TAMPERED)
         .value("invalid_application_signature", TobiiResearchLicenseValidationResult::TOBII_RESEARCH_LICENSE_VALIDATION_RESULT_INVALID_APPLICATION_SIGNATURE)
@@ -478,7 +326,7 @@ PYBIND11_MODULE(MODULE_NAME, m)
         .value("unknown", TobiiResearchLicenseValidationResult::TOBII_RESEARCH_LICENSE_VALIDATION_RESULT_UNKNOWN)
         ;
     // calibration
-    py::enum_<TobiiTypes::CalibrationState>(m, "calibration_state", py::module_local())
+    py::enum_<TobiiTypes::CalibrationState>(m, "calibration_state")
         .value("not_yet_entered", TobiiTypes::CalibrationState::NotYetEntered)
         .value("awaiting_cal_point", TobiiTypes::CalibrationState::AwaitingCalPoint)
         .value("collecting_data", TobiiTypes::CalibrationState::CollectingData)
@@ -488,7 +336,7 @@ PYBIND11_MODULE(MODULE_NAME, m)
         .value("applying_calibration_data", TobiiTypes::CalibrationState::ApplyingCalibrationData)
         .value("left", TobiiTypes::CalibrationState::Left)
         ;
-    py::enum_<TobiiTypes::CalibrationAction>(m, "calibration_action", py::module_local())
+    py::enum_<TobiiTypes::CalibrationAction>(m, "calibration_action")
         .value("nothing", TobiiTypes::CalibrationAction::Nothing)
         .value("enter", TobiiTypes::CalibrationAction::Enter)
         .value("collect_data", TobiiTypes::CalibrationAction::CollectData)
@@ -498,36 +346,36 @@ PYBIND11_MODULE(MODULE_NAME, m)
         .value("apply_calibration_data", TobiiTypes::CalibrationAction::ApplyCalibrationData)
         .value("exit", TobiiTypes::CalibrationAction::Exit)
         ;
-    py::enum_<TobiiResearchCalibrationStatus>(m, "calibration_status", py::module_local())
+    py::enum_<TobiiResearchCalibrationStatus>(m, "calibration_status")
         .value("failure", TobiiResearchCalibrationStatus::TOBII_RESEARCH_CALIBRATION_FAILURE)
         .value("success", TobiiResearchCalibrationStatus::TOBII_RESEARCH_CALIBRATION_SUCCESS)
         .value("success_left_eye", TobiiResearchCalibrationStatus::TOBII_RESEARCH_CALIBRATION_SUCCESS_LEFT_EYE)
         .value("success_right_eye", TobiiResearchCalibrationStatus::TOBII_RESEARCH_CALIBRATION_SUCCESS_RIGHT_EYE)
         ;
-    py::enum_<TobiiResearchSelectedEye>(m, "selected_eye", py::module_local())
+    py::enum_<TobiiResearchSelectedEye>(m, "selected_eye")
         .value("left", TobiiResearchSelectedEye::TOBII_RESEARCH_SELECTED_EYE_LEFT)
         .value("right", TobiiResearchSelectedEye::TOBII_RESEARCH_SELECTED_EYE_RIGHT)
         .value("both", TobiiResearchSelectedEye::TOBII_RESEARCH_SELECTED_EYE_BOTH)
         ;
-    py::enum_<TobiiResearchCalibrationEyeValidity>(m, "calibration_eye_validity", py::module_local())
+    py::enum_<TobiiResearchCalibrationEyeValidity>(m, "calibration_eye_validity")
         .value("invalid_and_not_used", TobiiResearchCalibrationEyeValidity::TOBII_RESEARCH_CALIBRATION_EYE_VALIDITY_INVALID_AND_NOT_USED)
         .value("valid_but_not_used", TobiiResearchCalibrationEyeValidity::TOBII_RESEARCH_CALIBRATION_EYE_VALIDITY_VALID_BUT_NOT_USED)
         .value("valid_and_used", TobiiResearchCalibrationEyeValidity::TOBII_RESEARCH_CALIBRATION_EYE_VALIDITY_VALID_AND_USED)
         .value("unknown", TobiiResearchCalibrationEyeValidity::TOBII_RESEARCH_CALIBRATION_EYE_VALIDITY_UNKNOWN)
         ;
     // streams
-    py::enum_<TobiiResearchEyeImageType>(m, "eye_image_type", py::module_local())
+    py::enum_<TobiiResearchEyeImageType>(m, "eye_image_type")
         .value("full_image", TobiiResearchEyeImageType::TOBII_RESEARCH_EYE_IMAGE_TYPE_FULL)
         .value("cropped_image", TobiiResearchEyeImageType::TOBII_RESEARCH_EYE_IMAGE_TYPE_CROPPED)
         .value("multi_roi_image", TobiiResearchEyeImageType::TOBII_RESEARCH_EYE_IMAGE_TYPE_MULTI_ROI)
         .value("unknown", TobiiResearchEyeImageType::TOBII_RESEARCH_EYE_IMAGE_TYPE_UNKNOWN)
         ;
-    py::enum_<TobiiResearchExternalSignalChangeType>(m, "external_signal_change_type", py::module_local())
+    py::enum_<TobiiResearchExternalSignalChangeType>(m, "external_signal_change_type")
         .value("value_changed", TobiiResearchExternalSignalChangeType::TOBII_RESEARCH_EXTERNAL_SIGNAL_VALUE_CHANGED)
         .value("initial_value", TobiiResearchExternalSignalChangeType::TOBII_RESEARCH_EXTERNAL_SIGNAL_INITIAL_VALUE)
         .value("connection_restored", TobiiResearchExternalSignalChangeType::TOBII_RESEARCH_EXTERNAL_SIGNAL_CONNECTION_RESTORED)
         ;
-    py::enum_<TobiiResearchNotificationType>(m, "notification_type", py::module_local())
+    py::enum_<TobiiResearchNotificationType>(m, "notification_type")
         .value("connection_lost", TobiiResearchNotificationType::TOBII_RESEARCH_NOTIFICATION_CONNECTION_LOST)
         .value("connection_restored", TobiiResearchNotificationType::TOBII_RESEARCH_NOTIFICATION_CONNECTION_RESTORED)
         .value("calibration_mode_entered", TobiiResearchNotificationType::TOBII_RESEARCH_NOTIFICATION_CALIBRATION_MODE_ENTERED)
@@ -547,18 +395,23 @@ PYBIND11_MODULE(MODULE_NAME, m)
     //// global SDK functions
     m.def("get_SDK_version", []() { const auto v = Titta::getSDKVersion(); return string_format("%d.%d.%d.%d", v.major, v.minor, v.revision, v.build); });
     m.def("get_system_timestamp", &Titta::getSystemTimestamp);
-    m.def("find_all_eye_trackers", []() {return StructVectorToList(Titta::findAllEyeTrackers()); });
-    m.def("get_eye_tracker_from_address", [](std::string address_) {return StructToDict(Titta::getEyeTrackerFromAddress(std::move(address_))); });
+    m.def("find_all_eye_trackers", []() {
+        return StructVectorToList(titta_python::withoutGIL([] { return Titta::findAllEyeTrackers(); }));
+    });
+    m.def("get_eye_tracker_from_address", [](std::string address) {
+        return titta_python::eyeTrackerToDict(titta_python::withoutGIL([&] { return Titta::getEyeTrackerFromAddress(std::move(address)); }));
+    });
     // logging
     m.def("start_logging", &Titta::startLogging,
-        py::arg_v("initial_buffer_size", std::nullopt, "None"));
-    m.def("get_log", [](bool clearLog_) -> py::list { return StructVectorToList(Titta::getLog(clearLog_)); },
-        py::arg_v("clear_log", std::nullopt, "None"));
+        py::arg("initial_buffer_size") = std::nullopt);
+    m.def("get_log", [](std::optional<bool> clearLog_) -> py::list { return StructVectorToList(Titta::getLog(clearLog_)); },
+        py::arg("clear_log") = std::nullopt);
     m.def("stop_logging", &Titta::stopLogging);
+    py::module_::import_("atexit").attr("register")(m.attr("stop_logging"));
 
     // main class
-    auto cET = py::class_<Titta>(m, "EyeTracker", py::module_local())
-        .def(py::init<std::string>(),"address"_a)
+    auto cET = py::class_<Titta>(m, "EyeTracker")
+        .def(py::init<std::string>(),"address"_a, py::call_guard<py::gil_scoped_release>())
 
         .def("__repr__",
             [](Titta& instance_)
@@ -578,19 +431,19 @@ PYBIND11_MODULE(MODULE_NAME, m)
             })
 
         //// eye-tracker specific getters and setters
-        .def_property_readonly("info", &Titta::getEyeTrackerInfo)
-        .def_property         ("device_name",           [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("deviceName").deviceName; }, &Titta::setDeviceName)
-        .def_property_readonly("serial_number",         [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("serialNumber").serialNumber; })
-        .def_property_readonly("model",                 [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("model").model; })
-        .def_property_readonly("firmware_version",      [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("firmwareVersion").firmwareVersion; })
-        .def_property_readonly("runtime_version",       [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("runtimeVersion").runtimeVersion; })
-        .def_property_readonly("address",               [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("address").address; })
-        .def_property_readonly("capabilities",          [](Titta& instance_) { return CapabilitiesToList(instance_.getEyeTrackerInfo("capabilities").capabilities); })
-        .def_property_readonly("supported_frequencies", [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("supportedFrequencies").supportedFrequencies; })
-        .def_property_readonly("supported_modes",       [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("supportedModes").supportedModes; })
-        .def_property         ("frequency",             [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("frequency").frequency; }, &Titta::setFrequency)
-        .def_property         ("tracking_mode",         [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("trackingMode").trackingMode; }, &Titta::setTrackingMode)
-        .def_property("display_area",
+        .def_prop_ro("info", &Titta::getEyeTrackerInfo)
+        .def_prop_rw("device_name",           [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("deviceName").deviceName; }, &Titta::setDeviceName)
+        .def_prop_ro("serial_number",         [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("serialNumber").serialNumber; })
+        .def_prop_ro("model",                 [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("model").model; })
+        .def_prop_ro("firmware_version",      [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("firmwareVersion").firmwareVersion; })
+        .def_prop_ro("runtime_version",       [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("runtimeVersion").runtimeVersion; })
+        .def_prop_ro("address",               [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("address").address; })
+        .def_prop_ro("capabilities",          [](Titta& instance_) { return titta_python::capabilitiesToList(instance_.getEyeTrackerInfo("capabilities").capabilities); })
+        .def_prop_ro("supported_frequencies", [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("supportedFrequencies").supportedFrequencies; })
+        .def_prop_ro("supported_modes",       [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("supportedModes").supportedModes; })
+        .def_prop_rw("frequency",             [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("frequency").frequency; }, &Titta::setFrequency)
+        .def_prop_rw("tracking_mode",         [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("trackingMode").trackingMode; }, &Titta::setTrackingMode)
+        .def_prop_rw("display_area",
             [](const Titta& instance_) { return StructToDict(instance_.getDisplayArea()); },
             [](Titta& instance_, const py::dict& displayArea_)
             {
@@ -598,7 +451,7 @@ PYBIND11_MODULE(MODULE_NAME, m)
                 {
                     const py::str pyKey(key);
                     if (!displayArea_.contains(pyKey))
-                        throw py::value_error(std::string("display_area is missing required key '") + key + "'");
+                        throw std::invalid_argument(std::string("display_area is missing required key '") + key + "'");
                     return displayArea_[pyKey];
                 };
                 const auto getPoint = [&getValue](const char* key, TobiiResearchPoint3D& point)
@@ -625,19 +478,19 @@ PYBIND11_MODULE(MODULE_NAME, m)
 
         //// calibration
         .def("enter_calibration_mode", &Titta::enterCalibrationMode,
-            "do_monocular"_a)
+            "do_monocular"_a, py::call_guard<py::gil_scoped_release>())
         .def("is_in_calibration_mode", &Titta::isInCalibrationMode,
-            py::arg_v("issue_error_if_not_", std::nullopt, "None"))
+            py::arg("issue_error_if_not_") = std::nullopt, py::call_guard<py::gil_scoped_release>())
         .def("leave_calibration_mode", &Titta::leaveCalibrationMode,
-            py::arg_v("force", std::nullopt, "None"))
+            py::arg("force") = std::nullopt, py::call_guard<py::gil_scoped_release>())
         .def("calibration_collect_data", &Titta::calibrationCollectData,
-            "coordinates"_a, py::arg_v("eye", std::nullopt, "None"))
+            "coordinates"_a, py::arg("eye") = std::nullopt, py::call_guard<py::gil_scoped_release>())
         .def("calibration_discard_data", &Titta::calibrationDiscardData,
-            "coordinates"_a, py::arg_v("eye", std::nullopt, "None"))
-        .def("calibration_compute_and_apply", &Titta::calibrationComputeAndApply)
-        .def("calibration_get_data", &Titta::calibrationGetData)
+            "coordinates"_a, py::arg("eye") = std::nullopt, py::call_guard<py::gil_scoped_release>())
+        .def("calibration_compute_and_apply", &Titta::calibrationComputeAndApply, py::call_guard<py::gil_scoped_release>())
+        .def("calibration_get_data", &Titta::calibrationGetData, py::call_guard<py::gil_scoped_release>())
         .def("calibration_apply_data", &Titta::calibrationApplyData,
-            "cal_data"_a)
+            "cal_data"_a, py::call_guard<py::gil_scoped_release>())
         .def("calibration_get_status", &Titta::calibrationGetStatus)
         .def("calibration_retrieve_result", [](Titta& instance_) -> std::optional<py::dict>
             {
@@ -661,9 +514,9 @@ PYBIND11_MODULE(MODULE_NAME, m)
 
         // start stream
         .def("start", [](Titta& instance_, std::string stream_, const std::optional<size_t> init_buf_, const std::optional<bool> as_gif_) { return instance_.start(std::move(stream_), init_buf_, as_gif_, true); },
-            "stream"_a, py::arg_v("initial_buffer_size", std::nullopt, "None"), py::arg_v("as_gif", std::nullopt, "None"))
+            "stream"_a, py::arg("initial_buffer_size") = std::nullopt, py::arg("as_gif") = std::nullopt)
         .def("start", py::overload_cast<Titta::Stream, std::optional<size_t>, std::optional<bool>>(&Titta::start),
-            "stream"_a, py::arg_v("initial_buffer_size", std::nullopt, "None"), py::arg_v("as_gif", std::nullopt, "None"))
+            "stream"_a, py::arg("initial_buffer_size") = std::nullopt, py::arg("as_gif") = std::nullopt)
 
         // request stream state
         .def("is_recording", [](const Titta& instance_, std::string stream_) -> bool { return instance_.isRecording(std::move(stream_), true); },
@@ -671,146 +524,30 @@ PYBIND11_MODULE(MODULE_NAME, m)
         .def("is_recording", py::overload_cast<Titta::Stream>(&Titta::isRecording, py::const_),
             "stream"_a)
 
-        // consume samples (by default all)
-        .def("consume_N",
-            [](Titta& instance_, std::variant<std::string, Titta::Stream> stream_, const std::optional<size_t> NSamp_, std::optional<std::variant<std::string, Titta::BufferSide>> side_)
-            -> py::dict
-            {
-                Titta::Stream stream;
-                if (std::holds_alternative<std::string>(stream_))
-                    stream = Titta::stringToStream(std::get<std::string>(stream_), true);
-                else
-                    stream = std::get<Titta::Stream>(stream_);
-
-                std::optional<Titta::BufferSide> bufSide;
-                if (side_.has_value())
-                {
-                    if (std::holds_alternative<std::string>(*side_))
-                        bufSide = Titta::stringToBufferSide(std::get<std::string>(*side_));
-                    else
-                        bufSide = std::get<Titta::BufferSide>(*side_);
-                }
-
-                switch (stream)
-                {
-                case Titta::Stream::Gaze:
-                case Titta::Stream::EyeOpenness:
-                    return StructVectorToDict(instance_.consumeN<Titta::gaze>(NSamp_, bufSide));
-                case Titta::Stream::EyeImage:
-                    return StructVectorToDict(instance_.consumeN<Titta::eyeImage>(NSamp_, bufSide));
-                case Titta::Stream::ExtSignal:
-                    return StructVectorToDict(instance_.consumeN<Titta::extSignal>(NSamp_, bufSide));
-                case Titta::Stream::TimeSync:
-                    return StructVectorToDict(instance_.consumeN<Titta::timeSync>(NSamp_, bufSide));
-                case Titta::Stream::Positioning:
-                    return StructVectorToDict(instance_.consumeN<Titta::positioning>(NSamp_, bufSide));
-                case Titta::Stream::Notification:
-                    return StructVectorToDict(instance_.consumeN<Titta::notification>(NSamp_, bufSide));
-                }
-                return {};
-            },
-            "stream"_a, py::arg_v("N_samples", std::nullopt, "None"), py::arg_v("side", std::nullopt, "None"))
-        // consume samples within given timestamps (inclusive, by default whole buffer)
-        .def("consume_time_range",
-            [](Titta& instance_, std::variant<std::string, Titta::Stream> stream_, const std::optional<int64_t> timeStart_, const std::optional<int64_t> timeEnd_)
-            -> py::dict
-            {
-                Titta::Stream stream;
-                if (std::holds_alternative<std::string>(stream_))
-                    stream = Titta::stringToStream(std::get<std::string>(stream_), true);
-                else
-                    stream = std::get<Titta::Stream>(stream_);
-
-                switch (stream)
-                {
-                case Titta::Stream::Gaze:
-                case Titta::Stream::EyeOpenness:
-                    return StructVectorToDict(instance_.consumeTimeRange<Titta::gaze>(timeStart_, timeEnd_));
-                case Titta::Stream::EyeImage:
-                    return StructVectorToDict(instance_.consumeTimeRange<Titta::eyeImage>(timeStart_, timeEnd_));
-                case Titta::Stream::ExtSignal:
-                    return StructVectorToDict(instance_.consumeTimeRange<Titta::extSignal>(timeStart_, timeEnd_));
-                case Titta::Stream::TimeSync:
-                    return StructVectorToDict(instance_.consumeTimeRange<Titta::timeSync>(timeStart_, timeEnd_));
-                case Titta::Stream::Positioning:
-                    DoExitWithMsg("Titta::cpp::consume_time_range: not supported for positioning stream.");
-                case Titta::Stream::Notification:
-                    return StructVectorToDict(instance_.consumeTimeRange<Titta::notification>(timeStart_, timeEnd_));
-                }
-                return {};
-            },
-            "stream"_a, py::arg_v("time_start", std::nullopt, "None"), py::arg_v("time_end", std::nullopt, "None"))
-
-        // peek samples (by default only last one, can specify how many to peek, and from which side of buffer)
-        .def("peek_N",
-            [](Titta& instance_, std::variant<std::string, Titta::Stream> stream_, const std::optional<size_t> NSamp_, std::optional<std::variant<std::string, Titta::BufferSide>> side_)
-            -> py::dict
-            {
-                Titta::Stream stream;
-                if (std::holds_alternative<std::string>(stream_))
-                    stream = Titta::stringToStream(std::get<std::string>(stream_), true);
-                else
-                    stream = std::get<Titta::Stream>(stream_);
-
-                std::optional<Titta::BufferSide> bufSide;
-                if (side_.has_value())
-                {
-                    if (std::holds_alternative<std::string>(*side_))
-                        bufSide = Titta::stringToBufferSide(std::get<std::string>(*side_));
-                    else
-                        bufSide = std::get<Titta::BufferSide>(*side_);
-                }
-
-                switch (stream)
-                {
-                case Titta::Stream::Gaze:
-                case Titta::Stream::EyeOpenness:
-                    return StructVectorToDict(instance_.peekN<Titta::gaze>(NSamp_, bufSide));
-                case Titta::Stream::EyeImage:
-                    return StructVectorToDict(instance_.peekN<Titta::eyeImage>(NSamp_, bufSide));
-                case Titta::Stream::ExtSignal:
-                    return StructVectorToDict(instance_.peekN<Titta::extSignal>(NSamp_, bufSide));
-                case Titta::Stream::TimeSync:
-                    return StructVectorToDict(instance_.peekN<Titta::timeSync>(NSamp_, bufSide));
-                case Titta::Stream::Positioning:
-                    return StructVectorToDict(instance_.peekN<Titta::positioning>(NSamp_, bufSide));
-                case Titta::Stream::Notification:
-                    return StructVectorToDict(instance_.peekN<Titta::notification>(NSamp_, bufSide));
-                }
-                return {};
-            },
-            "stream"_a, py::arg_v("N_samples", std::nullopt, "None"), py::arg_v("side", std::nullopt, "None"))
-        // peek samples within given timestamps (inclusive, by default whole buffer)
-        .def("peek_time_range",
-            [](Titta& instance_, std::variant<std::string, Titta::Stream> stream_, const std::optional<int64_t> timeStart_, const std::optional<int64_t> timeEnd_)
-            -> py::dict
-            {
-                Titta::Stream stream;
-                if (std::holds_alternative<std::string>(stream_))
-                    stream = Titta::stringToStream(std::get<std::string>(stream_), true);
-                else
-                    stream = std::get<Titta::Stream>(stream_);
-
-                switch (stream)
-                {
-                case Titta::Stream::Gaze:
-                case Titta::Stream::EyeOpenness:
-                    return StructVectorToDict(instance_.peekTimeRange<Titta::gaze>(timeStart_, timeEnd_));
-                case Titta::Stream::EyeImage:
-                    return StructVectorToDict(instance_.peekTimeRange<Titta::eyeImage>(timeStart_, timeEnd_));
-                case Titta::Stream::ExtSignal:
-                    return StructVectorToDict(instance_.peekTimeRange<Titta::extSignal>(timeStart_, timeEnd_));
-                case Titta::Stream::TimeSync:
-                    return StructVectorToDict(instance_.peekTimeRange<Titta::timeSync>(timeStart_, timeEnd_));
-                case Titta::Stream::Positioning:
-                    DoExitWithMsg("Titta::cpp::peek_time_range: not supported for positioning stream.");
-                case Titta::Stream::Notification:
-                    return StructVectorToDict(instance_.peekTimeRange<Titta::notification>(timeStart_, timeEnd_));
-                }
-                return {};
-            },
-            "stream"_a, py::arg_v("time_start", std::nullopt, "None"), py::arg_v("time_end", std::nullopt, "None"))
-
+        .def("consume_N", [](Titta& instance, const titta_python::Stream& stream, std::optional<size_t> count, const titta_python::Side& side) {
+            return titta_python::dispatch<Titta, false>(titta_python::streamType(stream), [&]<class T>() {
+                return StructVectorToDict(instance.consumeN<T>(count, titta_python::bufferSide(side)));
+            });
+        },
+            "stream"_a, py::arg("N_samples") = std::nullopt, py::arg("side") = std::nullopt)
+        .def("consume_time_range", [](Titta& instance, const titta_python::Stream& stream, std::optional<int64_t> start, std::optional<int64_t> end) {
+            return titta_python::dispatch<Titta, true>(titta_python::streamType(stream), [&]<class T>() {
+                return StructVectorToDict(instance.consumeTimeRange<T>(start, end));
+            });
+        },
+            "stream"_a, py::arg("time_start") = std::nullopt, py::arg("time_end") = std::nullopt)
+        .def("peek_N", [](Titta& instance, const titta_python::Stream& stream, std::optional<size_t> count, const titta_python::Side& side) {
+            return titta_python::dispatch<Titta, false>(titta_python::streamType(stream), [&]<class T>() {
+                return StructVectorToDict(instance.peekN<T>(count, titta_python::bufferSide(side)));
+            });
+        },
+            "stream"_a, py::arg("N_samples") = std::nullopt, py::arg("side") = std::nullopt)
+        .def("peek_time_range", [](Titta& instance, const titta_python::Stream& stream, std::optional<int64_t> start, std::optional<int64_t> end) {
+            return titta_python::dispatch<Titta, true>(titta_python::streamType(stream), [&]<class T>() {
+                return StructVectorToDict(instance.peekTimeRange<T>(start, end));
+            });
+        },
+            "stream"_a, py::arg("time_start") = std::nullopt, py::arg("time_end") = std::nullopt)
         // clear all buffer contents
         .def("clear", [](Titta& instance_, std::string stream_) { return instance_.clear(std::move(stream_), true); },
             "stream"_a)
@@ -819,19 +556,19 @@ PYBIND11_MODULE(MODULE_NAME, m)
 
         // clear contents buffer within given timestamps (inclusive, by default whole buffer)
         .def("clear_time_range", [](Titta& instance_, std::string stream_, const std::optional<int64_t> ts_, const std::optional<int64_t> te_) { return instance_.clearTimeRange(std::move(stream_), ts_, te_, true); },
-            "stream"_a, py::arg_v("time_start", std::nullopt, "None"), py::arg_v("time_end", std::nullopt, "None"))
+            "stream"_a, py::arg("time_start") = std::nullopt, py::arg("time_end") = std::nullopt)
         .def("clear_time_range", py::overload_cast<Titta::Stream, std::optional<int64_t>, std::optional<int64_t>>(&Titta::clearTimeRange),
-            "stream"_a, py::arg_v("time_start", std::nullopt, "None"), py::arg_v("time_end", std::nullopt, "None"))
+            "stream"_a, py::arg("time_start") = std::nullopt, py::arg("time_end") = std::nullopt)
 
         // stop, optionally deletes the buffer
         .def("stop", [](Titta& instance_, std::string stream_, const std::optional<bool> clearBuf_) { return instance_.stop(std::move(stream_), clearBuf_, true); },
-            "stream"_a, py::arg_v("clear_buffer", std::nullopt, "None"))
+            "stream"_a, py::arg("clear_buffer") = std::nullopt)
         .def("stop", py::overload_cast<Titta::Stream, std::optional<bool>>(&Titta::stop),
-            "stream"_a, py::arg_v("clear_buffer", std::nullopt, "None"))
+            "stream"_a, py::arg("clear_buffer") = std::nullopt)
         ;
 
     // nested enums
-    py::enum_<Titta::Stream>(cET, "stream", py::module_local())
+    py::enum_<Titta::Stream>(cET, "stream")
         .value(Titta::streamToString(Titta::Stream::Gaze, true).c_str(), Titta::Stream::Gaze)
         .value(Titta::streamToString(Titta::Stream::EyeOpenness, true).c_str(), Titta::Stream::EyeOpenness)
         .value(Titta::streamToString(Titta::Stream::EyeImage, true).c_str(), Titta::Stream::EyeImage)
@@ -841,7 +578,7 @@ PYBIND11_MODULE(MODULE_NAME, m)
         .value(Titta::streamToString(Titta::Stream::Notification, true).c_str(), Titta::Stream::Notification)
         ;
 
-    py::enum_<Titta::BufferSide>(cET, "buffer_side", py::module_local())
+    py::enum_<Titta::BufferSide>(cET, "buffer_side")
         .value(Titta::bufferSideToString(Titta::BufferSide::Start).c_str(), Titta::BufferSide::Start)
         .value(Titta::bufferSideToString(Titta::BufferSide::End).c_str(), Titta::BufferSide::End)
         ;
@@ -854,15 +591,4 @@ PYBIND11_MODULE(MODULE_NAME, m)
 #else
         m.attr("__version__") = "dev";
 #endif
-}
-
-// function for handling errors generated by lib
-[[ noreturn ]] void DoExitWithMsg(std::string errMsg_)
-{
-    PyErr_SetString(PyExc_RuntimeError, errMsg_.c_str());
-    throw py::error_already_set();
-}
-void RelayMsg(std::string msg_)
-{
-    py::print(msg_.c_str());
 }

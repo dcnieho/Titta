@@ -266,7 +266,7 @@ EThndl.clear('positioning')
 EThndl.clear_time_range('notification',0,sys.maxsize)
 
 TittaPy_v2.stop_logging()
-l=TittaPy_v2.get_log(True)  # True means the log is consumed. False (default) its only peeked.
+l=TittaPy_v2.get_log(True)  # True (default) consumes the log. False only peeks.
 print(l)
 pickle.dump(l,open( "save.pkl", "wb" ))
 l2 = pickle.load( open( "save.pkl", "rb" ) )

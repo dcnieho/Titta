@@ -1,4 +1,5 @@
 #pragma once
+#include <condition_variable>
 #include <vector>
 #include <deque>
 #include <array>
@@ -84,10 +85,10 @@ public:
     static int64_t getSystemTimestamp();
     static std::vector<TobiiTypes::eyeTracker> findAllEyeTrackers();
     static TobiiTypes::eyeTracker getEyeTrackerFromAddress(std::string address_);
-    // logging
+    // Global across trackers. getLog consumes by default. stopLogging leaves pending messages available.
     static bool startLogging(std::optional<size_t> initialBufferSize_ = std::nullopt);
     static std::vector<Titta::allLogTypes> getLog(std::optional<bool> clearLog_ = std::nullopt);
-    static bool stopLogging();	// always clears buffer
+    static bool stopLogging();
 
     //// eye-tracker specific getters and setters
     // getters
@@ -170,6 +171,7 @@ private:
     friend void TittaNotificationCallback(TobiiResearchNotification*             notification_, void* user_data_);
     // calibration
     void calibrationThread();
+    bool checkCalibration(bool doError) const;
     // gaze + eye openness receiver
     void receiveSample(const TobiiResearchGazeData* gaze_data_, const TobiiResearchEyeOpennessData* openness_data_);
     //// generic functions for internal use
@@ -178,52 +180,53 @@ private:
     template <typename T>  read_lock        lockForReading();
     template <typename T>  write_lock       lockForWriting();
     template <typename T>  std::vector<T>&  getBuffer();
-    template <typename T>
-                           std::tuple<typename std::vector<T>::iterator, typename std::vector<T>::iterator>
-                                            getIteratorsFromSampleAndSide(size_t NSamp_, BufferSide side_);
-    template <typename T>
-                           std::tuple<typename std::vector<T>::iterator, typename std::vector<T>::iterator, bool>
-                                            getIteratorsFromTimeRange(int64_t timeStart_, int64_t timeEnd_);
+    std::mutex _streamControl;
+    bool startOne(Stream stream_, std::optional<size_t> initialBufferSize_, std::optional<bool> asGif_);
+    bool stopOne(Stream stream_, bool clearBuffer);
+    TobiiTypes::AsyncError _callbackError;
+    TobiiTypes::AsyncError _calibrationError;
+    mutable std::mutex _calibrationControl;
+    mutable std::mutex _entryMutex;
+    mutable std::condition_variable _entered;
     // generic implementations
     template <typename T>  void             clearImpl(int64_t timeStart_, int64_t timeEnd_);
 
 private:
     TobiiTypes::eyeTracker      _eyeTracker;
+    std::string                 _logSerial; // immutable while subscribed
 
-    bool                        _recordingGaze          = false;
-    bool                        _recordingEyeOpenness   = false;
+    std::atomic<bool>           _recordingGaze          = false;
+    std::atomic<bool>           _recordingEyeOpenness   = false;
     bool                        _includeEyeOpennessInGaze = false;
     std::vector<gaze>           _gaze;
     mutex_type                  _gazeMutex;
     // staging area to merge gaze and eye openness
     std::deque<gaze>            _gazeStaging;
-    std::atomic<bool>           _gazeStagingEmpty       = true;
-    mutex_type                  _gazeStageMutex;
 
-    bool                        _recordingEyeImages     = false;
+    std::atomic<bool>           _recordingEyeImages     = false;
     std::vector<eyeImage>       _eyeImages;
     bool                        _eyeImIsGif             = false;
     mutex_type                  _eyeImagesMutex;
 
-    bool                        _recordingExtSignal     = false;
+    std::atomic<bool>           _recordingExtSignal     = false;
     std::vector<extSignal>      _extSignal;
     mutex_type                  _extSignalMutex;
 
-    bool                        _recordingTimeSync      = false;
+    std::atomic<bool>           _recordingTimeSync      = false;
     std::vector<timeSync>       _timeSync;
     mutex_type                  _timeSyncMutex;
 
-    bool                        _recordingPositioning   = false;
+    std::atomic<bool>           _recordingPositioning   = false;
     std::vector<positioning>    _positioning;
     mutex_type                  _positioningMutex;
 
-    bool                        _recordingNotification  = false;
+    std::atomic<bool>           _recordingNotification  = false;
     std::vector<notification>   _notification;
     mutex_type                  _notificationMutex;
 
-    static inline bool          _isLogging              = false;
-    static inline std::unique_ptr<
-        std::vector<allLogTypes>> _logMessages          = nullptr;
+    static inline bool          _isLogging = false;
+    static inline std::vector<allLogTypes> _logMessages;
+    static inline TobiiTypes::AsyncError _logError;
     static inline mutex_type    _logsMutex;
 
     // calibration
@@ -231,5 +234,5 @@ private:
     std::thread                                 _calibrationThread;
     moodycamel::BlockingReaderWriterQueue<TobiiTypes::CalibrationWorkItem>   _calibrationWorkQueue;
     moodycamel::BlockingReaderWriterQueue<TobiiTypes::CalibrationWorkResult> _calibrationWorkResultQueue;
-    std::atomic<TobiiTypes::CalibrationState>   _calibrationState;
+    std::atomic<TobiiTypes::CalibrationState> _calibrationState{TobiiTypes::CalibrationState::NotYetEntered};
 };

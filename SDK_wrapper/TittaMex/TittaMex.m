@@ -13,7 +13,6 @@
 classdef TittaMex < handle
     properties (GetAccess = private, SetAccess = private, Hidden = true, Transient = true)
         instanceHandle;         % integer handle to a class instance in MEX function
-        mexLoaded = false;
     end
     properties (GetAccess = protected, SetAccess = private, Hidden = false)
         mexClassWrapperFnc;     % the MEX function owning the class instances
@@ -111,7 +110,6 @@ classdef TittaMex < handle
             % call no-op to load the mex file, so we fail early when load
             % fails
             this.cppmethodGlobal('touch');
-            this.mexLoaded = true;
         end
         
         %% Matlab interface
@@ -120,9 +118,6 @@ classdef TittaMex < handle
             this.instanceHandle = this.cppmethodGlobal('new',address);
         end
         function delete(this)
-            if this.mexLoaded
-                this.stopLogging();
-            end
             if ~isempty(this.instanceHandle)
                 this.cppmethod('delete');
                 this.instanceHandle = [];
@@ -142,7 +137,7 @@ classdef TittaMex < handle
         function eyeTracker = getEyeTrackerFromAddress(this,address)
             eyeTracker = this.cppmethodGlobal('getEyeTrackerFromAddress',ensureStringIsChar(address));
         end
-        % logging
+        % Logging is shared across instances until stopLogging or MEX unload.
         function success = startLogging(this,initialBufferSize)
             % optional buffer size input
             if nargin>1 && ~isempty(initialBufferSize)

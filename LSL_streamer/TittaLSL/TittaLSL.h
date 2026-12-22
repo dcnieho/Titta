@@ -1,7 +1,7 @@
 #pragma once
 #include <vector>
 #include <deque>
-#include <map>
+#include <array>
 #include <string>
 #include <optional>
 #include <atomic>
@@ -76,32 +76,29 @@ namespace TittaLSL
         void pushSample(const Titta::timeSync& sample_);
         void pushSample(const Titta::positioning& sample_);
         // callback registration and deregistration
-        bool attachCallback(Titta::Stream stream_, bool doStartSending_);
-        bool removeCallback(Titta::Stream stream_);
+        void subscribe(Titta::Stream stream_);
+        bool unsubscribe(Titta::Stream stream_);
+        void flushGaze() noexcept;
+        void stopOutlet(Titta::Stream stream_);
 
-    private:
-        TobiiTypes::eyeTracker          _localEyeTracker;
+        struct Outlet
+        {
+            std::mutex mutex;
+            std::unique_ptr<lsl::stream_outlet> stream;
+            bool sending = false;
+            bool merge = false;
+        };
+        Outlet& outlet(Titta::Stream stream_) const;
 
-        std::map<Titta::Stream,
-                 lsl::stream_outlet>    _outStreams;
-
-        // staging area to merge gaze and eye openness
-        std::deque<Titta::gaze>         _gazeStaging;
-        std::atomic<bool>               _gazeStagingEmpty = true;
-        bool                            _includeEyeOpennessInGaze = false;
-        mutex_type                      _gazeStageMutex;
-
-        bool                            _gazeRegistered = false;
-        bool                            _eyeOpennessRegistered = false;
-        bool                            _extSignalRegistered = false;
-        bool                            _timeSyncRegistered = false;
-        bool                            _positioningRegistered = false;
-
-        bool                            _streamingGaze = false;
-        bool                            _streamingEyeOpenness = false;
-        bool                            _streamingExtSignal = false;
-        bool                            _streamingTimeSync = false;
-        bool                            _streamingPositioning = false;
+        TobiiTypes::eyeTracker _localEyeTracker;
+        // Only control methods take this lock. Never hold an outlet lock while
+        // subscribing or waiting for the SDK to finish a callback.
+        mutable std::mutex _control;
+        mutable std::array<Outlet, static_cast<size_t>(Titta::Stream::Last)> _outlets;
+        std::array<bool, static_cast<size_t>(Titta::Stream::Last)> _registered{};
+        std::deque<Titta::gaze> _gazeStaging;
+        bool _includeEyeOpennessInGaze = false;
+        TobiiTypes::AsyncError _callbackError;
     };
 
     class Receiver
@@ -118,8 +115,6 @@ namespace TittaLSL
             lsl::stream_inlet               _lsl_inlet;
             std::vector<DataType>           _buffer;
             mutex_type                      _mutex;
-            std::unique_ptr<std::thread>    _recorder;
-            std::atomic<bool>               _recorder_should_stop;
         };
 
         // short names for very long Tobii data types
@@ -179,9 +174,7 @@ namespace TittaLSL
 
         template <typename DataType>
         void checkInletType() const;
-        static std::unique_ptr<std::thread>& getWorkerThread(AllInlets& inlet_);
-        static bool getWorkerThreadStopFlag(AllInlets& inlet_);
-        static void setWorkerThreadStopFlag(AllInlets& inlet_);
+        void stopWorker(); // caller holds _control
         template <typename DataType>
         Inlet<DataType>& getInlet() const;
         // worker function
@@ -190,5 +183,9 @@ namespace TittaLSL
 
     private:
         std::unique_ptr<AllInlets>  _inlet;
+        mutable std::mutex _control;
+        std::thread _recorder;
+        std::atomic<bool> _stopped{true};
+        TobiiTypes::AsyncError _workerError;
     };
 }

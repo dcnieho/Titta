@@ -1,4 +1,7 @@
 #pragma once
+#include <stdexcept>
+#include <utility>
+#include <exception>
 #include <string>
 #include <memory>
 #include <array>
@@ -18,6 +21,27 @@ using write_lock = std::unique_lock<mutex_type>;
 
 namespace TobiiTypes
 {
+    // Keep exceptions inside C callbacks and worker threads until the next API read.
+    class AsyncError
+    {
+    public:
+        void capture() noexcept
+        {
+            std::lock_guard lock(mutex);
+            if (!error)
+                error = std::current_exception();
+        }
+        void check() const
+        {
+            std::lock_guard lock(mutex);
+            if (error)
+                std::rethrow_exception(std::exchange(error, nullptr));
+        }
+    private:
+        mutable std::mutex mutex;
+        mutable std::exception_ptr error;
+    };
+
     class eyeTracker
     {
     public:
@@ -116,8 +140,7 @@ namespace TobiiTypes
         int64_t system_time_stamp;
     };
 
-    // My own almost POD class for Tobii eye images, for safe resource management
-    // of the data heap array member
+    // C++ wrapper to copy the callback payload into
     class eyeImage
     {
     public:
@@ -134,8 +157,7 @@ namespace TobiiTypes
             region_left(0),
             type(TOBII_RESEARCH_EYE_IMAGE_TYPE_UNKNOWN),
             camera_id(0),
-            data_size(0),
-            _eyeIm({nullptr,std::free})
+            data_size(0)
         {}
         eyeImage(const TobiiResearchEyeImage* e_) :
             is_gif(false),
@@ -149,11 +171,9 @@ namespace TobiiTypes
             region_top(e_->top),
             region_left(e_->left),
             type(e_->type),
-            camera_id(e_->camera_id),
-            data_size(e_->data_size),
-            _eyeIm({malloc(e_->data_size),std::free})
+            camera_id(e_->camera_id)
         {
-            std::memcpy(_eyeIm.get(), e_->data, e_->data_size);
+            setData(static_cast<const uint8_t*>(e_->data), e_->data_size);
         }
         eyeImage(const TobiiResearchEyeImageGif* e_) :
             is_gif(true),
@@ -167,72 +187,29 @@ namespace TobiiTypes
             region_top(e_->top),
             region_left(e_->left),
             type(e_->type),
-            camera_id(e_->camera_id),
-            data_size(e_->image_size),
-            _eyeIm({malloc(e_->image_size),std::free})
+            camera_id(e_->camera_id)
         {
-            std::memcpy(_eyeIm.get(), e_->image_data, e_->image_size);
-        }
-        eyeImage(eyeImage&&) noexcept = default;
-        eyeImage(const eyeImage& other_) :
-            is_gif(other_.is_gif),
-            device_time_stamp(other_.device_time_stamp),
-            system_time_stamp(other_.system_time_stamp),
-            bits_per_pixel(other_.bits_per_pixel),
-            padding_per_pixel(other_.padding_per_pixel),
-            width(other_.width),
-            height(other_.height),
-            region_id(other_.region_id),
-            region_top(other_.region_top),
-            region_left(other_.region_left),
-            type(other_.type),
-            camera_id(other_.camera_id),
-            data_size(other_.data_size),
-            _eyeIm({malloc(other_.data_size),std::free})
-        {
-            std::memcpy(_eyeIm.get(), other_.data(), other_.data_size);
-        }
-        eyeImage& operator= (eyeImage other_)
-        {
-            swap(*this, other_);
-            return *this;
-        }
-        ~eyeImage() = default;
-
-        // get eye image data
-        void* data() const { return _eyeIm.get(); }
-        // set eye image data
-        void setData(const uint8_t* data_, const size_t nBytes_)
-        {
-            if (nBytes_)
-            {
-                _eyeIm.reset(malloc(nBytes_));
-                std::memcpy(_eyeIm.get(), data_, nBytes_);
-                data_size = nBytes_;
-            }
+            setData(static_cast<const uint8_t*>(e_->image_data), e_->image_size);
         }
 
-        friend void swap(eyeImage& first_, eyeImage& second_)
+        const uint8_t* data() const { return _eyeIm.data(); }
+        uint8_t* data() { return _eyeIm.data(); }
+        void setData(const uint8_t* data_, size_t bytes)
         {
-            using std::swap;
-
-            swap(first_.is_gif, second_.is_gif);
-            swap(first_.device_time_stamp, second_.device_time_stamp);
-            swap(first_.system_time_stamp, second_.system_time_stamp);
-            swap(first_.bits_per_pixel, second_.bits_per_pixel);
-            swap(first_.padding_per_pixel, second_.padding_per_pixel);
-            swap(first_.width, second_.width);
-            swap(first_.height, second_.height);
-            swap(first_.region_id, second_.region_id);
-            swap(first_.region_top, second_.region_top);
-            swap(first_.region_left, second_.region_left);
-            swap(first_.type, second_.type);
-            swap(first_.camera_id, second_.camera_id);
-            swap(first_.data_size, second_.data_size);
-            swap(first_._eyeIm, second_._eyeIm);
+            if (bytes)
+                _eyeIm.assign(data_, data_ + bytes);
+            else
+                _eyeIm.clear();
+            data_size = _eyeIm.size();
+        }
+        void validateLayout() const
+        {
+            if (data_size != _eyeIm.size() || (!is_gif &&
+                (width <= 0 || height <= 0 || bits_per_pixel + padding_per_pixel != 8 ||
+                 static_cast<uint64_t>(width) * height != data_size)))
+                throw std::runtime_error("Invalid eye image size or unsupported pixel format");
         }
 
-    public:
         bool						is_gif;
         int64_t                     device_time_stamp;
         int64_t                     system_time_stamp;
@@ -247,7 +224,7 @@ namespace TobiiTypes
         int                         camera_id;
         size_t                      data_size;
     private:
-        std::unique_ptr<void, decltype(std::free)*> _eyeIm;
+        std::vector<uint8_t> _eyeIm;
     };
 
     // My own almost POD class for Tobii log messages, for safe resource management

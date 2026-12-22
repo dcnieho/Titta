@@ -1,5 +1,6 @@
 recursive-include deps *
 include Titta/*
+include TittaPy/titta_python_helpers.h
 include src/*
 recursive-include TittaMex/64 *
 prune deps/include/readerwriterqueue/benchmarks

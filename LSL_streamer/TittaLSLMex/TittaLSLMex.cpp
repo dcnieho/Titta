@@ -64,6 +64,7 @@
 
 #include "Titta/Titta.h"
 #include "Titta/utils.h"
+#include "Titta/mex_arguments.h"
 
 // converting data to matlab. First here user extensions, then include with generic code driving this
 // extend set of function to convert C++ data to matlab
@@ -283,13 +284,8 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
         if (nrhs_ < 1 || !mxIsChar(prhs_[0]))
             throw "First input must be an action string ('touch', 'new', 'delete', or a method name).";
 
-        // get action
-        // get action string
-        if (nrhs_ < 1 || !mxIsChar(prhs_[0]))
-            throw "First input must be an action string ('touch', 'new', 'delete', 'parameterInterface', or a method name).";
-        char* actionCstr = mxArrayToString(prhs_[0]);
-        std::string actionStr(actionCstr);
-        mxFree(actionCstr);
+        const auto actionStr = titta_mex::string(prhs_[0]);
+        const titta_mex::Arguments args(nrhs_, prhs_, actionStr);
 
         // get corresponding action
         Action action;
@@ -361,9 +357,8 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                 // to be used directly without the wrapper MATLAB classes
 
                 // get type to construct
-                char* typeCstr = mxArrayToString(prhs_[1]);
+                const auto typeCstr = titta_mex::string(prhs_[1]);
                 std::string typeStr(typeCstr);
-                mxFree(typeCstr);
 
                 // get corresponding type
                 {
@@ -380,9 +375,8 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                     {
                         if (nrhs_ < 3 || !mxIsChar(prhs_[2]))
                             throw "TittaLSL::Sender::constructor: First argument must be a string.";
-                        char* address = mxArrayToString(prhs_[2]);
+                        const auto address = titta_mex::string(prhs_[2]);
                         newInstance = std::make_shared<ExportedTypesEnumToClassType_t<ExportedType::Sender>>(address);
-                        mxFree(address);
                         break;
                     }
                 case ExportedType::Receiver:
@@ -391,25 +385,11 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                             throw "TittaLSL::Receiver::constructor: First argument must be an LSL stream source identifier string.";
 
                         // get optional input arguments
-                        std::optional<size_t> bufSize;
-                        if (nrhs_ > 3 && !mxIsEmpty(prhs_[3]))
-                        {
-                            if (!mxIsUint64(prhs_[3]) || mxIsComplex(prhs_[3]) || !mxIsScalar(prhs_[3]))
-                                throw "TittaLSL::Receiver::constructor: Expected second argument to be a uint64 scalar.";
-                            auto temp = *static_cast<uint64_t*>(mxGetData(prhs_[3]));
-                            bufSize = static_cast<size_t>(temp);
-                        }
-                        std::optional<bool> doStartRecording;
-                        if (nrhs_ > 4 && !mxIsEmpty(prhs_[4]))
-                        {
-                            if (!(mxIsDouble(prhs_[4]) && !mxIsComplex(prhs_[4]) && mxIsScalar(prhs_[4])) && !mxIsLogicalScalar(prhs_[4]))
-                                throw "TittaLSL::Receiver::constructor: Expected third argument to be a logical scalar.";
-                            doStartRecording = mxIsLogicalScalarTrue(prhs_[4]);
-                        }
+                        const auto bufSize = args.optional<size_t>(3);
+                        const auto doStartRecording = args.optional<bool>(4);
 
-                        char* bufferCstr = mxArrayToString(prhs_[2]);
+                        const auto bufferCstr = titta_mex::string(prhs_[2]);
                         newInstance = std::make_shared<ExportedTypesEnumToClassType_t<ExportedType::Receiver>>(bufferCstr, bufSize, doStartRecording);
-                        mxFree(bufferCstr);
                         break;
                     }
                 default:
@@ -459,9 +439,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
 
                     if (nrhs_ > 2 && !mxIsEmpty(prhs_[2]))
                     {
-                        if (!(mxIsDouble(prhs_[2]) && !mxIsComplex(prhs_[2]) && mxIsScalar(prhs_[2])) && !mxIsLogicalScalar(prhs_[2]))
-                            throw "getAllStreamsString: Expected second argument to be a logical scalar.";
-                        bool snakeCase = mxIsLogicalScalarTrue(prhs_[2]);
+                        const bool snakeCase = args.logical(2);
 
                         plhs_[0] = mxTypes::ToMatlab(Titta::getAllStreamsString(quoteChar, snakeCase, true));
                     }
@@ -491,9 +469,8 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 if (nrhs_ < 3 || !mxIsChar(prhs_[2]))
                                     throw std::string("getStreamSourceID: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'", false, true) + ").");
 
-                                char* bufferCstr = mxArrayToString(prhs_[2]);
+                                const auto bufferCstr = titta_mex::string(prhs_[2]);
                                 plhs_[0] = mxTypes::ToMatlab(senderInstance->getStreamSourceID(bufferCstr));
-                                mxFree(bufferCstr);
                                 return;
                             }
                             case Action::Create:
@@ -501,17 +478,10 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 if (nrhs_ < 3 || !mxIsChar(prhs_[2]))
                                     throw std::string("create: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'", false, true) + ").");
 
-                                std::optional<bool> doStartSending;
-                                if (nrhs_ > 3 && !mxIsEmpty(prhs_[3]))
-                                {
-                                    if (!mxIsScalar(prhs_[3]) || !mxIsLogicalScalar(prhs_[3]))
-                                        throw "create: Second argument must be a logical scalar.";
-                                    doStartSending = mxIsLogicalScalarTrue(prhs_[3]);
-                                }
+                                const auto doStartSending = args.optional<bool>(3);
 
-                                char* bufferCstr = mxArrayToString(prhs_[2]);
+                                const auto bufferCstr = titta_mex::string(prhs_[2]);
                                 plhs_[0] = mxCreateLogicalScalar(senderInstance->create(bufferCstr, doStartSending));
-                                mxFree(bufferCstr);
                                 return;
                             }
                             case Action::HasStream:
@@ -519,9 +489,8 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 if (nrhs_ < 3 || !mxIsChar(prhs_[2]))
                                     throw std::string("hasStream: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'", false, true) + ").");
 
-                                char* bufferCstr = mxArrayToString(prhs_[2]);
+                                const auto bufferCstr = titta_mex::string(prhs_[2]);
                                 plhs_[0] = mxCreateLogicalScalar(senderInstance->hasStream(bufferCstr));
-                                mxFree(bufferCstr);
                                 return;
                             }
                             case Action::Start:
@@ -529,17 +498,13 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 if (nrhs_ < 3 || !mxIsChar(prhs_[2]))
                                     throw std::string("start: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'", false, true) + ").");
 
-                                char* bufferCstr = mxArrayToString(prhs_[2]);
+                                const auto bufferCstr = titta_mex::string(prhs_[2]);
                                 senderInstance->start(bufferCstr);
-                                mxFree(bufferCstr);
                                 return;
                             }
                             case Action::SetIncludeEyeOpennessInGaze:
                             {
-                                if (nrhs_ < 3 || mxIsEmpty(prhs_[2]) || !mxIsScalar(prhs_[2]) || !mxIsLogicalScalar(prhs_[2]))
-                                    throw "setIncludeEyeOpennessInGaze: First argument must be a logical scalar.";
-
-                                bool include = mxIsLogicalScalarTrue(prhs_[2]);
+                                const bool include = args.logical(2);
                                 senderInstance->setIncludeEyeOpennessInGaze(include);
                                 return;
                             }
@@ -548,9 +513,8 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 if (nrhs_ < 3 || !mxIsChar(prhs_[2]))
                                     throw std::string("isStreaming: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'", false, true) + ").");
 
-                                char* bufferCstr = mxArrayToString(prhs_[2]);
+                                const auto bufferCstr = titta_mex::string(prhs_[2]);
                                 plhs_[0] = mxCreateLogicalScalar(senderInstance->isStreaming(bufferCstr));
-                                mxFree(bufferCstr);
                                 return;
                             }
                             case Action::Stop:
@@ -558,9 +522,8 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 if (nrhs_ < 3 || !mxIsChar(prhs_[2]))
                                     throw std::string("stop: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'", false, true) + ").");
 
-                                char* bufferCstr = mxArrayToString(prhs_[2]);
+                                const auto bufferCstr = titta_mex::string(prhs_[2]);
                                 senderInstance->stop(bufferCstr);
-                                mxFree(bufferCstr);
                                 return;
                             }
                             case Action::Destroy:
@@ -568,9 +531,8 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 if (nrhs_ < 3 || !mxIsChar(prhs_[2]))
                                     throw std::string("destroy: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'", false, true) + ").");
 
-                                char* bufferCstr = mxArrayToString(prhs_[2]);
+                                const auto bufferCstr = titta_mex::string(prhs_[2]);
                                 senderInstance->destroy(bufferCstr);
-                                mxFree(bufferCstr);
                                 return;
                             }
                                 default:
@@ -585,22 +547,8 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                             {
                             case Action::GetStreams:
                             {
-                                std::optional<std::string> stream;
-                                if (nrhs_ > 1 && !mxIsEmpty(prhs_[1]))
-                                {
-                                    if (!mxIsChar(prhs_[1]))
-                                        throw "TittaLSL::Receiver::GetStreams: Second argument must be a string.";
-                                    char* c_stream = mxArrayToString(prhs_[1]);
-                                    stream = c_stream;
-                                    mxFree(c_stream);
-                                }
-                                std::optional<double> timeout;
-                                if (nrhs_ > 2 && !mxIsEmpty(prhs_[2]))
-                                {
-                                    if (!mxIsDouble(prhs_[2]) || mxIsComplex(prhs_[2]) || !mxIsScalar(prhs_[2]))
-                                        throw "TittaLSL::Receiver::GetStreams: Third argument must be a scalar double.";
-                                    timeout = *static_cast<double*>(mxGetData(prhs_[2]));
-                                }
+                                const auto stream = args.optional<std::string>(1);
+                                const auto timeout = args.optional<double>(2);
                                 plhs_[0] = mxTypes::ToMatlab(TittaLSL::Receiver::GetStreams(stream ? *stream : "", timeout));
                                 return;
                             }
@@ -626,22 +574,8 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                             }
                             case Action::ConsumeN:
                             {
-                                std::optional<size_t> nSamp;
-                                if (nrhs_ > 2 && !mxIsEmpty(prhs_[2]))
-                                {
-                                    if (!mxIsUint64(prhs_[2]) || mxIsComplex(prhs_[2]) || !mxIsScalar(prhs_[2]))
-                                        throw "consumeN: Expected second argument to be a uint64 scalar.";
-                                    nSamp = *static_cast<size_t*>(mxGetData(prhs_[2]));
-                                }
-                                std::optional<Titta::BufferSide> side;
-                                if (nrhs_ > 3 && !mxIsEmpty(prhs_[3]))
-                                {
-                                    if (!mxIsChar(prhs_[3]))
-                                        throw "consumeN: Third input must be a buffer side identifier string (" + Titta::getAllBufferSidesString("'") + ").";
-                                    char* bufferCstr = mxArrayToString(prhs_[3]);
-                                    side = Titta::stringToBufferSide(bufferCstr);
-                                    mxFree(bufferCstr);
-                                }
+                                const auto nSamp = args.optional<size_t>(2);
+                                const auto side = args.optional<Titta::BufferSide>(3);
 
                                 switch (receiverInstance->getType())
                                 {
@@ -663,27 +597,8 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                             case Action::ConsumeTimeRange:
                             {
                                 // get optional input arguments
-                                std::optional<int64_t> timeStart;
-                                if (nrhs_ > 2 && !mxIsEmpty(prhs_[2]))
-                                {
-                                    if (!mxIsInt64(prhs_[2]) || mxIsComplex(prhs_[2]) || !mxIsScalar(prhs_[2]))
-                                        throw "clearTimeRange: Expected second argument to be a int64 scalar.";
-                                    timeStart = *static_cast<int64_t*>(mxGetData(prhs_[2]));
-                                }
-                                std::optional<int64_t> timeEnd;
-                                if (nrhs_ > 3 && !mxIsEmpty(prhs_[3]))
-                                {
-                                    if (!mxIsInt64(prhs_[3]) || mxIsComplex(prhs_[3]) || !mxIsScalar(prhs_[3]))
-                                        throw "clearTimeRange: Expected third argument to be a int64 scalar.";
-                                    timeEnd = *static_cast<int64_t*>(mxGetData(prhs_[3]));
-                                }
-                                std::optional<bool> timeIsLocalTime;
-                                if (nrhs_ > 4 && !mxIsEmpty(prhs_[4]))
-                                {
-                                    if (!(mxIsDouble(prhs_[4]) && !mxIsComplex(prhs_[4]) && mxIsScalar(prhs_[4])) && !mxIsLogicalScalar(prhs_[4]))
-                                        throw "stop: Expected fourth argument to be a logical scalar.";
-                                    timeIsLocalTime = mxIsLogicalScalarTrue(prhs_[4]);
-                                }
+                                const auto [timeStart, timeEnd] = args.timeRange(2);
+                                const auto timeIsLocalTime = args.optional<bool>(4);
 
                                 switch (receiverInstance->getType())
                                 {
@@ -705,22 +620,8 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                             case Action::PeekN:
                             {
                                 // get optional input arguments
-                                std::optional<size_t> nSamp;
-                                if (nrhs_ > 2 && !mxIsEmpty(prhs_[2]))
-                                {
-                                    if (!mxIsUint64(prhs_[2]) || mxIsComplex(prhs_[2]) || !mxIsScalar(prhs_[2]))
-                                        throw "peekN: Expected second argument to be a uint64 scalar.";
-                                    nSamp = *static_cast<size_t*>(mxGetData(prhs_[2]));
-                                }
-                                std::optional<Titta::BufferSide> side;
-                                if (nrhs_ > 3 && !mxIsEmpty(prhs_[3]))
-                                {
-                                    if (!mxIsChar(prhs_[3]))
-                                        throw "peekN: Third input must be a buffer side identifier string (" + Titta::getAllBufferSidesString("'") + ").";
-                                    char* bufferCstr = mxArrayToString(prhs_[3]);
-                                    side = Titta::stringToBufferSide(bufferCstr);
-                                    mxFree(bufferCstr);
-                                }
+                                const auto nSamp = args.optional<size_t>(2);
+                                const auto side = args.optional<Titta::BufferSide>(3);
 
                                 switch (receiverInstance->getType())
                                 {
@@ -743,27 +644,8 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                             case Action::PeekTimeRange:
                             {
                                 // get optional input arguments
-                                std::optional<int64_t> timeStart;
-                                if (nrhs_ > 2 && !mxIsEmpty(prhs_[2]))
-                                {
-                                    if (!mxIsInt64(prhs_[2]) || mxIsComplex(prhs_[2]) || !mxIsScalar(prhs_[2]))
-                                        throw "clearTimeRange: Expected second argument to be a int64 scalar.";
-                                    timeStart = *static_cast<int64_t*>(mxGetData(prhs_[2]));
-                                }
-                                std::optional<int64_t> timeEnd;
-                                if (nrhs_ > 3 && !mxIsEmpty(prhs_[3]))
-                                {
-                                    if (!mxIsInt64(prhs_[3]) || mxIsComplex(prhs_[3]) || !mxIsScalar(prhs_[3]))
-                                        throw "clearTimeRange: Expected third argument to be a int64 scalar.";
-                                    timeEnd = *static_cast<int64_t*>(mxGetData(prhs_[3]));
-                                }
-                                std::optional<bool> timeIsLocalTime;
-                                if (nrhs_ > 4 && !mxIsEmpty(prhs_[4]))
-                                {
-                                    if (!(mxIsDouble(prhs_[4]) && !mxIsComplex(prhs_[4]) && mxIsScalar(prhs_[4])) && !mxIsLogicalScalar(prhs_[4]))
-                                        throw "stop: Expected fourth argument to be a logical scalar.";
-                                    timeIsLocalTime = mxIsLogicalScalarTrue(prhs_[4]);
-                                }
+                                const auto [timeStart, timeEnd] = args.timeRange(2);
+                                const auto timeIsLocalTime = args.optional<bool>(4);
 
                                 switch (receiverInstance->getType())
                                 {
@@ -790,27 +672,8 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                             case Action::ClearTimeRange:
                             {
                                 // get optional input arguments
-                                std::optional<int64_t> timeStart;
-                                if (nrhs_ > 2 && !mxIsEmpty(prhs_[2]))
-                                {
-                                    if (!mxIsInt64(prhs_[2]) || mxIsComplex(prhs_[2]) || !mxIsScalar(prhs_[2]))
-                                        throw "clearTimeRange: Expected second argument to be a int64 scalar.";
-                                    timeStart = *static_cast<int64_t*>(mxGetData(prhs_[2]));
-                                }
-                                std::optional<int64_t> timeEnd;
-                                if (nrhs_ > 3 && !mxIsEmpty(prhs_[3]))
-                                {
-                                    if (!mxIsInt64(prhs_[3]) || mxIsComplex(prhs_[3]) || !mxIsScalar(prhs_[3]))
-                                        throw "clearTimeRange: Expected third argument to be a int64 scalar.";
-                                    timeEnd = *static_cast<int64_t*>(mxGetData(prhs_[3]));
-                                }
-                                std::optional<bool> timeIsLocalTime;
-                                if (nrhs_ > 4 && !mxIsEmpty(prhs_[4]))
-                                {
-                                    if (!(mxIsDouble(prhs_[4]) && !mxIsComplex(prhs_[4]) && mxIsScalar(prhs_[4])) && !mxIsLogicalScalar(prhs_[4]))
-                                        throw "stop: Expected fourth argument to be a logical scalar.";
-                                    timeIsLocalTime = mxIsLogicalScalarTrue(prhs_[4]);
-                                }
+                                const auto [timeStart, timeEnd] = args.timeRange(2);
+                                const auto timeIsLocalTime = args.optional<bool>(4);
 
                                 // get data stream identifier string, clear buffer
                                 receiverInstance->clearTimeRange(timeStart, timeEnd, timeIsLocalTime);
@@ -819,13 +682,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                             case Action::Stop:
                             {
                                 // get optional input argument
-                                std::optional<bool> clearBuffer;
-                                if (nrhs_ > 2 && !mxIsEmpty(prhs_[2]))
-                                {
-                                    if (!(mxIsDouble(prhs_[2]) && !mxIsComplex(prhs_[2]) && mxIsScalar(prhs_[2])) && !mxIsLogicalScalar(prhs_[2]))
-                                        throw "stop: Expected second argument to be a logical scalar.";
-                                    clearBuffer = mxIsLogicalScalarTrue(prhs_[2]);
-                                }
+                                const auto clearBuffer = args.optional<bool>(2);
 
                                 // get data stream identifier string, stop buffering
                                 receiverInstance->stop(clearBuffer);
@@ -887,7 +744,7 @@ namespace mxTypes
         mwSize cCount = data_.size();
         if (!rowVectors_)
         {
-            DoExitWithMsg("Not supported, below code needs to walk over output with a different stride to output column vectors correctly");
+            throw std::runtime_error("Not supported, below code needs to walk over output with a different stride to output column vectors correctly");
             std::swap(rCount, cCount);
         }
         auto storage = static_cast<U*>(mxGetData(temp = mxCreateUninitNumericMatrix(rCount, cCount, typeToMxClass_v<U>, mxREAL)));
@@ -1149,16 +1006,4 @@ namespace mxTypes
 
         return out;
     }
-}
-
-
-// function for handling errors generated by lib
-[[ noreturn ]] void DoExitWithMsg(std::string errMsg_)
-{
-    // rethrow so we can catch in mexFunction and unwind stack there properly in the process
-    throw errMsg_;
-}
-void RelayMsg(std::string msg_)
-{
-    mexPrintf("%s\n",msg_.c_str());
 }

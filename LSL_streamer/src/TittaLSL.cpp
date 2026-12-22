@@ -1,9 +1,10 @@
 #include "TittaLSL/TittaLSL.h"
+#include "Titta/sample_buffer.h"
+#include <cmath>
 #include <vector>
 #include <algorithm>
 #include <string_view>
 #include <numeric>
-#include <map>
 #include <ranges>
 
 #include "Titta/utils.h"
@@ -81,6 +82,21 @@ namespace
     template <>                struct LSLChannelFormatToCppType<lsl::cf_int64> { using type = int64_t; };
     template <enum lsl::channel_format_t T>
     using LSLChannelFormatToCppType_t = typename LSLChannelFormatToCppType<T>::type;
+
+    Titta::Stream outletType(Titta::Stream stream)
+    {
+        switch (stream)
+        {
+        case Titta::Stream::EyeOpenness: return Titta::Stream::Gaze;
+        case Titta::Stream::Gaze:
+        case Titta::Stream::ExtSignal:
+        case Titta::Stream::TimeSync:
+        case Titta::Stream::Positioning: return stream;
+        default:
+            throw std::invalid_argument("Unsupported LSL stream. Supported streams are: " +
+                Titta::getAllStreamsString("\"", false, true));
+        }
+    }
 }
 
 namespace TittaLSL
@@ -101,6 +117,7 @@ int32_t getLSLVersion()
 
 // callbacks
 void GazeCallback(TobiiResearchGazeData* gaze_data_, void* user_data)
+try
 {
     if (user_data)
     {
@@ -108,7 +125,9 @@ void GazeCallback(TobiiResearchGazeData* gaze_data_, void* user_data)
         instance->receiveSample(gaze_data_, nullptr);
     }
 }
+catch (...) { static_cast<TittaLSL::Sender*>(user_data)->_callbackError.capture(); }
 void EyeOpennessCallback(TobiiResearchEyeOpennessData* openness_data_, void* user_data)
+try
 {
     if (user_data)
     {
@@ -116,33 +135,46 @@ void EyeOpennessCallback(TobiiResearchEyeOpennessData* openness_data_, void* use
         instance->receiveSample(nullptr, openness_data_);
     }
 }
+catch (...) { static_cast<TittaLSL::Sender*>(user_data)->_callbackError.capture(); }
 void ExtSignalCallback(TobiiResearchExternalSignalData* ext_signal_, void* user_data)
+try
 {
     if (user_data)
     {
         const auto instance = static_cast<TittaLSL::Sender*>(user_data);
-        if (instance->isStreaming(Titta::Stream::ExtSignal))
+        auto& out = instance->outlet(Titta::Stream::ExtSignal);
+        std::lock_guard lock(out.mutex);
+        if (out.sending)
             instance->pushSample(*ext_signal_);
     }
 }
+catch (...) { static_cast<TittaLSL::Sender*>(user_data)->_callbackError.capture(); }
 void TimeSyncCallback(TobiiResearchTimeSynchronizationData* time_sync_data_, void* user_data)
+try
 {
     if (user_data)
     {
         const auto instance = static_cast<TittaLSL::Sender*>(user_data);
-        if (instance->isStreaming(Titta::Stream::TimeSync))
+        auto& out = instance->outlet(Titta::Stream::TimeSync);
+        std::lock_guard lock(out.mutex);
+        if (out.sending)
             instance->pushSample(*time_sync_data_);
     }
 }
+catch (...) { static_cast<TittaLSL::Sender*>(user_data)->_callbackError.capture(); }
 void PositioningCallback(TobiiResearchUserPositionGuide* position_data_, void* user_data)
+try
 {
     if (user_data)
     {
         const auto instance = static_cast<TittaLSL::Sender*>(user_data);
-        if (instance->isStreaming(Titta::Stream::Positioning))
+        auto& out = instance->outlet(Titta::Stream::Positioning);
+        std::lock_guard lock(out.mutex);
+        if (out.sending)
             instance->pushSample(*position_data_);
     }
 }
+catch (...) { static_cast<TittaLSL::Sender*>(user_data)->_callbackError.capture(); }
 }
 
 namespace TittaLSL
@@ -162,7 +194,6 @@ Sender::Sender(const TobiiTypes::eyeTracker& et_)
 Sender::~Sender()
 {
     destroy(Titta::Stream::Gaze);
-    destroy(Titta::Stream::EyeOpenness);
     destroy(Titta::Stream::ExtSignal);
     destroy(Titta::Stream::TimeSync);
     destroy(Titta::Stream::Positioning);
@@ -200,7 +231,7 @@ void Sender::CheckClocks()
     // should be well within a millisecond (actually, if different clocks are used
     // it would be super wrong), so check
     if (std::abs(average) > 0.001)
-        DoExitWithMsg(string_format("LSL and Tobii/Titta clocks are not the same (average offset over %zu samples was %.3f s), or you are having some serious clock trouble. Cannot continue", nSample, average));
+        throw std::runtime_error(string_format("LSL and Tobii/Titta clocks are not the same (average offset over %zu samples was %.3f s), or you are having some serious clock trouble. Cannot continue", nSample, average));
 }
 
 
@@ -232,7 +263,7 @@ std::string Sender::getStreamSourceID(std::string stream_, bool snake_case_on_st
 }
 std::string Sender::getStreamSourceID(Titta::Stream stream_) const
 {
-    const auto streamName = Titta::streamToString(stream_);
+    const auto streamName = Titta::streamToString(outletType(stream_));
     const auto lslStreamName = string_format("Tobii_%s", streamName.c_str());
     return string_format("TittaLSL:%s@%s", lslStreamName.c_str(), _localEyeTracker.serialNumber.c_str());
 }
@@ -244,14 +275,15 @@ bool Sender::create(std::string stream_, std::optional<bool> doStartSending_, co
 
     return create(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found, true), doStartSending);
 }
-bool Sender::create(const Titta::Stream stream_, std::optional<bool> doStartSending_)
+bool Sender::create(Titta::Stream requested, std::optional<bool> doStartSending_)
 {
-    // deal with default arguments
-    const auto doStartSending = doStartSending_.value_or(defaults::createStartsSending);
-
-    // if already streaming, don't start again
-    if (isStreaming(stream_))
+    std::lock_guard control(_control);
+    const auto stream_ = outletType(requested);
+    auto& out = outlet(stream_);
+    if (out.stream)
         return false;
+    const bool merge = stream_ == Titta::Stream::Gaze &&
+        (_includeEyeOpennessInGaze || requested == Titta::Stream::EyeOpenness);
 
     // for gaze signal, get info about the eye tracker's gaze stream
     const auto hasFreq = stream_ == Titta::Stream::Gaze || stream_ == Titta::Stream::EyeOpenness;
@@ -285,7 +317,7 @@ bool Sender::create(const Titta::Stream stream_, std::optional<bool> doStartSend
         format = LSLInletTypeToChannelFormat_v<TittaStreamToLSLInletType_t<Titta::Stream::Positioning>>;
         break;
     default:
-        DoExitWithMsg(string_format("TittaLSL::cpp::Sender::create: opening an outlet for %s stream is not supported.", Titta::streamToString(stream_).c_str()));
+        throw std::runtime_error(string_format("TittaLSL::cpp::Sender::create: opening an outlet for %s stream is not supported.", Titta::streamToString(stream_).c_str()));
         break;
     }
 
@@ -579,11 +611,22 @@ bool Sender::create(const Titta::Stream stream_, std::optional<bool> doStartSend
         break;
     }
 
-    // make the outlet
-    _outStreams.insert(std::make_pair(stream_,lsl::stream_outlet(info, 1)));
-
-    // start the eye tracker stream
-    return attachCallback(stream_, doStartSending);
+    auto target = std::make_unique<lsl::stream_outlet>(info, 1);
+    subscribe(stream_);
+    if (merge)
+    {
+        try { subscribe(Titta::Stream::EyeOpenness); }
+        catch (...)
+        {
+            unsubscribe(stream_);
+            throw;
+        }
+    }
+    std::lock_guard lock(out.mutex);
+    out.stream = std::move(target);
+    out.merge = merge;
+    out.sending = doStartSending_.value_or(defaults::createStartsSending);
+    return true;
 }
 
 bool Sender::hasStream(std::string stream_, const bool snake_case_on_stream_not_found /*= false*/) const
@@ -592,38 +635,30 @@ bool Sender::hasStream(std::string stream_, const bool snake_case_on_stream_not_
 }
 bool Sender::hasStream(const Titta::Stream stream_) const
 {
-    switch (stream_)
-    {
-    case Titta::Stream::Gaze:
-        return _gazeRegistered && _outStreams.contains(Titta::Stream::Gaze);
-    case Titta::Stream::EyeOpenness:
-        return _eyeOpennessRegistered && _outStreams.contains(Titta::Stream::Gaze); // NB: EyeOpenness is always packed into a gaze stream
-    case Titta::Stream::ExtSignal:
-        return _extSignalRegistered && _outStreams.contains(Titta::Stream::ExtSignal);
-    case Titta::Stream::TimeSync:
-        return _timeSyncRegistered && _outStreams.contains(Titta::Stream::TimeSync);
-    case Titta::Stream::Positioning:
-        return _positioningRegistered && _outStreams.contains(Titta::Stream::Positioning);
-    }
+    auto& out = outlet(stream_);
+    std::lock_guard lock(out.mutex);
+    return out.stream && (stream_ != Titta::Stream::EyeOpenness || out.merge);
 }
 
 
 void Sender::setIncludeEyeOpennessInGaze(const bool include_)
 {
+    std::lock_guard control(_control);
     if (include_ && !(_localEyeTracker.capabilities & TOBII_RESEARCH_CAPABILITIES_HAS_EYE_OPENNESS_DATA))
-        DoExitWithMsg(
-            "TittaLSL::cpp::Sender::setIncludeEyeOpennessInGaze: Cannot request to stream " + Titta::streamToString(Titta::Stream::EyeOpenness) + ", this eye tracker does not provide it"
-        );
-
+        throw std::invalid_argument("This eye tracker does not provide eye openness");
+    auto& out = outlet(Titta::Stream::Gaze);
+    if (out.stream && out.merge != include_)
+    {
+        if (include_)
+            subscribe(Titta::Stream::EyeOpenness);
+        else if (!unsubscribe(Titta::Stream::EyeOpenness))
+            throw std::runtime_error("Cannot unsubscribe from eye openness");
+        std::lock_guard lock(out.mutex);
+        out.merge = include_;
+        flushGaze();
+    }
     _includeEyeOpennessInGaze = include_;
-
-    // start/stop eye openness stream if needed
-    if (hasStream(Titta::Stream::EyeOpenness) && !_includeEyeOpennessInGaze)
-        removeCallback(Titta::Stream::EyeOpenness);
-    else if (hasStream(Titta::Stream::Gaze) && _includeEyeOpennessInGaze)
-        attachCallback(Titta::Stream::EyeOpenness, isStreaming(Titta::Stream::Gaze));
 }
-
 
 
 void Sender::start(std::string stream_, const bool snake_case_on_stream_not_found /*= false*/)
@@ -633,284 +668,58 @@ void Sender::start(std::string stream_, const bool snake_case_on_stream_not_foun
 
 void Sender::start(const Titta::Stream stream_)
 {
-    // first check if we have a stream to start
-    if (!hasStream(stream_))
-        DoExitWithMsg(
-            "TittaLSL::cpp::Sender::start: Cannot start a " + Titta::streamToString(stream_) + " stream, you need to create it first"
-        );
+    std::lock_guard control(_control);
+    _callbackError.check();
+    auto& out = outlet(stream_);
+    std::lock_guard lock(out.mutex);
+    if (!out.stream || (stream_ == Titta::Stream::EyeOpenness && !out.merge))
+        throw std::runtime_error("Create the requested stream before starting it");
+    out.sending = true;
+}
 
-    bool* stateVar = nullptr;
+Sender::Outlet& Sender::outlet(Titta::Stream stream_) const
+{
+    return _outlets[static_cast<size_t>(outletType(stream_))];
+}
+
+void Sender::subscribe(Titta::Stream stream_)
+{
+    auto& registered = _registered.at(static_cast<size_t>(stream_));
+    if (registered)
+        return;
+    TobiiResearchStatus result;
     switch (stream_)
     {
     case Titta::Stream::Gaze:
-        stateVar = &_streamingGaze;
+        result = tobii_research_subscribe_to_gaze_data(_localEyeTracker.et, GazeCallback, this);
         break;
     case Titta::Stream::EyeOpenness:
-        stateVar = &_streamingEyeOpenness;
+        result = tobii_research_subscribe_to_eye_openness(_localEyeTracker.et, EyeOpennessCallback, this);
         break;
     case Titta::Stream::ExtSignal:
-        stateVar = &_streamingExtSignal;
+        result = tobii_research_subscribe_to_external_signal_data(_localEyeTracker.et, ExtSignalCallback, this);
         break;
     case Titta::Stream::TimeSync:
-        stateVar = &_streamingTimeSync;
+        result = tobii_research_subscribe_to_time_synchronization_data(_localEyeTracker.et, TimeSyncCallback, this);
         break;
     case Titta::Stream::Positioning:
-        stateVar = &_streamingPositioning;
+        result = tobii_research_subscribe_to_user_position_guide(_localEyeTracker.et, PositioningCallback, this);
         break;
+    default:
+        throw std::invalid_argument("Invalid LSL callback type");
     }
-
-    *stateVar = true;
-    // if requested to merge gaze and eye openness, a call to start eye openness also starts gaze
-    if (stream_ == Titta::Stream::EyeOpenness && _includeEyeOpennessInGaze)
-        start(Titta::Stream::Gaze);
-    // if requested to merge gaze and eye openness, a call to start gaze also starts eye openness
-    else if (stream_ == Titta::Stream::Gaze && _includeEyeOpennessInGaze)
-        start(Titta::Stream::EyeOpenness);
-}
-
-bool Sender::attachCallback(const Titta::Stream stream_, bool doStartSending_)
-{
-    TobiiResearchStatus result = TOBII_RESEARCH_STATUS_UNINITIALIZED;
-    bool* registeredVar = nullptr;
-    bool* sendingVar = nullptr;
-    switch (stream_)
-    {
-        case Titta::Stream::Gaze:
-        {
-            if (_streamingGaze)
-                result = TOBII_RESEARCH_STATUS_OK;
-            else
-            {
-                // start sending
-                result = tobii_research_subscribe_to_gaze_data(_localEyeTracker.et, GazeCallback, this);
-                registeredVar = &_gazeRegistered;
-                sendingVar = &_streamingGaze;
-            }
-            break;
-        }
-        case Titta::Stream::EyeOpenness:
-        {
-            if (_streamingEyeOpenness)
-                result = TOBII_RESEARCH_STATUS_OK;
-            else
-            {
-                // start sending
-                result = tobii_research_subscribe_to_eye_openness(_localEyeTracker.et, EyeOpennessCallback, this);
-                registeredVar = &_eyeOpennessRegistered;
-                sendingVar = &_streamingEyeOpenness;
-            }
-            break;
-        }
-        case Titta::Stream::ExtSignal:
-        {
-            if (_streamingExtSignal)
-                result = TOBII_RESEARCH_STATUS_OK;
-            else
-            {
-                // start sending
-                result = tobii_research_subscribe_to_external_signal_data(_localEyeTracker.et, ExtSignalCallback, this);
-                registeredVar = &_extSignalRegistered;
-                sendingVar = &_streamingExtSignal;
-            }
-            break;
-        }
-        case Titta::Stream::TimeSync:
-        {
-            if (_streamingTimeSync)
-                result = TOBII_RESEARCH_STATUS_OK;
-            else
-            {
-                // start sending
-                result = tobii_research_subscribe_to_time_synchronization_data(_localEyeTracker.et, TimeSyncCallback, this);
-                registeredVar = &_timeSyncRegistered;
-                sendingVar = &_streamingTimeSync;
-            }
-            break;
-        }
-        case Titta::Stream::Positioning:
-        {
-            if (_streamingPositioning)
-                result = TOBII_RESEARCH_STATUS_OK;
-            else
-            {
-                // start sending
-                result = tobii_research_subscribe_to_user_position_guide(_localEyeTracker.et, PositioningCallback, this);
-                registeredVar = &_positioningRegistered;
-                sendingVar = &_streamingPositioning;
-            }
-            break;
-        }
-        default:
-        {
-            DoExitWithMsg("TittaLSL::cpp::Sender::create: Cannot create " + Titta::streamToString(stream_) + " stream, not supported to send via outlet");
-            break;
-        }
-    }
-
-    if (registeredVar)
-        *registeredVar = result == TOBII_RESEARCH_STATUS_OK;
-    if (sendingVar && doStartSending_)
-        *sendingVar = result == TOBII_RESEARCH_STATUS_OK;
-
     if (result != TOBII_RESEARCH_STATUS_OK)
-    {
-        _outStreams.erase(stream_);
-        ErrorExit("TittaLSL::cpp::Sender::create: Cannot create " + Titta::streamToString(stream_) + " stream", result);
-    }
-    else
-    {
-        // if requested to merge gaze and eye openness, a call to create eye openness also registers for gaze
-        if (     stream_== Titta::Stream::EyeOpenness && _includeEyeOpennessInGaze && !_gazeRegistered)
-            return attachCallback(Titta::Stream::Gaze, doStartSending_);
-        // if requested to merge gaze and eye openness, a call to create gaze also registers for eye openness
-        else if (stream_== Titta::Stream::Gaze        && _includeEyeOpennessInGaze && !_eyeOpennessRegistered)
-            return attachCallback(Titta::Stream::EyeOpenness, doStartSending_);
-        return true;
-    }
-
-    // will never get here, but to make compiler happy
-    return true;
+        ErrorExit("Cannot subscribe to " + Titta::streamToString(stream_), result);
+    registered = true;
 }
-
-// tobii to own type helpers
-namespace {
-    void convert(TobiiTypes::gazePoint& out_, const TobiiResearchGazePoint& in_)
-    {
-        out_.position_in_user_coordinates   = in_.position_in_user_coordinates;
-        out_.position_on_display_area       = in_.position_on_display_area;
-        out_.validity                       = in_.validity;
-        out_.available                      = true;
-    }
-    void convert(TobiiTypes::pupilData& out_, const TobiiResearchPupilData& in_)
-    {
-        out_.diameter                       = in_.diameter;
-        out_.validity                       = in_.validity;
-        out_.available                      = true;
-    }
-    void convert(TobiiTypes::gazeOrigin& out_, const TobiiResearchGazeOrigin& in_)
-    {
-        out_.position_in_user_coordinates   = in_.position_in_user_coordinates;
-        out_.validity                       = in_.validity;
-        out_.available                      = true;
-    }
-    void convert(TobiiTypes::eyeOpenness& out_, const TobiiResearchEyeOpennessData* in_, const bool leftEye_)
-    {
-        if (leftEye_)
-        {
-            out_.diameter = in_->left_eye_openness_value;
-            out_.validity = in_->left_eye_validity;
-        }
-        else
-        {
-            out_.diameter = in_->right_eye_openness_value;
-            out_.validity = in_->right_eye_validity;
-        }
-        out_.available = true;
-    }
-    void convert(TobiiTypes::eyeData& out_, const TobiiResearchEyeData& in_)
-    {
-        convert(out_.gaze_point, in_.gaze_point);
-        convert(out_.pupil, in_.pupil_data);
-        convert(out_.gaze_origin, in_.gaze_origin);
-    }
-}
-
 void Sender::receiveSample(const TobiiResearchGazeData* gaze_data_, const TobiiResearchEyeOpennessData* openness_data_)
 {
-    const auto needStage = _gazeRegistered && _eyeOpennessRegistered;
-    if (!needStage && !_gazeStagingEmpty)
-    {
-        // if any data in staging area but no longer expecting to merge, flush to output
-        if (isStreaming(Titta::Stream::Gaze))
-        {
-            for (const auto& sample : _gazeStaging)
-                pushSample(sample);
-        }
-        _gazeStaging.clear();
-        _gazeStagingEmpty = true;
-    }
-
-    std::unique_lock l(_gazeStageMutex, std::defer_lock);
-    if (needStage)
-        l.lock();
-
-    Titta::gaze* sample = nullptr;
-    std::deque<Titta::gaze> emitBuffer;
-    if (needStage)
-    {
-        // find if there is already a corresponding sample in the staging area
-        for (auto it = _gazeStaging.begin(); it != _gazeStaging.end(); )
-        {
-            if ((!!gaze_data_     && it->device_time_stamp <     gaze_data_->device_time_stamp && it->left_eye.eye_openness.available) ||
-                (!!openness_data_ && it->device_time_stamp < openness_data_->device_time_stamp && it->left_eye.gaze_origin.available))
-            {
-                // We assume samples come in order. Here we have:
-                // 1. a sample older than this     gaze     sample for which eye openness is already available, or
-                // 2. a sample older than this eye openness sample for which     gaze     is already available;
-                // emit it, continue searching
-                emitBuffer.push_back(*it);
-                it = _gazeStaging.erase(it);
-            }
-            else if ((!!gaze_data_     && it->device_time_stamp ==     gaze_data_->device_time_stamp) ||
-                     (!!openness_data_ && it->device_time_stamp == openness_data_->device_time_stamp))
-            {
-                // found, this is the one we want. Move to output, take pointer to it as we'll be adding to it
-                emitBuffer.push_back(*it);
-                it = _gazeStaging.erase(it);
-                sample = &emitBuffer.back();
-                break;
-            }
-            else
-                ++it;
-        }
-    }
-    if (!sample)
-    {
-        if (needStage)
-        {
-            _gazeStaging.push_back({});
-            sample = &_gazeStaging.back();
-        }
-        else
-        {
-            emitBuffer.push_back({});
-            sample = &emitBuffer.back();
-        }
-
-        if (gaze_data_)
-        {
-            sample->device_time_stamp = gaze_data_->device_time_stamp;
-            sample->system_time_stamp = gaze_data_->system_time_stamp;
-        }
-        else if (openness_data_)
-        {
-            sample->device_time_stamp = openness_data_->device_time_stamp;
-            sample->system_time_stamp = openness_data_->system_time_stamp;
-        }
-    }
-
-    if (gaze_data_)
-    {
-        // convert to own gaze data type
-        convert(sample->left_eye,  gaze_data_->left_eye);
-        convert(sample->right_eye, gaze_data_->right_eye);
-    }
-    else if (openness_data_)
-    {
-        // convert to own gaze data type
-        convert(sample->left_eye.eye_openness , openness_data_, true);
-        convert(sample->right_eye.eye_openness, openness_data_, false);
-    }
-    if (needStage)
-        l.unlock();
-
-    // output if anything
-    if (!emitBuffer.empty())
-    {
-        if (isStreaming(Titta::Stream::Gaze))
-            for (const auto& samp : emitBuffer)
-                pushSample(samp);
-    }
+    auto& out = outlet(Titta::Stream::Gaze);
+    std::lock_guard lock(out.mutex);
+    if (!out.sending || (openness_data_ && !out.merge))
+        return;
+    titta_buffer::assemble(_gazeStaging, out.merge, gaze_data_, openness_data_,
+        [this](const Titta::gaze& sample) { pushSample(sample); });
 }
 
 void Sender::pushSample(const Titta::gaze& sample_)
@@ -941,7 +750,7 @@ void Sender::pushSample(const Titta::gaze& sample_)
 
         static_cast<data_t>(sample_.device_time_stamp) / 1'000'000.
     };
-    _outStreams.at(Titta::Stream::Gaze).push_sample(sample, static_cast<double>(sample_.system_time_stamp)/1'000'000.);
+    outlet(Titta::Stream::Gaze).stream->push_sample(sample, static_cast<double>(sample_.system_time_stamp)/1'000'000.);
 }
 void Sender::pushSample(const Titta::extSignal& sample_)
 {
@@ -951,7 +760,7 @@ void Sender::pushSample(const Titta::extSignal& sample_)
     const data_t sample[LSLInletTypeNumSamples_v<lsl_inlet_type>] = {
         sample_.device_time_stamp, sample_.system_time_stamp, sample_.value, sample_.change_type
     };
-    _outStreams.at(Titta::Stream::ExtSignal).push_sample(sample, static_cast<double>(sample_.system_time_stamp) / 1'000'000.);
+    outlet(Titta::Stream::ExtSignal).stream->push_sample(sample, static_cast<double>(sample_.system_time_stamp) / 1'000'000.);
 }
 void Sender::pushSample(const Titta::timeSync& sample_)
 {
@@ -961,7 +770,7 @@ void Sender::pushSample(const Titta::timeSync& sample_)
     const data_t sample[LSLInletTypeNumSamples_v<lsl_inlet_type>] = {
         sample_.system_request_time_stamp, sample_.device_time_stamp, sample_.system_response_time_stamp
     };
-    _outStreams.at(Titta::Stream::TimeSync).push_sample(sample, static_cast<double>(sample_.system_request_time_stamp) / 1'000'000.);
+    outlet(Titta::Stream::TimeSync).stream->push_sample(sample, static_cast<double>(sample_.system_request_time_stamp) / 1'000'000.);
 }
 void Sender::pushSample(const Titta::positioning& sample_)
 {
@@ -974,52 +783,37 @@ void Sender::pushSample(const Titta::positioning& sample_)
         sample_.right_eye.user_position.x, sample_.right_eye.user_position.y, sample_.right_eye.user_position.z,
         static_cast<float>(sample_.right_eye.validity == TOBII_RESEARCH_VALIDITY_VALID)
     };
-    _outStreams.at(Titta::Stream::Positioning).push_sample(sample); // this stream doesn't have a timestamp
+    outlet(Titta::Stream::Positioning).stream->push_sample(sample); // this stream doesn't have a timestamp
 }
 
-bool Sender::removeCallback(const Titta::Stream stream_)
+bool Sender::unsubscribe(Titta::Stream stream_)
 {
-    TobiiResearchStatus result = TOBII_RESEARCH_STATUS_OK;
-    bool* stateVar = nullptr;
+    auto& registered = _registered.at(static_cast<size_t>(stream_));
+    if (!registered)
+        return true;
+    TobiiResearchStatus result;
     switch (stream_)
     {
     case Titta::Stream::Gaze:
-        result = !_gazeRegistered ? TOBII_RESEARCH_STATUS_OK : tobii_research_unsubscribe_from_gaze_data(_localEyeTracker.et, GazeCallback);
-        stateVar = &_gazeRegistered;
+        result = tobii_research_unsubscribe_from_gaze_data(_localEyeTracker.et, GazeCallback);
         break;
     case Titta::Stream::EyeOpenness:
-        result = !_eyeOpennessRegistered ? TOBII_RESEARCH_STATUS_OK : tobii_research_unsubscribe_from_eye_openness(_localEyeTracker.et, EyeOpennessCallback);
-        stateVar = &_eyeOpennessRegistered;
+        result = tobii_research_unsubscribe_from_eye_openness(_localEyeTracker.et, EyeOpennessCallback);
         break;
     case Titta::Stream::ExtSignal:
-        result = !_extSignalRegistered ? TOBII_RESEARCH_STATUS_OK : tobii_research_unsubscribe_from_external_signal_data(_localEyeTracker.et, ExtSignalCallback);
-        stateVar = &_extSignalRegistered;
+        result = tobii_research_unsubscribe_from_external_signal_data(_localEyeTracker.et, ExtSignalCallback);
         break;
     case Titta::Stream::TimeSync:
-        result = !_timeSyncRegistered ? TOBII_RESEARCH_STATUS_OK : tobii_research_unsubscribe_from_time_synchronization_data(_localEyeTracker.et, TimeSyncCallback);
-        stateVar = &_timeSyncRegistered;
+        result = tobii_research_unsubscribe_from_time_synchronization_data(_localEyeTracker.et, TimeSyncCallback);
         break;
     case Titta::Stream::Positioning:
-        result = !_positioningRegistered ? TOBII_RESEARCH_STATUS_OK : tobii_research_unsubscribe_from_user_position_guide(_localEyeTracker.et, PositioningCallback);
-        stateVar = &_positioningRegistered;
+        result = tobii_research_unsubscribe_from_user_position_guide(_localEyeTracker.et, PositioningCallback);
         break;
+    default:
+        return false;
     }
-
-    const bool success = result==TOBII_RESEARCH_STATUS_OK;
-    if (stateVar && success)
-    {
-        *stateVar = false;
-        // ensure also not marked as streaming
-        stop(stream_);
-    }
-
-    // if requested to merge gaze and eye openness, a call to stop eye openness also stops gaze
-    if (stream_==Titta::Stream::EyeOpenness && _includeEyeOpennessInGaze && _gazeRegistered)
-        return removeCallback(Titta::Stream::Gaze) && success;
-    // if requested to merge gaze and eye openness, a call to stop gaze also stops eye openness
-    else if (stream_==Titta::Stream::Gaze && _includeEyeOpennessInGaze && _eyeOpennessRegistered)
-        return removeCallback(Titta::Stream::EyeOpenness) && success;
-    return success;
+    registered = result != TOBII_RESEARCH_STATUS_OK;
+    return !registered;
 }
 
 bool Sender::isStreaming(std::string stream_, const bool snake_case_on_stream_not_found /*= false*/) const
@@ -1028,25 +822,10 @@ bool Sender::isStreaming(std::string stream_, const bool snake_case_on_stream_no
 }
 bool Sender::isStreaming(const Titta::Stream stream_) const
 {
-    if (!hasStream(stream_))
-        return false;
-
-    bool isStreaming = false;
-    switch (stream_)
-    {
-        case Titta::Stream::Gaze:
-            return _streamingGaze;
-        case Titta::Stream::EyeOpenness:
-            return _streamingEyeOpenness;
-        case Titta::Stream::ExtSignal:
-            return _streamingExtSignal;
-        case Titta::Stream::TimeSync:
-            return _streamingTimeSync;
-        case Titta::Stream::Positioning:
-            return _streamingPositioning;
-    }
-
-    return false;
+    _callbackError.check();
+    auto& out = outlet(stream_);
+    std::lock_guard lock(out.mutex);
+    return out.sending && (stream_ != Titta::Stream::EyeOpenness || out.merge);
 }
 
 void Sender::stop(std::string stream_, const bool snake_case_on_stream_not_found /*= false*/)
@@ -1056,38 +835,30 @@ void Sender::stop(std::string stream_, const bool snake_case_on_stream_not_found
 
 void Sender::stop(const Titta::Stream stream_)
 {
-    // NB: may be no op if stream for this data type is stopped or was never even created,
-    // but that's harmless, so no need to check
+    std::lock_guard control(_control);
+    stopOutlet(outletType(stream_));
+    _callbackError.check();
+}
 
-    bool* stateVar = nullptr;
-    switch (stream_)
+void Sender::stopOutlet(Titta::Stream stream_)
+{
+    auto& out = outlet(stream_);
+    std::lock_guard lock(out.mutex);
+    if (stream_ == Titta::Stream::Gaze)
+        flushGaze();
+    out.sending = false;
+}
+
+// Called with the gaze outlet locked, including during teardown.
+void Sender::flushGaze() noexcept
+{
+    try
     {
-    case Titta::Stream::Gaze:
-        stateVar = &_streamingGaze;
-        break;
-    case Titta::Stream::EyeOpenness:
-        stateVar = &_streamingEyeOpenness;
-        break;
-    case Titta::Stream::ExtSignal:
-        stateVar = &_streamingExtSignal;
-        break;
-    case Titta::Stream::TimeSync:
-        stateVar = &_streamingTimeSync;
-        break;
-    case Titta::Stream::Positioning:
-        stateVar = &_streamingPositioning;
-        break;
+        for (const auto& sample : _gazeStaging)
+            pushSample(sample);
     }
-
-    if (stateVar)
-        *stateVar = false;
-
-    // if requested to merge gaze and eye openness, a call to stop eye openness also stops gaze
-    if (stream_==Titta::Stream::EyeOpenness && _includeEyeOpennessInGaze)
-        stop(Titta::Stream::Gaze);
-    // if requested to merge gaze and eye openness, a call to stop gaze also stops eye openness
-    else if (stream_==Titta::Stream::Gaze && _includeEyeOpennessInGaze)
-        stop(Titta::Stream::EyeOpenness);
+    catch (...) { _callbackError.capture(); }
+    _gazeStaging.clear();
 }
 
 void Sender::destroy(std::string stream_, const bool snake_case_on_stream_not_found /*= false*/)
@@ -1097,12 +868,16 @@ void Sender::destroy(std::string stream_, const bool snake_case_on_stream_not_fo
 
 void Sender::destroy(const Titta::Stream stream_)
 {
-    // stop the stream, remove the callback
-    stop(stream_);
-    removeCallback(stream_);
-
-    // stop the outlet, if any
-    _outStreams.erase(stream_);
+    std::lock_guard control(_control);
+    const auto type = outletType(stream_);
+    stopOutlet(type);
+    if (type == Titta::Stream::Gaze)
+        unsubscribe(Titta::Stream::EyeOpenness);
+    unsubscribe(type);
+    auto& out = outlet(type);
+    std::lock_guard lock(out.mutex);
+    out.stream.reset();
+    out.merge = false;
 }
 }
 
@@ -1111,7 +886,7 @@ namespace
 {
 inline int64_t timeStampSecondsToUs(double ts_)
 {
-    return static_cast<int64_t>(ts_ * 1'000'000);
+    return std::llround(ts_ * 1'000'000);
 }
 Titta::Stream getInletTypeImpl(TittaLSL::Receiver::AllInlets& inlet_)
 {
@@ -1140,108 +915,17 @@ std::vector<DataType>& getBuffer(TittaLSL::Receiver::Inlet<DataType>& inlet_)
 {
     return inlet_._buffer;
 }
-template <typename DataType>
-std::tuple<typename std::vector<DataType>::iterator, typename std::vector<DataType>::iterator>
-getIteratorsFromSampleAndSide(std::vector<DataType>& buf_, const size_t NSamp_, const Titta::BufferSide side_)
+template <class T>
+auto sampleRange(std::vector<T>& buf, int64_t start, int64_t end, bool local)
 {
-    auto startIt    = std::begin(buf_);
-    auto   endIt    = std::end(buf_);
-    const auto nSamp= std::min(NSamp_, std::size(buf_));
-
-    switch (side_)
-    {
-    case Titta::BufferSide::Start:
-        endIt   = std::next(startIt, nSamp);
-        break;
-    case Titta::BufferSide::End:
-        startIt = std::prev(endIt  , nSamp);
-        break;
-    default:
-        DoExitWithMsg("TittaLSL::cpp::Receiver::getIteratorsFromSampleAndSide: unknown Titta::BufferSide provided.");
-        break;
-    }
-    return { startIt, endIt };
+    return titta_buffer::timeRange(buf, start, end, local ? &T::localSystemTimeStamp : &T::remoteSystemTimeStamp);
 }
-
-template <typename DataType>
-std::tuple<typename std::vector<DataType>::iterator, typename std::vector<DataType>::iterator, bool>
-getIteratorsFromTimeRange(std::vector<DataType>& buf_, const int64_t timeStart_, const int64_t timeEnd_, const bool timeIsLocalTime_)
-{
-    // !NB: appropriate locking is responsibility of caller!
-    // find elements within given range of time stamps, both sides inclusive.
-    // Since returns are iterators, what is returned is first matching element until one past last matching element
-    // 1. get buffer to traverse, if empty, return
-    auto startIt = std::begin(buf_);
-    auto   endIt = std::end(buf_);
-    if (std::empty(buf_))
-        return {startIt,endIt, true};
-
-    // 2. see which member variable to access
-    int64_t DataType::* field;
-    if (timeIsLocalTime_)
-        field = &DataType::localSystemTimeStamp;
-    else
-        field = &DataType::remoteSystemTimeStamp;
-
-    // 3. check if requested times are before or after vector start and end
-    const bool inclFirst = timeStart_ <= buf_.front().*field;
-    const bool inclLast  = timeEnd_   >= buf_.back().*field;
-
-    // 4. if start time later than beginning of samples, or end time earlier, find correct iterators
-    if (!inclFirst)
-        startIt = std::lower_bound(startIt, endIt, timeStart_, [&field](const DataType& a_, const int64_t& b_) {return a_.*field < b_;});
-    if (!inclLast)
-        endIt   = std::upper_bound(startIt, endIt, timeEnd_  , [&field](const int64_t& a_, const DataType& b_) {return a_ < b_.*field;});
-
-    // 5. done, return
-    return {startIt, endIt, inclFirst&&inclLast};
-}
-
-template <typename T>
-std::vector<T> consumeFromVec(std::vector<T>& buf_, typename std::vector<T>::iterator startIt_, typename std::vector<T>::iterator endIt_)
-{
-    if (std::empty(buf_))
-        return std::vector<T>{};
-
-    // move out the indicated elements
-    if (startIt_==std::begin(buf_) && endIt_==std::end(buf_))
-        // whole buffer
-        return std::vector<T>(std::move(buf_));
-    else
-    {
-        std::vector<T> out;
-        out.reserve(std::distance(startIt_, endIt_));
-        out.insert(std::end(out), std::make_move_iterator(startIt_), std::make_move_iterator(endIt_));
-        buf_.erase(startIt_, endIt_);
-        return out;
-    }
-}
-
-template <typename T>
-std::vector<T> peekFromVec(const std::vector<T>& buf_, const typename std::vector<T>::const_iterator startIt_, const typename std::vector<T>::const_iterator endIt_)
-{
-    if (std::empty(buf_))
-        return std::vector<T>{};
-
-    // copy the indicated elements
-    return std::vector<T>(startIt_, endIt_);
-}
-
 template <typename DataType>
 void clearVec(TittaLSL::Receiver::Inlet<DataType>& inlet_, const int64_t timeStart_, const int64_t timeEnd_, const bool timeIsLocalTime_)
 {
     auto l = lockForWriting(inlet_);  // NB: if C++ std gains upgrade_lock, replace this with upgrade lock that is converted to unique lock only after range is determined
     auto& buf = getBuffer(inlet_);
-    if (std::empty(buf))
-        return;
-
-    // find applicable range
-    auto [startIt, endIt, whole] = getIteratorsFromTimeRange(buf, timeStart_, timeEnd_, timeIsLocalTime_);
-    // clear the flagged bit
-    if (whole)
-        buf.clear();
-    else
-        buf.erase(startIt, endIt);
+    titta_buffer::clear(buf, sampleRange(buf, timeStart_, timeEnd_, timeIsLocalTime_));
 }
 }
 
@@ -1250,14 +934,14 @@ namespace TittaLSL
 Receiver::Receiver(std::string streamSourceID_, const std::optional<size_t> initialBufferSize_, const std::optional<bool> startListening_)
 {
     if (streamSourceID_.empty())
-        DoExitWithMsg("TittaLSL::cpp::Receiver: must specify stream source ID, cannot be empty");
+        throw std::runtime_error("TittaLSL::cpp::Receiver: must specify stream source ID, cannot be empty");
 
     // find stream with specified source ID
     const auto streams = lsl::resolve_stream("source_id", streamSourceID_, 1, 2.);
     if (streams.empty())
-        DoExitWithMsg(string_format("TittaLSL::cpp::Receiver: stream with source ID %s could not be found", streamSourceID_.c_str()));
+        throw std::runtime_error(string_format("TittaLSL::cpp::Receiver: stream with source ID %s could not be found", streamSourceID_.c_str()));
     else if (streams.size()>1)
-        DoExitWithMsg(string_format("TittaLSL::cpp::Receiver: more than one stream with source ID %s found", streamSourceID_.c_str()));
+        throw std::runtime_error(string_format("TittaLSL::cpp::Receiver: more than one stream with source ID %s found", streamSourceID_.c_str()));
 
     create(streams[0], initialBufferSize_, startListening_);
 }
@@ -1271,51 +955,42 @@ void Receiver::create(lsl::stream_info streamInfo_, std::optional<size_t> initia
     const auto doStartRecording = doStartListening_.value_or(defaults::createStartsRecording);
 
     if (!streamInfo_.source_id().starts_with("TittaLSL:Tobii_"))
-        DoExitWithMsg(string_format("TittaLSL::cpp::Receiver: stream %s (source_id: %s) is not an TittaLSL stream, cannot be used.", streamInfo_.name().c_str(), streamInfo_.source_id().c_str()));
+        throw std::runtime_error(string_format("TittaLSL::cpp::Receiver: stream %s (source_id: %s) is not an TittaLSL stream, cannot be used.", streamInfo_.name().c_str(), streamInfo_.source_id().c_str()));
 
-# define MAKE_INLET(type, defaultName) \
-    _inlet = std::make_unique<AllInlets>(std::in_place_type<Inlet<gaze>>, streamInfo_); \
-    auto& inlet = getInlet<type>(); \
-    createdInlet = &inlet._lsl_inlet; \
-    getBuffer<type>(inlet).reserve(initialBufferSize_.value_or(defaults::defaultName));
-
-    // subscribe to the stream
+    auto makeInlet = [&]<class T>(size_t capacity)
+    {
+        _inlet = std::make_unique<AllInlets>(std::in_place_type<Inlet<T>>, streamInfo_);
+        auto& inlet = getInlet<T>();
+        inlet._buffer.reserve(initialBufferSize_.value_or(capacity));
+        inlet._lsl_inlet.time_correction(5.);
+    };
     const auto sType = streamInfo_.type();
-    lsl::stream_inlet* createdInlet = nullptr;
     if (sType =="Gaze")
     {
-        MAKE_INLET(TittaLSL::Receiver::gaze, gazeBufSize)
+        makeInlet.operator()<gaze>(defaults::gazeBufSize);
     }
     else if (sType == "TTL")
     {
-        MAKE_INLET(TittaLSL::Receiver::extSignal, extSignalBufSize)
+        makeInlet.operator()<extSignal>(defaults::extSignalBufSize);
     }
     else if (sType == "TimeSync")
     {
-        MAKE_INLET(TittaLSL::Receiver::timeSync, timeSyncBufSize)
+        makeInlet.operator()<timeSync>(defaults::timeSyncBufSize);
     }
     else if (sType == "Positioning")
     {
-        MAKE_INLET(TittaLSL::Receiver::positioning, positioningBufSize)
+        makeInlet.operator()<positioning>(defaults::positioningBufSize);
     }
     else
-        DoExitWithMsg(string_format("TittaLSL::cpp::Receiver: stream %s (source_id: %s}) has type %s, which is not understood.", streamInfo_.name().c_str(), streamInfo_.source_id().c_str(), sType.c_str()));
+        throw std::runtime_error(string_format("TittaLSL::cpp::Receiver: stream %s (source_id: %s) has type %s, which is not understood.", streamInfo_.name().c_str(), streamInfo_.source_id().c_str(), sType.c_str()));
 
-    if (createdInlet)
-    {
-        // immediately start time offset collection, we'll need that
-        createdInlet->time_correction(5.);
-
-        // start the stream
-        if (doStartRecording)
-            start();
-    }
-#undef MAKE_INLET
+    if (doStartRecording)
+        start();
 }
 Receiver::~Receiver()
 {
-    stop();
-    // std::unique_ptr cleanup takes care of the rest
+    try { stop(); }
+    catch (...) {} // An inlet may have disappeared during shutdown.
 }
 
 template <typename DataType>
@@ -1325,7 +1000,7 @@ void TittaLSL::Receiver::checkInletType() const
     {
         const auto wanted = LSLInletTypeToTittaStream_v<DataType>;
         const auto actual = getInletTypeImpl(*_inlet);
-        DoExitWithMsg(string_format("TittaLSL::cpp::Receiver: Inlet should be of type %s, but instead was of type %s. Fatal error", Titta::streamToString(wanted).c_str(), Titta::streamToString(actual).c_str()));
+        throw std::runtime_error(string_format("TittaLSL::cpp::Receiver: Inlet should be of type %s, but instead was of type %s. Fatal error", Titta::streamToString(wanted).c_str(), Titta::streamToString(actual).c_str()));
     }
 }
 
@@ -1335,27 +1010,6 @@ TittaLSL::Receiver::Inlet<DataType>& Receiver::getInlet() const
     checkInletType<DataType>();
 
     return std::get<Inlet<DataType>>(*_inlet);
-}
-std::unique_ptr<std::thread>& Receiver::getWorkerThread(TittaLSL::Receiver::AllInlets& inlet_)
-{
-    return std::visit(
-        [](auto& in_) -> std::unique_ptr<std::thread>&{
-            return in_._recorder;
-        }, inlet_);
-}
-bool Receiver::getWorkerThreadStopFlag(TittaLSL::Receiver::AllInlets& inlet_)
-{
-    return std::visit(
-        [](auto& in_) -> bool {
-            return in_._recorder_should_stop;
-        }, inlet_);
-}
-void Receiver::setWorkerThreadStopFlag(TittaLSL::Receiver::AllInlets& inlet_)
-{
-    std::visit(
-        [](auto& in_){
-            in_._recorder_should_stop = true;
-        }, inlet_);
 }
 
 std::vector<lsl::stream_info> Receiver::GetStreams(std::string stream_, const std::optional<double> timeout_, const bool snake_case_on_stream_not_found)
@@ -1373,9 +1027,7 @@ std::vector<lsl::stream_info> Receiver::GetStreams(const std::optional<Titta::St
     // filter if wanted
     if (stream_.has_value())
     {
-        if (*stream_!=Titta::Stream::Gaze && *stream_!=Titta::Stream::ExtSignal && *stream_!=Titta::Stream::TimeSync && *stream_!=Titta::Stream::Positioning)
-            DoExitWithMsg(string_format("TittaLSL::cpp::Receiver::GetStreams: %s streams are not supported.", Titta::streamToString(*stream_).c_str()));
-        const auto streamName = string_format("Tobii_%s", Titta::streamToString(*stream_).c_str());
+        const auto streamName = string_format("Tobii_%s", Titta::streamToString(outletType(*stream_)).c_str());
         return lsl::resolve_stream("name", streamName, 0, timeout);
     }
     else
@@ -1389,50 +1041,43 @@ Titta::Stream Receiver::getType() const
 
 lsl::stream_info Receiver::getInfo() const
 {
-    // get inlet
-    lsl::stream_inlet& lslInlet = std::visit(
-        [](auto& in_) -> lsl::stream_inlet& {
-            return in_._lsl_inlet;
-        }, * _inlet);
-
-    // return it's stream info
-    return lslInlet.info(2.);
+    std::lock_guard control(_control);
+    return getLSLInlet(*_inlet).info(2.);
 }
 
 void Receiver::start()
 {
-    auto& inlet = *_inlet;
-    // ignore if listener already started
-    if (getWorkerThread(inlet))
+    std::lock_guard control(_control);
+    if (!_stopped)
         return;
-
-    // start receiving samples
-    auto& lslInlet = getLSLInlet(inlet);
-    lslInlet.open_stream(5.);
-
-    // start recorder thread
-    switch (getType())
+    stopWorker(); // reap a worker that exited on stream loss
+    _workerError.check();
+    auto& stream = getLSLInlet(*_inlet);
+    stream.open_stream(5.);
+    _stopped = false;
+    try
     {
-    case Titta::Stream::Gaze:
-    case Titta::Stream::EyeOpenness:
-        getInlet<gaze>()._recorder = std::make_unique<std::thread>(&Receiver::recorderThreadFunc<gaze>, this);
-        break;
-    case Titta::Stream::ExtSignal:
-        getInlet<gaze>()._recorder = std::make_unique<std::thread>(&Receiver::recorderThreadFunc<extSignal>, this);
-        break;
-    case Titta::Stream::TimeSync:
-        getInlet<gaze>()._recorder = std::make_unique<std::thread>(&Receiver::recorderThreadFunc<timeSync>, this);
-        break;
-    case Titta::Stream::Positioning:
-        getInlet<gaze>()._recorder = std::make_unique<std::thread>(&Receiver::recorderThreadFunc<positioning>, this);
-        break;
+        std::visit([this]<class T>(Inlet<T>&) {
+            _recorder = std::thread([this] {
+                try { recorderThreadFunc<T>(); }
+                catch (...) { _workerError.capture(); }
+                _stopped = true;
+            });
+        }, *_inlet);
+    }
+    catch (...)
+    {
+        _stopped = true;
+        stream.close_stream();
+        throw;
     }
 }
 
 bool Receiver::isRecording() const
 {
-    auto& inlet = *_inlet;
-    return getWorkerThread(inlet) && !getWorkerThreadStopFlag(inlet);
+    std::lock_guard control(_control);
+    _workerError.check();
+    return !_stopped;
 }
 
 template <typename DataType>
@@ -1443,7 +1088,7 @@ void Receiver::recorderThreadFunc()
     using array_t = data_t[numElem];
     auto& inlet = getInlet<DataType>();
     double lastTCorr = -1.;
-    while (!inlet._recorder_should_stop)
+    while (!_stopped)
     {
         array_t sample = { 0 };
         double remoteT = 0.;
@@ -1592,14 +1237,13 @@ void Receiver::recorderThreadFunc()
             });
         }
     }
-    // also marked as stopped
-    inlet._recorder_should_stop = true;
 }
 
 
 template <typename DataType>
 std::vector<DataType> Receiver::consumeN(const std::optional<size_t> NSamp_, const std::optional<Titta::BufferSide> side_)
 {
+    _workerError.check();
     // deal with default arguments
     const auto N    = NSamp_.value_or(defaults::consumeNSamp);
     const auto side = side_ .value_or(defaults::consumeSide);
@@ -1608,12 +1252,12 @@ std::vector<DataType> Receiver::consumeN(const std::optional<size_t> NSamp_, con
     auto l      = lockForWriting(inlet);  // NB: if C++ std gains upgrade_lock, replace this with upgrade lock that is converted to unique lock only after range is determined
     auto& buf   = getBuffer(inlet);
 
-    auto [startIt, endIt] = getIteratorsFromSampleAndSide(buf, N, side);
-    return consumeFromVec(buf, startIt, endIt);
+    return titta_buffer::consume(buf, titta_buffer::countRange(buf, N, side));
 }
 template <typename DataType>
 std::vector<DataType> Receiver::consumeTimeRange(const std::optional<int64_t> timeStart_, const std::optional<int64_t> timeEnd_, const std::optional<bool> timeIsLocalTime_)
 {
+    _workerError.check();
     // deal with default arguments
     const auto timeStart        = timeStart_      .value_or(defaults::consumeTimeRangeStart);
     const auto timeEnd          = timeEnd_        .value_or(defaults::consumeTimeRangeEnd);
@@ -1623,13 +1267,13 @@ std::vector<DataType> Receiver::consumeTimeRange(const std::optional<int64_t> ti
     auto l      = lockForWriting(inlet);  // NB: if C++ std gains upgrade_lock, replace this with upgrade lock that is converted to unique lock only after range is determined
     auto& buf   = getBuffer(inlet);
 
-    auto [startIt, endIt, whole] = getIteratorsFromTimeRange(buf, timeStart, timeEnd, timeIsLocalTime);
-    return consumeFromVec(buf, startIt, endIt);
+    return titta_buffer::consume(buf, sampleRange(buf, timeStart, timeEnd, timeIsLocalTime));
 }
 
 template <typename DataType>
 std::vector<DataType> Receiver::peekN(const std::optional<size_t> NSamp_, const std::optional<Titta::BufferSide> side_)
 {
+    _workerError.check();
     // deal with default arguments
     const auto N    = NSamp_.value_or(defaults::peekNSamp);
     const auto side = side_ .value_or(defaults::peekSide);
@@ -1638,12 +1282,12 @@ std::vector<DataType> Receiver::peekN(const std::optional<size_t> NSamp_, const 
     auto l      = lockForReading(inlet);
     auto& buf   = getBuffer(inlet);
 
-    auto [startIt, endIt] = getIteratorsFromSampleAndSide(buf, N, side);
-    return peekFromVec(buf, startIt, endIt);
+    return titta_buffer::peek(titta_buffer::countRange(buf, N, side));
 }
 template <typename DataType>
 std::vector<DataType> Receiver::peekTimeRange(const std::optional<int64_t> timeStart_, const std::optional<int64_t> timeEnd_, const std::optional<bool> timeIsLocalTime_)
 {
+    _workerError.check();
     // deal with default arguments
     auto timeStart       = timeStart_      .value_or(defaults::peekTimeRangeStart);
     auto timeEnd         = timeEnd_        .value_or(defaults::peekTimeRangeEnd);
@@ -1653,8 +1297,7 @@ std::vector<DataType> Receiver::peekTimeRange(const std::optional<int64_t> timeS
     auto l          = lockForReading(inlet);
     auto& buf       = getBuffer(inlet);
 
-    auto [startIt, endIt, whole] = getIteratorsFromTimeRange(buf, timeStart, timeEnd, timeIsLocalTime);
-    return peekFromVec(buf, startIt, endIt);
+    return titta_buffer::peek(sampleRange(buf, timeStart, timeEnd, timeIsLocalTime));
 }
 
 void Receiver::clear()
@@ -1696,36 +1339,33 @@ void Receiver::clearTimeRange(const std::optional<int64_t> timeStart_, const std
             clearVec(getInlet<TittaLSL::Receiver::timeSync>(), timeStart, timeEnd, timeIsLocalTime);
             break;
         case Titta::Stream::Positioning:
-            DoExitWithMsg("Titta::cpp::Receiver::clearTimeRange: not supported for the positioning stream.");
+            throw std::runtime_error("Titta::cpp::Receiver::clearTimeRange: not supported for the positioning stream.");
             break;
     }
 }
 
 void Receiver::stop(const std::optional<bool> clearBuffer_)
 {
+    std::lock_guard control(_control);
     // deal with default arguments
     const auto clearBuffer = clearBuffer_.value_or(defaults::stopBufferEmpties);
 
-    auto& inlet = *_inlet;
-    const auto& thr = getWorkerThread(inlet);
-    if (thr && thr->joinable())
-    {
-        auto& lsl_inlet = getLSLInlet(inlet);
-
-        // stop thread
-        setWorkerThreadStopFlag(inlet);
-        getWorkerThread(inlet)->join();
-
-        // close stream
-        lsl_inlet.close_stream();
-
-        // flush to be sure there's nothing stale left in LSL's buffers that would appear when we restart
-        lsl_inlet.flush();
-    }
+    stopWorker();
 
     // clean up if wanted
     if (clearBuffer)
         clear();
+}
+
+void Receiver::stopWorker()
+{
+    if (!_recorder.joinable())
+        return;
+    _stopped = true;
+    _recorder.join();
+    auto& stream = getLSLInlet(*_inlet);
+    stream.close_stream();
+    stream.flush();
 }
 
 // gaze data (including eye openness), instantiate templated functions
