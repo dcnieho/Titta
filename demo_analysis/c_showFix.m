@@ -10,28 +10,20 @@
 % trackers. Behavior Research Methods.
 % doi: https://doi.org/10.3758/s13428-020-01358-8
 
-clear variables; clear global; clear mex; close all; fclose('all'); clc
+clear variables
 
 dbstop if error % for debugging: trigger a debug point when an error occurs
 
 % setup directories
 myDir = fileparts(mfilename('fullpath'));
-cd(myDir);
-                                dirs.home       = cd;
-cd data;                        dirs.data       = cd;
-        cd samples_ophak;       dirs.samples    = cd;
-cd ..;  cd fixDet;              dirs.fix        = cd;
-cd ..;  cd msgs_ophak;          dirs.msgsO      = cd;
-cd ..;  cd mat;                 dirs.mat        = cd;
-cd ..;
-cd ..;
-cd function_library;            dirs.funclib    = cd;
-cd ..;
-cd results;                     dirs.res        = cd;
-        cd 'AOImasks';          dirs.AOImasks   = cd;
-cd ..;
-cd(dirs.home);
-addpath(genpath(dirs.funclib));                 % add dirs to path
+dirs.funclib    = fullfile(myDir,'function_library');
+dirs.mat        = fullfile(myDir,'data','mat');
+dirs.fix        = fullfile(myDir,'data','fixDet');
+dirs.msgsO      = fullfile(myDir,'data','msgs_ophak');
+dirs.stims      = fullfile(myDir,'stimuli');
+dirs.AOImasks   = fullfile(myDir,'results','AOImasks');
+originalPath = path;
+addpath(genpath(dirs.funclib));
 
 
 %%% get all trials, parse into subject and stimulus
@@ -71,6 +63,8 @@ for p=1:nfiles
     % load img, if only one
     if ~~exist(fullfile(dirs.AOImasks,what{1}),'file')
         img.data = imread(fullfile(dirs.AOImasks,what{1}));
+    elseif isfile(fullfile(dirs.stims,what{1}))
+        img.data = imread(fullfile(dirs.stims,what{1}));
     elseif ~~exist(fullfile(sess.expt.stim(qWhich).fInfo.folder,what{1}),'file')
         img.data = imread(fullfile(sess.expt.stim(qWhich).fInfo.folder,what{1}));
     else
@@ -94,11 +88,11 @@ for p=1:nfiles
     drawFix(dat,dat.fix,[dat.I2MCopt.xres dat.I2MCopt.yres],img,[dat.I2MCopt.missingx dat.I2MCopt.missingy],sprintf('subj %s, trial %03d, stim: %s',files(p).subj,files(p).runnr,what{1}));
     pause
     if ~ishghandle(fhndl)
-        return;
+        break;
     end
 end
 if ishghandle(fhndl)
     close(fhndl);
 end
 
-rmpath(genpath(dirs.funclib));                  % cleanup path
+path(originalPath);

@@ -54,7 +54,7 @@ classdef ImageCalibrationDisplay < handle
             obj.imageDurations = imageDurations;
             obj.cumDurations   = cumsum([0 obj.imageDurations]);
             
-            if nargin<4 || isempty(imageScales)
+            if nargin<5 || isempty(imageScales)
                 imageScales = ones(1,length(imageInfo));
             elseif isscalar(imageScales)
                 imageScales = repmat(imageScales,1,length(imageInfo));
@@ -169,7 +169,7 @@ classdef ImageCalibrationDisplay < handle
         function imdata = loadImage(image)
             switch lower(image.ext)
                 case {'jpg','png'}
-                    assert(frame==1,'Reading more than one frame from jpg or png file is not supported')
+                    assert(image.frameIdx==1,'Reading more than one frame from jpg or png file is not supported')
                     [imdata,cmap,a] = imread(image.file);
                 case {'gif'}
                     [imdata,cmap]   = imread(image.file,image.frameIdx);

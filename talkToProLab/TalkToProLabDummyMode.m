@@ -12,6 +12,9 @@
 
 classdef TalkToProLabDummyMode < handle
     
+    properties
+        bufferEvents = false;
+    end
     properties (SetAccess=protected)
         projectID       = '';
         participantID   = '';
@@ -137,6 +140,8 @@ classdef TalkToProLabDummyMode < handle
         function sendCustomEvent(~,~,~,~)
         end
 
+        function flushEvents(~)
+        end
         function hist = getSyncHistory(~)
             hist = [];
         end

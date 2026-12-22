@@ -116,6 +116,7 @@ end
 
 %% run
 try 
+    demoState = demoDisplayGuard();
     % init
     EThndl          = Titta(sv.ET.settings);
     if sv.ET.useDummyMode
@@ -201,7 +202,9 @@ try
     EThndl.buffer.stop('gaze');
     
     % save data to mat file
+    trials = data.trials;
     data        = EThndl.collectSessionData();
+    data.trials = trials;
     data.setup  = sv;
     EThndl.saveData(data, fullfile(cd,'antiSac.mat'), true);
     % if you want to (also) save the data to Apache Parquet and json files
@@ -214,10 +217,9 @@ try
     % shut down
     EThndl.deInit();
 catch me
-    sca
-    ListenChar(0);
+    clear demoState
+    if exist('EThndl','var'), EThndl.deInit(); end
     rethrow(me)
 end
 % shut down
-EThndl.deInit();
-sca
+clear demoState

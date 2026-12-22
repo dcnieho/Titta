@@ -170,35 +170,65 @@ classdef NonHumanPrimateCalController < handle
             obj.valPointsState  = repmat(obj.pointStateEnum.nothing, 1, size(obj.valPoss,1));
         end
 
-        function commands = tick(obj)
-            commands = {};
-            if (~isempty(obj.forceRewardButton) && ~isempty(obj.rewardProvider)) || ~isempty(obj.skipTrainingButton)
-                [~,~,keyCode] = KbCheck();
-                if any(keyCode)
-                    if ~isempty(obj.forceRewardButton) && any(ismember(KbName(keyCode),{obj.forceRewardButton}))
-                        obj.dispensingForcedReward = true;
-                        obj.reward(true);
-                    elseif ~isempty(obj.skipTrainingButton) && any(ismember(KbName(keyCode),{obj.skipTrainingButton}))
-                        obj.controlState = obj.stateEnum.cal_calibrating;
-                        obj.drawState = 1;
-                        obj.calDisplay.videoSize = obj.calVideoSize;
-                        obj.shouldUpdateStatusText = true;
-                        if bitget(obj.logTypes,1)
-                            obj.log_to_cmd('calibrating (skipped forward by key press)');
-                        end
-                    end
-                elseif obj.dispensingForcedReward
-                    obj.dispensingForcedReward = false;
-                    obj.reward(false);
+        function shutdown(obj)
+            obj.dispensingForcedReward = false;
+            if ~isempty(obj.rewardProvider), obj.rewardProvider.stop(); end
+            obj.dispensingReward = false;
+            for stage = {'cal','val'}
+                if ~isempty(obj.backupPaceDuration.(stage{1}))
+                    obj.setTittaPacing('',stage{1});
                 end
             end
-            if ~isempty(obj.rewardProvider)
-                obj.rewardProvider.tick();
+        end
+
+        function commands = tick(obj)
+            % See MultiStepCalController.tick for the command format used by both controllers.
+            if isempty(obj.trackerFrequency), obj.trackerFrequency = obj.EThndl.frequency; end
+            frame = controllerFrame(obj.EThndl,obj.gazeFetchDur,obj.trackerFrequency,~isempty(obj.forceRewardButton) || ~isempty(obj.skipTrainingButton));
+            if obj.clearValNow && obj.valRandomizeTargets && obj.awaitingPointResult~=2
+                frame.order = randperm(numel(obj.valPoints));
+            end
+            if obj.isActive && strcmp(obj.stage,'cal')
+                frame.random = rand();
+            end
+            previous = obj.dispensingReward;
+            [commands,on] = obj.advance(frame);
+            driveReward(obj.rewardProvider,previous,on);
+        end
+
+        function [commands,on] = advance(obj,frame)
+            % Replay with recorded gaze, system time (us), key names and
+            % optional receiveUpdate arguments. Return the requested reward state without driving a pump.
+            if isfield(frame,'update') && ~isempty(frame.update)
+                obj.receiveUpdate(frame.update{:});
+            end
+            commands = obj.decide(frame);
+            on = obj.dispensingReward;
+        end
+
+    end
+
+    methods (Access = private)
+        function commands = decide(obj,frame)
+            commands = {};
+            force = ~isempty(obj.forceRewardButton) && any(strcmp(frame.keys,obj.forceRewardButton));
+            if force~=obj.dispensingForcedReward
+                obj.dispensingForcedReward = force;
+                obj.reward(force);
+            end
+            if ~force && ~isempty(obj.skipTrainingButton) && any(strcmp(frame.keys,obj.skipTrainingButton))
+                    obj.controlState = obj.stateEnum.cal_calibrating;
+                    obj.drawState = 1;
+                    obj.calDisplay.videoSize = obj.calVideoSize;
+                    obj.shouldUpdateStatusText = true;
+                    if bitget(obj.logTypes,1)
+                        obj.log_to_cmd('calibrating (skipped forward by key press)');
+                    end
             end
             if ~obj.isActive && ~obj.isNonActiveShowingVideo && ~obj.isShowingPointManually
                 return;
             end
-            obj.updateGaze();
+            obj.updateGaze(frame);
             offScreenTime = obj.latestTimestamp-obj.offScreenTimestamp;
             if ~obj.isActive && (obj.isNonActiveShowingVideo || obj.isShowingPointManually)     % check like this: this logic should only kick in when controller is not active
                 % check if should be giving reward: when gaze on/near video
@@ -239,7 +269,7 @@ classdef NonHumanPrimateCalController < handle
                                 end
                             elseif obj.onScreenTimeThresh < obj.onScreenTimeThreshCap
                                 % training to position and look at screen
-                                obj.trainLookScreen();
+                                obj.trainLookScreen(frame);
                             else
                                 obj.controlState = obj.stateEnum.cal_gazing;
                                 obj.drawState = 1;
@@ -263,7 +293,7 @@ classdef NonHumanPrimateCalController < handle
                                 end
                             elseif obj.videoSize < size(obj.videoSizes,1)
                                 % training to look at video
-                                obj.trainLookVideo();
+                                obj.trainLookVideo(frame);
                             else
                                 obj.controlState = obj.stateEnum.cal_calibrating;
                                 obj.drawState = 1;
@@ -285,8 +315,9 @@ classdef NonHumanPrimateCalController < handle
                 if obj.clearValNow
                     if obj.awaitingPointResult~=2
                         obj.valPoint = 1;
-                        if obj.valRandomizeTargets
-                            order = randperm(length(obj.valPoints));
+                    if obj.valRandomizeTargets && isfield(frame,'order')
+                        order = frame.order;
+                        assert(isequal(sort(order),1:numel(obj.valPoints)),'Invalid validation point permutation')
                             obj.valPoints = obj.valPoints(order);
                             obj.valPoss   = obj.valPoss(order,:);
                         end
@@ -323,6 +354,9 @@ classdef NonHumanPrimateCalController < handle
             end
         end
 
+    end
+
+    methods
         function receiveUpdate(obj,~,currentPoint,posNorm,~,~,type,callResult)
             % inputs: titta_instance, currentPoint, posNorm, posPix, stage, type, callResult
 
@@ -473,7 +507,7 @@ classdef NonHumanPrimateCalController < handle
                 case 'cal_compute_and_apply'
                     obj.lastUpdate = {type,callResult};
                     if bitget(obj.logTypes,2)
-                        success = callResult.status==0 && strcmpi(callResult.calibrationResult.status,'success');
+                        success = calibrationSucceeded(callResult);
                         obj.log_to_cmd('calibration compute and apply result received: %s',ternary(success,'success','failed'));
                     end
                 % a calibration was loaded
@@ -491,7 +525,7 @@ classdef NonHumanPrimateCalController < handle
                 case {'cal_finished','val_finished'}
                     % we're done according to operator, clean up
                     obj.setTittaPacing('',type(1:3));
-                    obj.reward(false);
+                    obj.shutdown();
                     obj.setCleanState();
             end
         end
@@ -674,51 +708,21 @@ classdef NonHumanPrimateCalController < handle
             obj.backupPaceDuration  = struct('cal',[],'val',[]);
         end
 
-        function updateGaze(obj)
-            if isempty(obj.trackerFrequency)
-                obj.trackerFrequency = obj.EThndl.frequency;
-            end
-            gaze = obj.EThndl.buffer.peekN('gaze',round(obj.gazeFetchDur/1000*obj.trackerFrequency));
-            if isempty(gaze)
-                obj.meanGaze = nan;
-                return
-            end
-
-            obj.latestTimestamp = double(gaze.systemTimeStamp(end))/1000;   % us -> ms
-            fValid = mean([gaze.left.gazePoint.valid; gaze.right.gazePoint.valid],2);
-            if any(fValid>obj.minValidGazeFrac)
-                switch obj.gazeAggregationMethod
-                    case 1
-                        % take mean of valid samples
-                        obj.leftGaze = mean(gaze. left.gazePoint.onDisplayArea(:,gaze. left.gazePoint.valid),2,'omitnan').*obj.scrRes(:);
-                        obj.rightGaze= mean(gaze.right.gazePoint.onDisplayArea(:,gaze.right.gazePoint.valid),2,'omitnan').*obj.scrRes(:);
-                    case 2
-                        % use last valid sample
-                        qValid = all([gaze.left.gazePoint.valid; gaze.right.gazePoint.valid],1);
-                        iSamp = find(qValid,1,'last');
-                        obj.leftGaze = gaze. left.gazePoint.onDisplayArea(:,iSamp).*obj.scrRes(:);
-                        obj.rightGaze= gaze.right.gazePoint.onDisplayArea(:,iSamp).*obj.scrRes(:);
-                end
-                obj.meanGaze = mean([obj.leftGaze obj.rightGaze],2);
-
-                obj.gazeOnScreen = obj.meanGaze(1) > 0 && obj.meanGaze(1)<obj.scrRes(1) && ...
-                                   obj.meanGaze(2) > 0 && obj.meanGaze(2)<obj.scrRes(2);
-                if obj.gazeOnScreen
-                    obj.offScreenTimestamp = nan;
-                    if isnan(obj.onScreenTimestamp)
-                        iSamp = find(any([gaze.left.gazePoint.valid; gaze.right.gazePoint.valid],1),1,'last');
-                        obj.onScreenTimestamp = double(gaze.systemTimeStamp(iSamp))/1000;   % us -> ms
-                    end
-                end
-            else
-                obj.gazeOnScreen = false;
-                obj.leftGaze = [nan nan].';
-                obj.rightGaze= [nan nan].';
-                obj.meanGaze = [nan nan].';
+        function updateGaze(obj,frame)
+            previous = obj.latestTimestamp;
+            [obj.meanGaze,obj.leftGaze,obj.rightGaze,obj.latestTimestamp,obj.gazeOnScreen] = ...
+                controllerGaze(frame,obj.scrRes,obj.gazeAggregationMethod,obj.minValidGazeFrac,obj.gazeFetchDur);
+            if obj.latestTimestamp-previous>obj.gazeFetchDur
                 obj.onScreenTimestamp = nan;
-                if isnan(obj.offScreenTimestamp)
-                    obj.offScreenTimestamp = double(gaze.systemTimeStamp(1))/1000;  % us -> ms
-                end
+                obj.onVideoTimestamp = nan;
+            end
+            if obj.gazeOnScreen
+                obj.offScreenTimestamp = nan;
+                if isnan(obj.onScreenTimestamp), obj.onScreenTimestamp = obj.latestTimestamp; end
+            else
+                obj.onScreenTimestamp = nan;
+                if isnan(obj.offScreenTimestamp), obj.offScreenTimestamp = obj.latestTimestamp; end
+                obj.meanGaze = nan(2,1);
             end
         end
 
@@ -737,17 +741,9 @@ classdef NonHumanPrimateCalController < handle
                 obj.log_to_cmd('reward: %s',ternary(on,'on','off'));
             end
             obj.shouldUpdateStatusText = true;
-            if isempty(obj.rewardProvider)
-                return
-            end
-            if on
-                obj.rewardProvider.start();
-            else
-                obj.rewardProvider.stop();
-            end
         end
 
-        function trainLookScreen(obj)
+        function trainLookScreen(obj,frame)
             onScreenTime = obj.latestTimestamp-obj.onScreenTimestamp;
             % looking long enough on the screen, provide reward
             if onScreenTime > obj.onScreenTimeThresh
@@ -756,7 +752,7 @@ classdef NonHumanPrimateCalController < handle
             % if looking much longer than current looking threshold,
             % possibly increase threshold
             if onScreenTime > obj.onScreenTimeThresh*2
-                if rand()<=obj.onScreenTimeThreshIncRate
+                if frame.random<=obj.onScreenTimeThreshIncRate
                     obj.onScreenTimeThresh = min(obj.onScreenTimeThresh*2,obj.onScreenTimeThreshCap);   % limit to onScreenTimeThreshCap
                     obj.shouldUpdateStatusText = true;
                     if bitget(obj.logTypes,1)
@@ -766,7 +762,7 @@ classdef NonHumanPrimateCalController < handle
             end
         end
 
-        function trainLookVideo(obj)
+        function trainLookVideo(obj,frame)
             onScreenTime = obj.latestTimestamp-obj.onScreenTimestamp;
             if onScreenTime > obj.onScreenTimeThresh
                 % check distance to center of video (which is always at
@@ -776,7 +772,7 @@ classdef NonHumanPrimateCalController < handle
                 % possibly decrease video size
                 if dist < obj.videoSizes(obj.videoSize,2)*2
                     obj.reward(true);
-                    if onScreenTime > obj.videoShrinkTime && rand()<=obj.videoShrinkRate
+                    if onScreenTime > obj.videoShrinkTime && frame.random<=obj.videoShrinkRate
                         obj.videoSize = min(obj.videoSize+1,size(obj.videoSizes,1));
                         obj.calDisplay.videoSize = obj.videoSizes(obj.videoSize,:);
                         obj.shouldUpdateStatusText = true;
@@ -887,9 +883,9 @@ classdef NonHumanPrimateCalController < handle
                     end
                     obj.lastUpdate = {};
                 elseif obj.awaitingPointResult==3 && strcmp(obj.lastUpdate{1},'cal_compute_and_apply')
-                    if obj.lastUpdate{2}.status==0 && strcmpi(obj.lastUpdate{2}.calibrationResult.status,'success')
+                    if calibrationSucceeded(obj.lastUpdate{2})
                         % successful calibration
-                        if obj.calPoint==1 && obj.calAfterFirstCollected
+                        if obj.calPoint==1 && obj.calAfterFirstCollected && numel(obj.calPoints)>1
                             obj.calPoint = obj.calPoint+1;
                             obj.awaitingPointResult = 0;
                             obj.shouldUpdateStatusText = true;
@@ -1047,10 +1043,11 @@ classdef NonHumanPrimateCalController < handle
                     end
                 end
             else
+                obj.onVideoTimestamp = nan;
                 obj.reward(false)
                 % request discarding data for this point if its being
                 % collected
-                if obj.valPointsState(obj.valPoint)==obj.pointStateEnum.collecting || obj.awaitingPointResult~=0
+                if obj.awaitingPointResult==1
                     commands = {{'val','discard_point', obj.valPoints(obj.valPoint), obj.valPoss(obj.valPoint,:)}};
                     obj.awaitingPointResult = 2;
                     obj.valPointsState(obj.valPoint) = obj.pointStateEnum.discarding;
@@ -1062,8 +1059,9 @@ classdef NonHumanPrimateCalController < handle
         end
 
         function setTittaPacing(obj,set,reset)
+            if isempty(obj.EThndl), return; end % offline replay
             settings = obj.EThndl.getOptions();
-            if ~isempty(set)
+            if ~isempty(set) && isempty(obj.backupPaceDuration.(set))
                 obj.backupPaceDuration.(set) = settings.advcal.(set).paceDuration;
                 settings.advcal.(set).paceDuration = 0;
                 if bitget(obj.logTypes,1)
@@ -1119,6 +1117,7 @@ classdef NonHumanPrimateCalController < handle
                     obj.reward(true)
                 end
             else
+                obj.onVideoTimestamp = nan;
                 obj.reward(false)
             end
         end

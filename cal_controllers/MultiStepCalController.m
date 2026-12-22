@@ -116,28 +116,58 @@ classdef MultiStepCalController < handle
             obj.calPoints       = calPoints;                % ID of calibration points to run by the controller, in provided order
             obj.calPoss         = calPoss;                  % corresponding positions
             obj.calPointsState  = cellfun(@(x) repmat(obj.pointStateEnum.nothing, 1, size(x,1)),obj.calPoss,'uni',false);
-            if ~isempty(obj.scrRes)
-                obj.checkCalPointScale();
+            assert(numel(calPoints)==numel(calPoss),'Each step needs matching point IDs and positions')
+            for k=1:numel(calPoints)
+                validateattributes(calPoss{k},{'numeric'},{'size',[numel(calPoints{k}),2],'finite','>=',0,'<=',1})
+            end
+        end
+
+        function shutdown(obj)
+            if ~isempty(obj.rewardProvider), obj.rewardProvider.stop(); end
+            obj.dispensingReward = false;
+            for stage = {'cal','val'}
+                if ~isempty(obj.backupPaceDuration.(stage{1}))
+                    obj.setTittaPacing('',stage{1});
+                end
             end
         end
 
         function commands = tick(obj)
-            commands = {};
-            % returns a commands that the interface should execute.
-            % Possible commands are:
-            % 'collect_point', 'discard_point', 'compute_and_apply', 'clear', 'disable_controller'
-            % a commannd should prepended with 'cal' or 'val' to indicate
-            % what mode we expect to be in and depending on the command
-            % should be followed by parameters (e.g. which calibration
-            % point to collect data for). Example command:
-            % {'cal','collect_point', parameters....}
-            if ~isempty(obj.rewardProvider)
-                obj.rewardProvider.tick();
+            % Return a cell array of commands, or {} if there is nothing to do.
+            % Each command starts with the stage ('cal' or 'val'). Titta ignores
+            % commands for a stage other than the one currently displayed.
+            %   collect_point, discard_point  - include point ID and normalized [x y]
+            %   compute_and_apply, clear      - calibration only, no arguments
+            %   disable_controller            - either stage, no arguments
+            % For example, if point 1 is at the center of the screen,
+            % commands = {{'cal','collect_point',1,[0.5 0.5]}};
+            if isempty(obj.trackerFrequency), obj.trackerFrequency = obj.EThndl.frequency; end
+            frame = controllerFrame(obj.EThndl,obj.gazeFetchDur,obj.trackerFrequency,false);
+            previous = obj.dispensingReward;
+            [commands,on] = obj.advance(frame);
+            driveReward(obj.rewardProvider,previous,on);
+        end
+
+        function [commands,on] = advance(obj,frame)
+            % Replay with recorded gaze, system time (us), key names and
+            % optional receiveUpdate arguments. Return the requested reward state without driving a pump.
+            if isfield(frame,'update') && ~isempty(frame.update)
+                obj.receiveUpdate(frame.update{:});
             end
+            commands = obj.decide(frame);
+            on = obj.dispensingReward;
+        end
+
+    end
+
+    methods (Access = private)
+        function commands = decide(obj,frame)
+            commands = {};
 
             nothingToDo = ~obj.isActive && ~obj.isShowingRewardTarget && ~obj.isShowingPointManually;
             % check if reward should be switched off because looking
             % outside of the screen
+            if ~nothingToDo, obj.updateGaze(frame); end
             offScreenTime = obj.latestTimestamp-obj.offScreenTimestamp;
             if offScreenTime > obj.maxOffScreenTime || nothingToDo
                 obj.reward(false);
@@ -146,7 +176,6 @@ classdef MultiStepCalController < handle
                 return;
             end
 
-            obj.updateGaze();
             if ~obj.isActive && (obj.isShowingRewardTarget || obj.isShowingPointManually)     % check like this: this logic should only kick in when controller is not active
                 % check if should give reward for looking at manually shown
                 % calibration point or reward target
@@ -191,6 +220,9 @@ classdef MultiStepCalController < handle
             end
         end
 
+    end
+
+    methods
         function receiveUpdate(obj,~,currentPoint,posNorm,posPix,~,event,callResult)
             % receiveUpdate(titta_instance,currentPoint,posNorm,posPix,stage,event,callResult)
             % we don't need all the input arguments, so we ignore some
@@ -298,7 +330,7 @@ classdef MultiStepCalController < handle
                     obj.lastUpdate = {event,callResult};
                     obj.shouldClearCal = true;
                     if bitget(obj.logTypes,2)
-                        success = callResult.status==0 && strcmpi(callResult.calibrationResult.status,'success');
+                        success = calibrationSucceeded(callResult);
                         obj.log_to_cmd('calibration compute and apply result received: %s',ternary(success,'success','failed'));
                     end
                 case 'cal_load'
@@ -319,7 +351,7 @@ classdef MultiStepCalController < handle
                     if strcmp(event(1:3),'cal')
                         obj.setTittaPacing('','cal');
                     end
-                    obj.reward(false);
+                    obj.shutdown();
                     obj.setCleanState();
             end
         end
@@ -499,51 +531,21 @@ classdef MultiStepCalController < handle
         end
 
 
-        function updateGaze(obj)
-            if isempty(obj.trackerFrequency)
-                obj.trackerFrequency = obj.EThndl.frequency;
-            end
-            gaze = obj.EThndl.buffer.peekN('gaze',round(obj.gazeFetchDur/1000*obj.trackerFrequency));
-            if isempty(gaze)
-                obj.gazePos = nan;
-                obj.calDisplay.setActivePoint(nan);
-                return
-            end
-
-            obj.latestTimestamp = double(gaze.systemTimeStamp(end))/1000;   % us -> ms
-            fValid = mean([gaze.left.gazePoint.valid; gaze.right.gazePoint.valid],2);
-            if any(fValid>obj.minValidGazeFrac)
-                switch obj.gazeAggregationMethod
-                    case 1
-                        % take mean of valid samples
-                        leftGaze = mean(gaze. left.gazePoint.onDisplayArea(:,gaze. left.gazePoint.valid),2,'omitnan').*obj.scrRes(:);
-                        rightGaze= mean(gaze.right.gazePoint.onDisplayArea(:,gaze.right.gazePoint.valid),2,'omitnan').*obj.scrRes(:);
-                    case 2
-                        % use last valid sample
-                        qValid = all([gaze.left.gazePoint.valid; gaze.right.gazePoint.valid],1);
-                        iSamp = find(qValid,1,'last');
-                        leftGaze = gaze. left.gazePoint.onDisplayArea(:,iSamp).*obj.scrRes(:);
-                        rightGaze= gaze.right.gazePoint.onDisplayArea(:,iSamp).*obj.scrRes(:);
-                end
-                obj.gazePos = mean([leftGaze rightGaze],2);
-
-                obj.gazeOnScreen = obj.gazePos(1) > 0 && obj.gazePos(1)<obj.scrRes(1) && ...
-                                   obj.gazePos(2) > 0 && obj.gazePos(2)<obj.scrRes(2);
-                if obj.gazeOnScreen
-                    obj.offScreenTimestamp = nan;
-                    if isnan(obj.onScreenTimestamp)
-                        iSamp = find(any([gaze.left.gazePoint.valid; gaze.right.gazePoint.valid],1),1,'last');
-                        obj.onScreenTimestamp = double(gaze.systemTimeStamp(iSamp))/1000;   % us -> ms
-                    end
-                end
-            else
-                obj.gazeOnScreen = false;
-                obj.gazePos = [nan nan].';
+        function updateGaze(obj,frame)
+            previous = obj.latestTimestamp;
+            [obj.gazePos,~,~,obj.latestTimestamp,obj.gazeOnScreen] = ...
+                controllerGaze(frame,obj.scrRes,obj.gazeAggregationMethod,obj.minValidGazeFrac,obj.gazeFetchDur);
+            if obj.latestTimestamp-previous>obj.gazeFetchDur
                 obj.onScreenTimestamp = nan;
                 obj.onTargetTimestamp = nan;
-                if isnan(obj.offScreenTimestamp)
-                    obj.offScreenTimestamp = double(gaze.systemTimeStamp(1))/1000;  % us -> ms
-                end
+            end
+            if obj.gazeOnScreen
+                obj.offScreenTimestamp = nan;
+                if isnan(obj.onScreenTimestamp), obj.onScreenTimestamp = obj.latestTimestamp; end
+            else
+                obj.onScreenTimestamp = nan;
+                if isnan(obj.offScreenTimestamp), obj.offScreenTimestamp = obj.latestTimestamp; end
+                obj.onTargetTimestamp = nan;
             end
 
             % check if gaze is on a calibration target or inside reward
@@ -647,14 +649,6 @@ classdef MultiStepCalController < handle
                 obj.log_to_cmd('reward: %s',ternary(on,'on','off'));
             end
             obj.shouldUpdateStatusText = true;
-            if isempty(obj.rewardProvider)
-                return
-            end
-            if on
-                obj.rewardProvider.start();
-            else
-                obj.rewardProvider.stop();
-            end
         end
 
         function commands = calibrate(obj)
@@ -671,6 +665,7 @@ classdef MultiStepCalController < handle
                     if obj.calPointsState{obj.step}(qIdx)==obj.pointStateEnum.collecting
                         commands = {{'cal','discard_point', obj.activeCalPoint, obj.calPoss{obj.step}(qIdx,:)}};
                         obj.awaitingPointResult = 2;
+                        obj.calPointsState{obj.step}(qIdx) = obj.pointStateEnum.discarding;
                         if bitget(obj.logTypes,1)
                             obj.log_to_cmd('request discarding calibration point %d @ (%.3f,%.3f)',obj.activeCalPoint, obj.calPoss{obj.step}(qIdx,:));
                         end
@@ -702,6 +697,12 @@ classdef MultiStepCalController < handle
                                 if bitget(obj.logTypes,1)
                                     obj.log_to_cmd('successfully collected calibration point %d, continue with collection of other point(s) in this step', obj.activeCalPoint);
                                 end
+                            elseif ~obj.calAfterEachStep && obj.step<numel(obj.calPoints)
+                                obj.step = obj.step+1;
+                                obj.setCalDisplayPoints();
+                                obj.awaitingPointResult = 0;
+                                obj.shouldUpdateStatusText = true;
+                                obj.onTargetTimestamp = nan;
                             else
                                 % all points collected for this step ->
                                 % attempt calibration
@@ -746,7 +747,7 @@ classdef MultiStepCalController < handle
                     end
                     obj.lastUpdate = {};
                 elseif obj.awaitingPointResult==3 && strcmp(obj.lastUpdate{1},'cal_compute_and_apply')
-                    if obj.lastUpdate{2}.status==0 && strcmpi(obj.lastUpdate{2}.calibrationResult.status,'success')
+                    if calibrationSucceeded(obj.lastUpdate{2})
                         % successful calibration
                         if obj.step < length(obj.calPoints)
                             obj.step = obj.step+1;
@@ -775,6 +776,7 @@ classdef MultiStepCalController < handle
                     else
                         % failed, start over
                         for p=length(obj.calPoints):-1:1    % reverse so we can set cal state back to first point and await discard of that first point, will arrive last
+                            obj.calPointsState{p}(:) = obj.pointStateEnum.nothing;
                             for q=length(obj.calPoints{p}):-1:1
                                 commands = [commands {{'cal','discard_point', obj.calPoints{p}(q), obj.calPoss{p}(q,:)}}]; %#ok<AGROW>
                             end
@@ -804,7 +806,7 @@ classdef MultiStepCalController < handle
                     qIdx = obj.calPoints{obj.step}==obj.activeCalPoint;
                     commands = {{'cal','collect_point', obj.activeCalPoint, obj.calPoss{obj.step}(qIdx,:)}};
                     obj.awaitingPointResult = 1;
-                    obj.calPointsState{obj.step}(qIdx) = obj.pointStateEnum.discarding;
+                    obj.calPointsState{obj.step}(qIdx) = obj.pointStateEnum.collecting;
                     obj.drawState = 0;
                     obj.drawExtraFrame = true;
                     if bitget(obj.logTypes,1)
@@ -823,8 +825,9 @@ classdef MultiStepCalController < handle
             % this can handle setting and resetting pacing for both
             % calibration and validation mode. We use it only for
             % calibration.
+            if isempty(obj.EThndl), return; end % offline replay
             settings = obj.EThndl.getOptions();
-            if ~isempty(set)
+            if ~isempty(set) && isempty(obj.backupPaceDuration.(set))
                 obj.backupPaceDuration.(set) = settings.advcal.(set).paceDuration;
                 settings.advcal.(set).paceDuration = 0;
                 if bitget(obj.logTypes,1)

@@ -5,7 +5,7 @@ function [AOI] = loadAOIFolder(stimdir,ext,includeList)
 
 extrain = {};
 if nargin>1 && ~isempty(ext)
-    extrain = {'[]',ext};
+    extrain = {'ssilent',ext};
 end
 if nargin>2 && ~iscell(includeList)
     includeList = {includeList};

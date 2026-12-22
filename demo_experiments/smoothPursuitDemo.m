@@ -36,6 +36,7 @@ addTittaToPath;
 cd(home);
 
 try
+    demoState = demoDisplayGuard();
     % get setup struct (can edit that of course):
     settings = Titta.getDefaults('Tobii Pro Spectrum');
     % request some debug output to command window, can skip for normal use
@@ -93,7 +94,7 @@ try
     Screen('Preference', 'SyncTestSettings', 0.002);    % the systems are a little noisy, give the test a little more leeway
     Priority(1);
     [wpnt,winRect] = PsychImaging('OpenWindow', scr, bgClr, [], [], [], [], 4);
-    hz=Screen('NominalFrameRate', wpnt);
+    hz = screenRefreshRate(wpnt);
     Screen('BlendFunction', wpnt, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('Preference', 'TextAlphaBlending', 1);
     Screen('Preference', 'TextAntiAliasing', 2);
@@ -182,7 +183,6 @@ try
     % that all data remains in the buffer to store to file. Time stamps
     % provided to this function should be in Tobii system time, so we use a
     % helper function in Titta to convert PTB time to Tobii system time.
-    gazeData = EThndl.buffer.peekTimeRange('gaze',Titta.getTimeAsSystemTime(presStartT),Titta.getTimeAsSystemTime(presEndT));
     % I'm not going to use that however, just showing whats possible.
     
     % save data to mat file, adding info about the experiment
@@ -200,11 +200,11 @@ try
     % shut down
     EThndl.deInit();
 catch me
-    sca
-    ListenChar(0);
+    clear demoState
+    if exist('EThndl','var'), EThndl.deInit(); end
     rethrow(me)
 end
-sca
+clear demoState
 
 % make plot, showing fixation and pursuit interval, data for both eyes.
 % select relevant part of data and plot it
@@ -234,10 +234,9 @@ if runInDummyMode
     [rx, ry]    = deal([]);
     t           = [];
 else
-    left.x  = ETdat. left.gazePoint.onDisplayArea(1,:) * dat.expt.resolution(1);
-    left.y  = ETdat. left.gazePoint.onDisplayArea(2,:) * dat.expt.resolution(2);
-    right.x = ETdat.right.gazePoint.onDisplayArea(1,:) * dat.expt.resolution(1);
-    right.y = ETdat.right.gazePoint.onDisplayArea(2,:) * dat.expt.resolution(2);
+        [~,leftPos,rightPos] = gazePixels(ETdat,dat.expt.resolution);
+        left.x = leftPos(1,:); left.y = leftPos(2,:);
+        right.x = rightPos(1,:); right.y = rightPos(2,:);
     
     qDat    = ETdat.systemTimeStamp>=startT & ETdat.systemTimeStamp<=endT;
     t       = ETdat.systemTimeStamp(qDat); t=double(t-startT)/1000;

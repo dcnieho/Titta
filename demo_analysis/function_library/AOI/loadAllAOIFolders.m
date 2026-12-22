@@ -14,7 +14,8 @@ if nargin<4
     includeAOIList = {};
 end
 
-foldnm      = FolderFromFolder(stimdir);
+AOI = struct('name',{},'AOIs',{});
+foldnm = FolderFromFolder(stimdir,'ssilent');
 
 i=1;
 for p=length(foldnm):-1:1

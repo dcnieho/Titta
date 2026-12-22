@@ -12,10 +12,18 @@
 
 classdef TalkToProLab < handle
     properties (Access = protected, Hidden = true)
-        stimTimeStamps;
+        stimTimeStamps
+        boundaries
+        queuedEvents = {}
+        nextEvent = 1
+        localBoundaries
         synchronizer;
     end
     
+    properties
+        bufferEvents = false; % defer network work until flushEvents or finalization
+    end
+
     properties (SetAccess=protected)
         isTwoComputerSetup;
         % websocket connections we need
@@ -101,7 +109,6 @@ classdef TalkToProLab < handle
             nTimeStamp = 40;
             request = matlab.internal.webservices.toJSON(struct('operation','GetTimestamp'));   % save conversion-to-JSON overhead so below requests are fired asap
             % ensure response is cleared
-            [~] = this.clientClock.lastRespText;
             if this.isTwoComputerSetup
                 % we need a synchronizer
                 this.synchronizer = Synchronizer(@tittaMexInstance.systemTimestamp, @()getRemoteTime(this.clientClock, request));
@@ -144,7 +151,7 @@ classdef TalkToProLab < handle
             fprintf('TalkToProLab: Connected to Tobii Pro Lab, currently opened project is ''%s'' (%s)\n',resp.project_name,resp.project_id);
             
             % prep list of timestamps sent through stimulus messages
-            this.stimTimeStamps = simpleVec(int64([0 0 0 0]),1024); % (re)initialize with space for 1024 stimulus intervals
+            this.resetEvents();
         end
         
         function delete(this)
@@ -153,7 +160,7 @@ classdef TalkToProLab < handle
             this.projectID      = '';
             this.participantID  = '';
             this.recordingID    = '';
-            this.stimTimeStamps = simpleVec(int64([0 0 0 0]),1024); % (re)initialize with space for 1024 stimulus intervals
+            this.resetEvents();
         end
         
         function disconnect(this)
@@ -228,17 +235,19 @@ classdef TalkToProLab < handle
                 return
             end
             
+            if isstring(fileNameOrArray), fileNameOrArray = char(fileNameOrArray); end
             qIsRawImage = ~ischar(fileNameOrArray);
             if qIsRawImage
                 data            = fileNameOrArray;
                 fileNameOrArray = [tempname() '.png'];
+                temporary = onCleanup(@() removeTemporary(fileNameOrArray));
                 imwrite(data,fileNameOrArray);
             else
                 assert(exist(fileNameOrArray,'file')==2,'TalkToProLab: uploadMedia: provided file ''%s'' cannot be found. If you did not provide a full path, consider doing that',fileNameOrArray);
             end
             
             % get mime type based on extension
-            [~,~,ext] = fileparts(fileNameOrArray); if ext(1)=='.', ext(1) = []; end
+            [~,~,ext] = fileparts(fileNameOrArray); if ~isempty(ext) && ext(1)=='.', ext(1) = []; end
             assert(~isempty(ext),'TalkToProLab: uploadMedia: file ''%s'' does not have extension, cannot deduce mime type',fileNameOrArray);
             switch lower(ext)
                 case 'bmp'
@@ -258,9 +267,12 @@ classdef TalkToProLab < handle
             end
             
             % open file and get filesize
-            fid = fopen(fileNameOrArray, 'rb');
-            fseek(fid,0,'eof');
+            [fid,msg] = fopen(fileNameOrArray,'rb');
+            assert(fid>=0,'Cannot open %s: %s',fileNameOrArray,msg)
+            fileGuard = onCleanup(@() fclose(fid));
+            assert(fseek(fid,0,'eof')==0,'Could not determine media size')
             sz = ftell(fid);
+            assert(sz>0 && fseek(fid,0,'bof')==0,'Media file is empty or not seekable')
             % inform pro lab of what we're up to
             request = struct('operation','UploadMedia',...
                 'mime_type' , mimeType,...
@@ -268,32 +280,23 @@ classdef TalkToProLab < handle
                 'media_size', sz...
                 );
             this.clientProject.send(request);
-            
-            % now rewind and read in file
-            fseek(fid,0,'bof');
-            media = fread(fid,inf,'*uint8');
-            fclose(fid);
-            assert(sz==length(media));
-            
-            % wait till ready for upload to start
+            % Wait for Pro Lab to accept the upload before sending binary chunks.
             waitForResponse(this.clientProject,'UploadMedia');
-            
-            % upload file in chunks
-            chunkSz = 2^16;
-            i = 1;
-            while i<sz
-                this.clientProject.send(media(i:min(i+chunkSz-1,end)));
-                i = i+chunkSz;
+            sent = 0;
+            while sent<sz
+                chunk = fread(fid,min(65536,sz-sent),'*uint8');
+                if isempty(chunk)
+                    this.clientProject.close();
+                    error('TalkToProLab:Upload','Read only %d of %d bytes from %s',sent,sz,fileNameOrArray)
+                end
+                this.clientProject.send(chunk);
+                sent = sent+numel(chunk);
             end
-            
-            % done sending all data, wait for message that media was
-            % successfully received
+            clear fileGuard
+            % The second response confirms receipt of the complete file and supplies its media ID.
             resp        = waitForResponse(this.clientProject,'UploadMedia');
             mediaID     = resp.media_id;
             wasUploaded = true;
-            if qIsRawImage
-                delete(fileNameOrArray);
-            end
         end
         
         function attachAOIToImage(this,mediaName,aoiName,aoiColor,vertices,tags)
@@ -377,6 +380,7 @@ classdef TalkToProLab < handle
             resp            = waitForResponse(this.clientEP,'StartRecording');
             recordingID     = resp.recording_id;
             this.recordingID= recordingID;
+            this.resetEvents();
         end
         
         function stopRecording(this)
@@ -389,8 +393,11 @@ classdef TalkToProLab < handle
             % resolve gaps first based on record of timeStamps sent to
             % Tobii Pro Lab
             fillerName  = '!!emptyIntervalFiller!!';
-            ts          = sortrows(this.stimTimeStamps.data,1);                     % events can be sent in any order, will be assembled by Tobii Pro Lab into correct order. Fix that up here
-            iGap        = find(ts(2:end,3)-ts(1:end-1,4) > 0 & ts(1:end-1,4)~=-1);  % end time can also be -1, in which case its automatically set to start time of next event. Ignore those
+            this.flushEvents();
+            % Pro Lab accepts events out of order. Check for gaps in presentation
+            % order, using the stimulus start times rather than the order sent.
+            ts = sortrows(this.stimTimeStamps.data,3);
+            iGap = stimulusGaps(ts(:,3:4));
             if ~isempty(iGap)
                 mediaID = this.findMedia(fillerName);
                 % see if we already have our fake filler media in this
@@ -411,12 +418,14 @@ classdef TalkToProLab < handle
             this.clientEP.send(struct('operation','FinalizeRecording','recording_id',this.recordingID));
             waitForResponse(this.clientEP,'FinalizeRecording');
             this.recordingID = '';
+            this.resetEvents();
         end
         
         function discardRecording(this)
             this.clientEP.send(struct('operation','DiscardRecording','recording_id',this.recordingID));
             waitForResponse(this.clientEP,'DiscardRecording');
             this.recordingID = '';
+            this.resetEvents();
         end
         
         function sendStimulusEvent(this,mediaID,mediaPosition,startTimeStamp,endTimeStamp,background,qDoTimeConversion)
@@ -449,50 +458,30 @@ classdef TalkToProLab < handle
             end
             % 2. start time
             st = startTimeStamp;
-            if qDoTimeConversion
-                st = Titta.getTimeAsSystemTime(st);     % convert timestamp for PTB time to Tobii system time
-                rst = st;
-                if this.isTwoComputerSetup
-                    rst = this.synchronizer.localTimeToRemote(rst);
-                end
-            else
-                rst = st;
-            end
-            request.start_timestamp = rst;
-            % 3. end time
+            et = int64(-1);
+            if qDoTimeConversion, st = this.localBoundary(st); end
             if nargin>4 && ~isempty(endTimeStamp)
                 et = endTimeStamp;
-                if qDoTimeConversion
-                    et = Titta.getTimeAsSystemTime(et);     % convert timestamp for PTB time to Tobii system time
-                    ret = et;
-                    if this.isTwoComputerSetup
-                        this.synchronizer.doSyncIfNeeded();
-                        ret = this.synchronizer.localTimeToRemote(ret);
-                    end
-                else
-                    ret = et;
-                end
-                request.end_timestamp = ret;
-            else
-                et = int64(-1);
-                ret = et;
+                if qDoTimeConversion, et = this.localBoundary(et); end
+                assert(et>st,'Stimulus end must follow its start')
             end
             if nargin>5 && ~isempty(background)
                 if isnumeric(background)    % else we assume its a hexadecimal string already
                     % turn into RGBA so that user can provide also single gray
                     % value, etc
                     background = round(color2RGBA(background));
-                    background = reshape(dec2hex(background(1:3)).',1,[]);
+                    background = reshape(dec2hex(background(1:3),2).',1,[]);
                 end
                 request.background = background;
             end
             
             % send
-            this.clientEP.send(request);
-            waitForResponse(this.clientEP,'SendStimulusEvent');
-            
-            % store sent timestamps
-            this.stimTimeStamps.append([st et rst ret]);
+            if qDoTimeConversion
+                this.submit(request,int64([st et]));
+            else
+                % Filler timestamps are already in Pro Lab time.
+                this.transmit(request,int64([st et]),false);
+            end
         end
         
         function sendCustomEvent(this,timestamp,eventType,value)
@@ -509,11 +498,6 @@ classdef TalkToProLab < handle
                 timestamp = GetSecs();
             end
             timestamp = Titta.getTimeAsSystemTime(timestamp);   % convert timestamp for PTB time to Tobii system time
-            if this.isTwoComputerSetup
-                this.synchronizer.doSyncIfNeeded();
-                timestamp = this.synchronizer.localTimeToRemote(timestamp);
-            end
-            request.timestamp = timestamp;
             request.event_type= eventType;
             if nargin>3 && ~isempty(value)
                 value = regexprep(value,'[\n\r]','||'); % can't contain newlines/linefeeds
@@ -522,8 +506,19 @@ classdef TalkToProLab < handle
             end
             
             % send
-            this.clientEP.send(request);
-            waitForResponse(this.clientEP,'SendCustomEvent');
+            this.submit(request,timestamp);
+        end
+
+        function flushEvents(this)
+            % Call during an intermission, or let finalizeRecording flush.
+            if this.isTwoComputerSetup, this.synchronizer.doSyncIfNeeded(); end
+            while this.nextEvent<=numel(this.queuedEvents)
+                event = this.queuedEvents{this.nextEvent};
+                this.transmit(event.request,event.times,true);
+                this.nextEvent = this.nextEvent+1;
+            end
+            this.queuedEvents = {};
+            this.nextEvent = 1;
         end
 
         function hist = getSyncHistory(this)
@@ -535,6 +530,59 @@ classdef TalkToProLab < handle
         end
     end
     
+    methods (Access = private)
+        function t = localBoundary(this,ptb)
+            % On Linux the clock offset is measured at conversion time.
+            % A shared flip must still have one identical timestamp.
+            if ~IsLinux
+                t = Titta.getTimeAsSystemTime(ptb);
+            else
+                if ~isKey(this.localBoundaries,ptb)
+                    this.localBoundaries(ptb) = Titta.getTimeAsSystemTime(ptb);
+                end
+                t = this.localBoundaries(ptb);
+            end
+        end
+
+        function resetEvents(this)
+            this.localBoundaries = containers.Map('KeyType','double','ValueType','int64');
+            this.stimTimeStamps = simpleVec(int64([0 0 0 0]),1024);
+            this.boundaries = containers.Map('KeyType','int64','ValueType','int64');
+            this.queuedEvents = {};
+            this.nextEvent = 1;
+        end
+
+        function submit(this,request,times)
+            this.queuedEvents{end+1} = struct('request',request,'times',times);
+            if ~this.bufferEvents, this.flushEvents(); end
+        end
+
+        function transmit(this,request,times,convert)
+            remote = times;
+            if convert && this.isTwoComputerSetup
+                % Resolve both boundaries with one clock fit. Reuse an
+                % already transmitted boundary even after a later refit.
+                for k=1:numel(times)
+                    t = times(k);
+                    if t==-1, continue; end
+                    if ~isKey(this.boundaries,t)
+                        this.boundaries(t) = int64(this.synchronizer.localTimeToRemote(t));
+                    end
+                    remote(k) = this.boundaries(t);
+                end
+            end
+            if isscalar(times)
+                request.timestamp = remote;
+            else
+                request.start_timestamp = remote(1);
+                if remote(2)~=-1, request.end_timestamp = remote(2); end
+            end
+            this.clientEP.send(request);
+            waitForResponse(this.clientEP,request.operation);
+            if numel(times)==2, this.stimTimeStamps.append([times remote]); end
+        end
+    end
+
     methods (Static)
         function tag = makeAOITag(tagName,groupName)
             tag.tag_name    = tagName;
@@ -553,10 +601,23 @@ if nargin<3 || isempty(pauseDur)
     pauseDur = 0.001;
 end
 % wait for response
-resp = connection.lastRespText;
-while isempty(resp) || ~(resp.status_code~=0 || strcmp(resp.operation,operation))
+started = tic;
+while true
     resp = connection.lastRespText;
-    pause(pauseDur);    % gotta pause to allow other events to be processed in MATLAB
+    if ~isempty(resp), break; end
+    if ~isempty(connection.failure) || ~connection.Status
+        error('TalkToProLab:Disconnected','Connection lost during %s. %s',operation,connection.failure)
+    end
+    if toc(started)>=connection.responseTimeout
+        connection.close();
+        error('TalkToProLab:Timeout','Timed out waiting for %s. Check Pro Lab before retrying.',operation)
+    end
+    % Give MATLAB time to dispatch the WebSocket callbacks that update lastRespText.
+    pause(pauseDur);
+end
+if ~isfield(resp,'operation') || ~strcmp(resp.operation,operation) || ~isfield(resp,'status_code')
+    connection.close();
+    error('TalkToProLab:Response','Expected %s. Received %s',operation,jsonencode(resp))
 end
 
 if resp.status_code
@@ -599,7 +660,7 @@ function AOI = formatAOIForRequest(aoiName, aoiColor, vertices, verticesMode, ta
         % turn into RGBA so that user can provide also single gray
         % value, etc
         aoiColor = round(color2RGBA(aoiColor));
-        aoiColor = reshape(dec2hex(aoiColor(1:3)).',1,[]);
+        aoiColor = reshape(dec2hex(aoiColor(1:3),2).',1,[]);
     end
     AOI.color = aoiColor;
     % vertices
@@ -607,7 +668,11 @@ function AOI = formatAOIForRequest(aoiName, aoiColor, vertices, verticesMode, ta
         case 'image'
             AOI.key_frames{1} = formatAOIVertices(true,0,vertices,'attachAOIToImage'); % NB: time appears to be ignored for image media, but set to 0 anyway to be safe
         case 'video'
-            nKeyFrames = length(vertices);
+        nKeyFrames = numel(vertices);
+        assert(nKeyFrames>0,'Video AOIs require at least one keyframe')
+        times = double([vertices.time]);
+        assert(numel(times)==nKeyFrames && all(isfinite(times)) && times(1)>=0 && all(diff(times)>0), ...
+            'Keyframe times must be finite, nonnegative and strictly increasing')
             addFrame = vertices(1).time>0;
             AOI.key_frames = cell(1,nKeyFrames+addFrame);
             if addFrame
@@ -625,12 +690,12 @@ function AOI = formatAOIForRequest(aoiName, aoiColor, vertices, verticesMode, ta
             error('Vertex mode %s unknown', verticesMode);
     end
     % tags
-    if nargin>5 && ~isempty(tags)
+    if nargin>4 && ~isempty(tags)
         if ~iscell(tags)
             tags = num2cell(tags);
         end
         for t=1:length(tags)
-            if isempty(tags{t}.group_name)
+            if isfield(tags{t},'group_name') && isempty(tags{t}.group_name)
                 tags{t} = rmfield(tags{t},'group_name');
             end
         end
@@ -641,14 +706,18 @@ function AOI = formatAOIForRequest(aoiName, aoiColor, vertices, verticesMode, ta
 end
 
 function key_frames = formatAOIVertices(is_active,time,vertices,functionName)
-assert(size(vertices,1)==2,'TalkToProLab: %s: AOI vertices should be a 2xN array',functionName)
+assert(isnumeric(vertices) && ismatrix(vertices) && size(vertices,1)==2 && size(vertices,2)>=3 && all(isfinite(vertices(:))),'TalkToProLab: %s: AOI vertices should be a 2xN array',functionName)
 nVert = size(vertices,2);
 key_frames.is_active = ~~is_active;
-key_frames.time      = int64(time);      % microseconds
+key_frames.seconds = double(time)/1e6;
 key_frames.vertices  = repmat(struct('x',0,'y',0),1,nVert);
 vertices = num2cell(vertices);
 [key_frames.vertices.x] = vertices{1,:};
 [key_frames.vertices.y] = vertices{2,:};
+end
+
+function removeTemporary(file)
+if isfile(file), delete(file); end
 end
 
 function remoteT = getRemoteTime(clientClock, request)

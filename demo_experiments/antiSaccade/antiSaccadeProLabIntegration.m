@@ -138,6 +138,7 @@ end
 
 %% run
 try 
+    demoState = demoDisplayGuard();
     % init
     EThndl          = Titta(sv.ET.settings);
     if sv.ET.useDummyMode || sv.proLab.doDryRun
@@ -200,6 +201,7 @@ try
     ListenChar(0);
     EThndl.buffer.start('gaze');
     if ~sv.proLab.doDryRun
+        TalkToProLabInstance.bufferEvents = true; % transmit after timing-critical flips
         TalkToProLabInstance.startRecording(sv.proLab.recordingName,sv.scr.rect(1),sv.scr.rect(2));
     end
     
@@ -299,27 +301,19 @@ try
                         hOff = hOff + sv.scr.rect(1)/2;
                         AOIvertsR = [AOIvertsR [hOff sv.scr.rect(1) sv.scr.rect(1) hOff; sv.scr.rect(2) sv.scr.rect(2) 0 0]];
                     end
-                    if data.trials(p).dir==-1
-                        AOIvertsL = AOIvertsR;
-                        AOIvertsL(1,:) = sv.scr.rect(1)-AOIvertsL(1,:);
-                    end
-                    lbl1 = 'correct';
-                    lbl2 = 'wrong';
-                    if t==2
-                        % swap correct and wrong for antisaccades
-                        [lbl1,lbl2] = deal(lbl2,lbl1);
-                    end
-                    if data.trials(p).dir==-1
-                        % target on left, denote left as pro response,
-                        % right as anti response
-                        TalkToProLabInstance.attachAOIToImage(fullTarLbl,lbl1,[0 255 0],AOIvertsL,TalkToProLab.makeAOITag(lbl1,condLbl));
-                        TalkToProLabInstance.attachAOIToImage(fullTarLbl,lbl2,[255 0 0],AOIvertsR,TalkToProLab.makeAOITag(lbl2,condLbl));
+                    AOIvertsL = AOIvertsR;
+                    AOIvertsL(1,:) = sv.scr.rect(1)-AOIvertsL(1,:);
+                    % A prosaccade goes toward the target (dir == -1 for left).
+                    % For an antisaccade (t == 2), reverse the correct and wrong sides.
+                    if xor(data.trials(p).dir==-1,t==2)
+                        correct = AOIvertsL;
+                        wrong = AOIvertsR;
                     else
-                        % target on right, denote right as pro response, left
-                        % as anti response
-                        TalkToProLabInstance.attachAOIToImage(fullTarLbl,lbl1,[0 255 0],AOIvertsR,TalkToProLab.makeAOITag(lbl1,condLbl));
-                        TalkToProLabInstance.attachAOIToImage(fullTarLbl,lbl2,[255 0 0],AOIvertsL,TalkToProLab.makeAOITag(lbl2,condLbl));
+                        correct = AOIvertsR;
+                        wrong = AOIvertsL;
                     end
+                    TalkToProLabInstance.attachAOIToImage(fullTarLbl,'correct',[0 255 0],correct,TalkToProLab.makeAOITag('correct',condLbl));
+                    TalkToProLabInstance.attachAOIToImage(fullTarLbl,'wrong',[255 0 0],wrong,TalkToProLab.makeAOITag('wrong',condLbl));
                 end
             end
         else
@@ -357,12 +351,13 @@ try
         
         % break if after last of block and not training.
         if data.trials(p).qLastOfBlock && ~data.trials(p).qTraining && p~=length(data.trials) && ~sv.proLab.doDryRun
+            TalkToProLabInstance.flushEvents(); % send the completed block before the break countdown
             EThndl.sendMessage('BREAK START');
-            displaybreak(sv.breakT/1000,wpnt,addToStruct(sv.text,'color',[200 0 0 255]),'space',@EThndl.sendMessage);
+            breakOnset = displaybreak(sv.breakT/1000,wpnt,addToStruct(sv.text,'color',[200 0 0 255]),'space',@EThndl.sendMessage);
             clearTime = Screen('Flip',wpnt);
             EThndl.sendMessage('BREAK OFF',clearTime);
             % notify pro lab of stimulus onset
-            TalkToProLabInstance.sendStimulusEvent(breakID,[0 0 sv.scr.rect],data.trials(p).targetOffsetT+1/sv.scr.framerate,[]);
+            TalkToProLabInstance.sendStimulusEvent(breakID,[0 0 sv.scr.rect],breakOnset,[]);
             TalkToProLabInstance.sendStimulusEvent(blankID,[0 0 sv.scr.rect],clearTime,[]);
         end
         if sv.proLab.doDryRun
@@ -383,11 +378,14 @@ try
     if ~sv.proLab.doDryRun
         TalkToProLabInstance.sendStimulusEvent(blankID,[0 0 sv.scr.rect],data.trials(p).targetOffsetT,GetSecs);  % last event must have an end time
         TalkToProLabInstance.stopRecording();
+        TalkToProLabInstance.flushEvents(); % send the final block after recording stops
     end
     
     % save data to mat file
     if ~sv.proLab.doDryRun
+        trials = data.trials;
         data        = EThndl.collectSessionData();
+        data.trials = trials;
         data.setup  = sv;
         EThndl.saveData(data, fullfile(cd,'antiSac.mat'), true);
         % if you want to (also) save the data to Apache Parquet and json
@@ -409,10 +407,9 @@ try
         TalkToProLabInstance.disconnect();
     end
 catch me
-    sca
-    ListenChar(0);
+    clear demoState
+    if exist('EThndl','var'), EThndl.deInit(); end
     rethrow(me)
 end
 % shut down
-EThndl.deInit();
-sca
+clear demoState

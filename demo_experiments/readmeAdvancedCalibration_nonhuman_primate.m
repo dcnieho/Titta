@@ -74,6 +74,7 @@ addTittaToPath;
 cd(home);
 
 try
+    demoState = demoDisplayGuard();
     eyeColors = cellfun(@color2RGBA,eyeColors,'uni',false);
     
     % get setup struct (can edit that of course):
@@ -173,7 +174,7 @@ try
     else
         [wpntO,winRectO] = PsychImaging('OpenWindow', scrOperator, bgClr/255, [], [], [], [], 4);
     end
-    hz=Screen('NominalFrameRate', wpntP);
+    hz = screenRefreshRate(wpntP);
     Screen('BlendFunction', wpntP, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('BlendFunction', wpntO, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('Preference', 'TextAlphaBlending', 1);
@@ -229,6 +230,7 @@ try
     % PsychToolbox, so startT as returned by Screen('Flip') can be used
     % directly to segment eye tracking data
     tobiiStartT = EThndl.sendMessage('FIX ON',startT);
+    dwell = [];
     
     % now update also operator screen, once timing critical bit is done
     % if we still have enough time till next flipT, update operator display
@@ -245,14 +247,16 @@ try
         Screen('Flip',wpntO);
         
         % check if fixation point fixated
-        [dur,currentlyInArea] = getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),fixRect,true);
-        if dur>fixMinDur
+        [dur,currentlyInArea,dwell] = getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),fixRect,true,dwell);
+        if currentlyInArea && dur>fixMinDur
             break;
         end
 
         % provide reward
         rewarding = provideRewardHelper(rewardProvider,currentlyInArea,forceRewardButton);
     end
+    rewardProvider.stop();
+    rewarding = false;
         
     
     % show on screen and log when it was shown in eye-tracker time.
@@ -263,6 +267,7 @@ try
     Screen('DrawTexture',wpntP,rabbits(1).tex,[],rabbits(1).scrRect);
     imgT = Screen('Flip',wpntP);
     tobiiStartT = EThndl.sendMessage(sprintf('STIM ON: %s [%.0f %.0f %.0f %.0f]',rabbits(1).fInfo.name,rabbits(1).scrRect),imgT);
+    dwell = [];
     nextFlipT = imgT+imageTime-1/hz/2;
     
     % now update also operator screen, once timing critical bit is done
@@ -279,13 +284,15 @@ try
         Screen('Flip',wpntO);
 
         % provide reward
-        [~,currentlyInArea] = getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),rabbits(1).scrPoly,true);
+        [~,currentlyInArea,dwell] = getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),rabbits(1).scrPoly,true,dwell);
         rewarding = provideRewardHelper(rewardProvider,currentlyInArea,forceRewardButton);
     end
     
     % record x seconds of data, then clear screen. Indicate stimulus
     % removed, clean up
     endT = Screen('Flip',wpntP,nextFlipT);
+    rewardProvider.stop();
+    rewarding = false;
     EThndl.sendMessage(sprintf('STIM OFF: %s',rabbits(1).fInfo.name),endT);
     Screen('Close',rabbits(1).tex);
     nextFlipT = endT+1; % less precise, about 1s give or take a frame, is fine
@@ -306,6 +313,7 @@ try
     Screen('gluDisk',wpntP,fixClrs(1),winRectP(3)/2,winRectP(4)/2,round(winRectP(3)/100));
     startT      = Screen('Flip',wpntP,nextFlipT);
     tobiiStartT = EThndl.sendMessage('FIX ON',startT);
+    dwell = [];
     while true
         Screen('gluDisk',wpntO,fixClrs(1),winRectO(3)/2,winRectO(4)/2,round(winRectO(3)/100));
         Screen('FrameRect',wpntO,fixRectColor,[fixRect(:,1) fixRect(:,3)],4);
@@ -318,18 +326,21 @@ try
         Screen('Flip',wpntO);
         
         % check if fixation point fixated
-        [dur,currentlyInArea] = getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),fixRect,true);
-        if dur>fixMinDur
+        [dur,currentlyInArea,dwell] = getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),fixRect,true,dwell);
+        if currentlyInArea && dur>fixMinDur
             break;
         end
 
         % provide reward
         rewarding = provideRewardHelper(rewardProvider,currentlyInArea,forceRewardButton);
     end
+    rewardProvider.stop();
+    rewarding = false;
     % 2. image
     Screen('DrawTexture',wpntP,rabbits(2).tex,[],rabbits(2).scrRect);
     imgT = Screen('Flip',wpntP);
     tobiiStartT = EThndl.sendMessage(sprintf('STIM ON: %s [%.0f %.0f %.0f %.0f]',rabbits(2).fInfo.name,rabbits(2).scrRect),imgT);
+    dwell = [];
     nextFlipT = imgT+imageTime-1/hz/2;
     while nextFlipT-GetSecs()>2/hz   % arbitrarily decide two frames is enough headway
         Screen('DrawTexture',wpntO,rabbits(2).tex);
@@ -343,12 +354,14 @@ try
         Screen('Flip',wpntO);
 
         % provide reward
-        [~,currentlyInArea] = getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),rabbits(2).scrPoly,true);
+        [~,currentlyInArea,dwell] = getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),rabbits(2).scrPoly,true,dwell);
         rewarding = provideRewardHelper(rewardProvider,currentlyInArea,forceRewardButton);
     end
     
     % 3. end recording after x seconds of data again, clear screen.
     endT = Screen('Flip',wpntP,nextFlipT);
+    rewardProvider.stop();
+    rewarding = false;
     EThndl.sendMessage(sprintf('STIM OFF: %s',rabbits(2).fInfo.name),endT);
     Screen('Close',rabbits(2).tex);
     Screen('Flip',wpntO);
@@ -374,8 +387,9 @@ try
     % shut down
     EThndl.deInit();
 catch me
-    sca
-    ListenChar(0);
+    if exist('rewardProvider','var'), rewardProvider.stop(); end
+    clear demoState
+    if exist('EThndl','var'), EThndl.deInit(); end
     rethrow(me)
 end
-sca
+clear demoState

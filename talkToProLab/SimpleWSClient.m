@@ -1,6 +1,13 @@
 classdef SimpleWSClient < WebSocketClient
+    properties
+        responseTimeout = 30; % seconds
+    end
+    properties (Dependent, SetAccess = protected)
+        lastRespText
+    end
     properties (SetAccess = protected)
-        lastRespText    = '';
+        responses = {}
+        failure = ''
         lastRespBinary  = [];
     end
     
@@ -21,8 +28,11 @@ classdef SimpleWSClient < WebSocketClient
         end
         
         function resp = get.lastRespText(this)
-            resp = matlab.internal.webservices.fromJSON(this.lastRespText);
-            this.lastRespText = '';
+            resp = [];
+            if isempty(this.responses), return; end
+            message = this.responses{1};
+            this.responses(1) = [];
+            resp = matlab.internal.webservices.fromJSON(message);
         end
         function resp = get.lastRespBinary(this)
             resp = this.lastRespBinary;
@@ -37,14 +47,14 @@ classdef SimpleWSClient < WebSocketClient
     end
     
     methods (Access = protected)
-        function onOpen(~,message) %#ok<INUSD>
-            % This function simply displays the message received
-            %fprintf('%s\n',message);
+        function onOpen(this,~)
+            this.failure = '';
+            this.responses = {};
         end
         
         function onTextMessage(this,message)
             % This function simply displays the message received
-            this.lastRespText = message;
+            this.responses{end+1} = message;
         end
         
         function onBinaryMessage(this,bytearray)
@@ -54,12 +64,11 @@ classdef SimpleWSClient < WebSocketClient
         
         function onError(this,message)
             % This function simply displays the message received
-            error('%s (%s)',message,this.URI);
+            this.failure = sprintf('%s (%s)',message,this.URI);
         end
         
-        function onClose(~,message) %#ok<INUSD>
-            % This function simply displays the message received
-            %fprintf('%s\n',message);
+        function onClose(this,message)
+            if isempty(this.failure), this.failure = message; end
         end
     end
 end

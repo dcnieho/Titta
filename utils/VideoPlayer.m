@@ -8,6 +8,7 @@ classdef VideoPlayer < handle
         playingVid = [];
         playingVidDur;
         loopSingleVid;
+        muted = false;
 
         lastTex = 0;
 
@@ -52,6 +53,7 @@ classdef VideoPlayer < handle
             videos = cellstr(videos);
 
             % check all video files exist
+            assert(~isempty(videos),'At least one video is required')
             for v=1:length(videos)
                 assert(exist(videos{v},'file')==2,'Video file "%s" not found',videos{v})
             end
@@ -78,13 +80,13 @@ classdef VideoPlayer < handle
 
         function start(obj)
             if ~obj.isPlaying
-                if isempty(obj.nextVids)
+                if isempty(obj.playingVid)
                     % first call to start, or after a clean up
                     [obj.playingVid, obj.playingVidDur, obj.vidIndex] = obj.openNextVid(false);
                 end
-                Screen('PlayMovie', obj.playingVid, 1, double(obj.loopSingleVid), obj.soundVolume);
+                Screen('PlayMovie', obj.playingVid, 1, double(obj.loopSingleVid), obj.soundVolume*~obj.muted);
                 if obj.nextVidPrefetch == 2
-                    Screen('PlayMovie', obj.nextVid, 1, 0, obj.soundVolume);
+                    Screen('PlayMovie', obj.nextVid, 1, 0, obj.soundVolume*~obj.muted);
                 end
                 obj.isPlaying = true;
             end
@@ -99,7 +101,16 @@ classdef VideoPlayer < handle
                 % looping a single video, so don't have to check for that
                 Screen('PlayMovie', obj.playingVid, 0);
                 Screen('CloseMovie', obj.playingVid);
+                if obj.nextVidPrefetch<2
+                    if obj.nextVidPrefetch==1
+                        [obj.nextVid,obj.nextVidDur] = obj.openNextVid(false,obj.nextVidIndex);
+                    else
+                        [obj.nextVid,obj.nextVidDur,obj.nextVidIndex] = obj.openNextVid(false);
+                    end
+                    Screen('PlayMovie',obj.nextVid,1,double(obj.loopSingleVid),obj.soundVolume*~obj.muted);
+                end
                 [obj.playingVid, obj.playingVidDur, obj.vidIndex] = deal(obj.nextVid, obj.nextVidDur, obj.nextVidIndex);
+                obj.nextVid = [];
                 tex = Screen('GetMovieImage', obj.wpnt, obj.playingVid, 0);
                 obj.lastTex = tex;
                 obj.nextVidPrefetch = 0;
@@ -127,7 +138,7 @@ classdef VideoPlayer < handle
                     obj.nextVidPrefetch = 2;
 
                     % Start it:
-                    Screen('PlayMovie', obj.nextVid, 1, 0, obj.soundVolume);
+                    Screen('PlayMovie', obj.nextVid, 1, 0, obj.soundVolume*~obj.muted);
                 end
             end
             if tex==0
@@ -138,15 +149,11 @@ classdef VideoPlayer < handle
         end
 
         function mute(obj)
-            if obj.soundVolume>0
-                Screen('PlayMovie', obj.playingVid, 1, double(obj.loopSingleVid), 0);
-            end
+            obj.setMuted(true);
         end
 
         function unmute(obj)
-            if obj.soundVolume>0
-                Screen('PlayMovie', obj.playingVid, 1, double(obj.loopSingleVid), obj.soundVolume);
-            end
+            obj.setMuted(false);
         end
 
         function stop(obj)
@@ -197,8 +204,20 @@ classdef VideoPlayer < handle
     end
 
     methods (Access = private, Hidden)
+        function setMuted(obj,state)
+            if obj.muted==state, return; end
+            obj.muted = state;
+            if obj.soundVolume>0 && obj.isPlaying
+                volume = obj.soundVolume*~state;
+                Screen('PlayMovie',obj.playingVid,1,double(obj.loopSingleVid),volume);
+                if obj.nextVidPrefetch==2
+                    Screen('PlayMovie',obj.nextVid,1,0,volume);
+                end
+            end
+        end
+
         function determineNextVids(obj)
-            if obj.shuffle
+            if obj.shuffle && ~isscalar(obj.videos)
                 while true
                     obj.nextVids = randperm(length(obj.videos));
                     if obj.nextVids(1)~=obj.vidIndex
@@ -224,8 +243,8 @@ classdef VideoPlayer < handle
             % load a movie under Priority(0), no need to play it or
             % anything. So, for caution, do that here.
             op = Priority(0);
+            restorePriority = onCleanup(@() Priority(op));
             movie = Screen('OpenMovie', obj.wpnt, fullfile(PsychtoolboxRoot,'PsychDemos/MovieDemos/DualDiscs.mov'));
-            Screen('CloseMovie', movie);
             Priority(op);
         end
 

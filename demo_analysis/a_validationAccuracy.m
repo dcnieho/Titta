@@ -10,20 +10,18 @@
 % trackers. Behavior Research Methods.
 % doi: https://doi.org/10.3758/s13428-020-01358-8
 
-clear variables; clear global; clear mex; close all; fclose('all'); clc
+clear variables
 
 dbstop if error % for debugging: trigger a debug point when an error occurs
 
 % setup directories
 myDir = fileparts(mfilename('fullpath'));
-cd(myDir);
-cd data;                        dirs.data       = cd;
-        cd mat;                 dirs.mat        = cd;
-cd ..;
-cd ..;  cd function_library;    dirs.funclib    = cd;
-cd ..;  cd results;             dirs.out        = cd;
-cd ..;
-addpath(genpath(dirs.funclib));                 % add dirs to path
+dirs.funclib    = fullfile(myDir,'function_library');
+dirs.mat        = fullfile(myDir,'data','mat');
+dirs.out        = fullfile(myDir,'results');
+if ~isfolder(dirs.out), mkdir(dirs.out); end
+originalPath = path;
+addpath(genpath(dirs.funclib));
 
 
 %%% get all trials, parse into subject and stimulus
@@ -38,41 +36,12 @@ for p=1:nfiles
     
     % load data file
     C = load(fullfile(dirs.mat,files(p).name),'calibration');
-    if C.calibration{end}.wasSkipped
-        acc = nan(1,4);
-    elseif strcmp(C.calibration{end}.type,'standard')
-        sel = C.calibration{end}.selectedCal;
-        cal = C.calibration{end}.attempt{sel};
-        if ~isfield(cal.val{end},'acc1D')
-            % no validation done
-            acc = nan(1,8);
-        else
-            acc = [cal.val{end}.acc1D cal.val{end}.RMS1D cal.val{end}.STD1D cal.val{end}.dataLoss*100]; % each [L R]
-        end
-    elseif strcmp(C.calibration{end}.type,'advanced')
-        sel = C.calibration{end}.selectedCal;
-        cal = C.calibration{end}.attempt{sel(1)};
-        if ~isfield(cal,'val')
-            % no validation done
-            acc = nan(1,8);
-        else
-            % find the active/last valid validation for this
-            % calibration, if any
-            whichCals = cellfun(@(x) x.whichCal, cal.val);
-            idx     = find(whichCals==sel(2),1,'last');
-            if isempty(idx) || ~isfield(cal.val{idx},'allPoints')
-                % no validation done for this calibration, or all
-                % validation data discarded again by operator
-                acc = nan(1,8);
-            else
-                acc = [cal.val{idx}.allPoints.acc1D cal.val{idx}.allPoints.RMS1D cal.val{idx}.allPoints.STD1D cal.val{idx}.allPoints.dataLoss*100]; % each [L R]
-            end
-        end
+    acc = nan(1,8);
+    if ~isempty(C.calibration)
+        acc = validationMetrics(C.calibration{end});
     end
-
-    % print to file
     fprintf(fid,'%s\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\n',files(p).fname,acc);
 end
 fclose(fid);
 
-rmpath(genpath(dirs.funclib));                  % cleanup path
+path(originalPath);

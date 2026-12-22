@@ -88,7 +88,7 @@ classdef AnimatedCalibrationDisplay < handle
             % check point changed
             curT = GetSecs;     % instead of using time directly, you could use the 'tick' call sequence number input to this function to animate your display
             if strcmp(drawCmd,'new')
-                if obj.doMove && ~isnan(obj.currentPoint(1))
+                if obj.doMove && obj.moveTime>0 && any(pos(1:2)~=obj.currentPoint(2:3)) && ~isnan(obj.currentPoint(1))
                     obj.calState = obj.calStateEnum.moving;
                     obj.moveStartT = curT;
                     % dot should move at constant speed regardless of

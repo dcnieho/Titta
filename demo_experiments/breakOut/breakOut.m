@@ -41,7 +41,6 @@ settings.cal.drawFunction = @calViz.doDraw;
 % setup world
 scr                 = max(Screen('Screens'));
 scrRect             = Screen('Rect',scr);
-fRate               = Screen('NominalFrameRate',scr);
 XMIN                = scrRect(1);
 YMIN                = scrRect(2);
 XMAX                = scrRect(3);
@@ -99,8 +98,6 @@ paddle  = boPolygon(poly.');
 ballPos = [width/2 min(poly(2,:))-height/15];
 randAng = RandLim(1,-30,30);
 ballVel = ([cosd(randAng) -sind(randAng); sind(randAng) cosd(randAng)]*ballVel.').';
-ball    = boBall(ballPos,ballRadius,ballVel,1/fRate);
-ball.drag   = -ballAccel;
 
 
 
@@ -109,6 +106,7 @@ ball.drag   = -ballAccel;
 % operations each frame
 
 try 
+    demoState = demoDisplayGuard();
     % init
     EThndl          = Titta(settings);
     if qUseDummyMode
@@ -125,6 +123,9 @@ try
     Screen('Preference', 'SyncTestSettings', 0.002);    % the systems are a little noisy, give the test a little more leeway
     Priority(1);
     wpnt = PsychImaging('OpenWindow', scr, bgclr, [], [], [], [], 4);
+    fRate = screenRefreshRate(wpnt);
+    ball = boBall(ballPos,ballRadius,ballVel,1/fRate);
+    ball.drag = -ballAccel;
     Screen('BlendFunction', wpnt, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('Preference', 'TextAlphaBlending', 1);
     Screen('Preference', 'TextAntiAliasing', 2);
@@ -148,7 +149,16 @@ try
     
     % find out which eye(s) to use, start acquiring samples
     if ~qUseDummyMode && ~calInfo.wasSkipped
-        eye     = calInfo.attempt{calInfo.selectedCal}.eye;
+        attempt = calInfo.attempt{calInfo.selectedCal(1)};
+        eye = attempt.eye;
+        if isfield(attempt,'cal') && isfield(attempt.cal,'result') && ~isempty(attempt.cal.result)
+            switch lower(attempt.cal.result.status)
+                case 'successlefteye'
+                    eye = 'left';
+                case 'successrighteye'
+                    eye = 'right';
+            end
+        end
         useLeft = ismember(eye,{ 'left','both'});
         useRight= ismember(eye,{'right','both'});
     else
@@ -188,27 +198,11 @@ try
         % update paddle
         % 1. get eye data, determine how far to move
         samp    = EThndl.buffer.consumeN('gaze');
-        % see if have a sample with both eyes, or of the selected eye if
-        % running monocular
-        qSelect = (~useLeft | samp.left.gazePoint.valid) & (~useRight | samp.left.gazePoint.valid);
-        if ~any(qSelect) && useLeft && useRight
-            % in case of using both eyes, if no sample for both eyes, see
-            % if we at least have a sample for one of the eyes
-            qSelect = samp.left.gazePoint.valid | samp.right.gazePoint.valid;
-        end
-        i = find(qSelect,1,'last');
-        % if have some form of eye position, update paddle position
-        if ~isempty(i)
-            gazeX   = [samp.left.gazePoint.onDisplayArea(1,i) samp.right.gazePoint.onDisplayArea(1,i)];
-            % block out unused eye
-            if ~useLeft
-                gazeX(1) = nan;
-            end
-            if ~useRight
-                gazeX(2) = nan;
-            end
-            % get average
-            gazeX   = mean(gazeX,'omitnan')*width;
+        % Use the newest sample with gaze from at least one calibrated eye.
+        % Average both eyes when available, otherwise steer with the valid eye.
+        pos = gazePixels(samp,[width height],[useLeft useRight],2);
+        if isfinite(pos(1))
+            gazeX = pos(1);
             trans   = gazeX-paddlePos;
             % 2. clamp paddle position to play area
             if paddlePos+trans-paddleWidth/2<XMIN
@@ -251,10 +245,10 @@ try
     Screen('Flip',wpnt);
     WaitSecs(3);
 catch me
-    sca
-    ListenChar(0);
+    clear demoState
+    if exist('EThndl','var'), EThndl.deInit(); end
     rethrow(me)
 end
 % shut down
 EThndl.deInit();
-sca
+clear demoState

@@ -57,6 +57,7 @@ addTittaToPath;
 cd(home);
 
 try
+    demoState = demoDisplayGuard();
     eyeColors = cellfun(@color2RGBA,eyeColors,'uni',false);
 
     % get setup struct (can edit that of course):
@@ -131,7 +132,7 @@ try
     else
         [wpntO,winRectO] = PsychImaging('OpenWindow', scrOperator, bgClr, [], [], [], [], 4);
     end
-    hz=Screen('NominalFrameRate', wpntP);
+    hz = screenRefreshRate(wpntP);
     Screen('BlendFunction', wpntP, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('BlendFunction', wpntO, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('Preference', 'TextAlphaBlending', 1);
@@ -288,8 +289,8 @@ try
     % shut down
     EThndl.deInit();
 catch me
-    sca
-    ListenChar(0);
+    clear demoState
+    if exist('EThndl','var'), EThndl.deInit(); end
     rethrow(me)
 end
-sca
+clear demoState

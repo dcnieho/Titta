@@ -22,7 +22,7 @@ try
     end
     Screen('Preference', 'SyncTestSettings', 0.002);    % the systems are a little noisy, give the test a little more leeway
     [wpnt,winRect] = PsychImaging('OpenWindow', 1, bgClr, [], [], [], [], 4);
-    hz=Screen('NominalFrameRate', wpnt);
+    hz = screenRefreshRate(wpnt);
     Priority(1);
     Screen('BlendFunction', wpnt, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('Preference', 'TextAlphaBlending', 1);

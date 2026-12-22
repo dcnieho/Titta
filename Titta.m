@@ -74,7 +74,13 @@ classdef Titta < handle
         
         % state
         isInitialized       = false;
+        logStart = [];
+        activeSDK = [];
+        calibrationClock
+        pendingResults = {}
         usingFTGLTextRenderer;
+        liveEyeTextures = zeros(1,4)  % two texture handles per camera, zero if unused
+        calibrationComplete = false
         keyState;
         mouseState;
         qFloatColorRange;
@@ -591,176 +597,108 @@ classdef Titta < handle
             %
             %    See also TITTA.TITTA, TITTA.GETOPTIONS, TITTA.SETOPTIONS
 
-            % Load in our callback buffer mex
-            obj.buffer = TittaMex(obj.settings.tittaMexVersion);
-            obj.buffer.startLogging();
-            
-            % Connect to eyetracker
-            trackers = [];
-            qHaveAddress = nargin>=2 && ~isempty(address);
-            if qHaveAddress
-                % if user provided an eye tracker address to connect to,
-                % get info about this eye tracker
-                trackers = obj.buffer.getEyeTrackerFromAddress(address);
-            end
-            iTry = 1;
-            if exist('WaitSecs','file')==3
-                wfunc = @(x) WaitSecs('YieldSecs',x);
-            else
-                wfunc = @pause;
-            end
-            while true
-                if iTry<obj.settings.nTryReConnect+1 && ~qHaveAddress
-                    func = @warning;
-                else
-                    func = @error;
-                end
-                % see which eye trackers are available
-                if ~qHaveAddress
-                    trackers = obj.buffer.findAllEyeTrackers();
-                end
-                % find matching eye-tracker, first by model
-                if isempty(trackers) || ~any(strcmp({trackers.model},obj.settings.tracker))
-                    extra = '';
-                    if iTry==obj.settings.nTryReConnect+1 || qHaveAddress
-                        if ~isempty(trackers)
-                            if qHaveAddress
-                                extra = sprintf('\nYou requested to connect to the eye tracker at %s, but this eye tracker is a %s, not a %s as expected from the settings you specified',address, trackers.model, obj.settings.tracker);
-                            else
-                                extra = sprintf('\nI did find the following:%s',sprintf('\n  %s',trackers.model));
-                            end
-                        else
-                            extra = sprintf('\nNo eye trackers connected.');
-                        end
-                    end
-                    func('Titta: No eye trackers of model ''%s'' connected%s',obj.settings.tracker,extra);
-                    wfunc(obj.settings.connectRetryWait(min(iTry,end)));
-                    iTry = iTry+1;
-                    continue;
-                end
-                qModel = strcmp({trackers.model},obj.settings.tracker);
-                % If obligatory serial also given, check on that.
-                % A serial number preceeded by '*' denotes the serial
-                % number is optional. That means that if only a single
-                % other tracker of the same type is found, that one will be
-                % used.
-                assert(sum(qModel)==1 || ~isempty(obj.settings.serialNumber),'Titta: If more than one connected eye tracker is of the requested model, a serial number must be provided to allow connecting to the right one')
-                if sum(qModel)>1 || (~isempty(obj.settings.serialNumber) && obj.settings.serialNumber(1)~='*')
-                    % more than one tracker found or non-optional serial
-                    serial = obj.settings.serialNumber;
-                    if serial(1)=='*'
-                        serial(1) = [];
-                    end
-                    qTracker = qModel & strcmp({trackers.serialNumber},serial);
-                    
-                    if ~any(qTracker)
-                        extra = '';
-                        if qHaveAddress
-                            extra = sprintf('\nYou requested to connect to the %s eye tracker at %s, but this eye tracker has the serial number %s, not %s as expected from the settings you specified', trackers.model, address, trackers.serialNumber, serial);
-                        elseif iTry==obj.settings.nTryReConnect+1
-                            extra = sprintf('\nI did find eye trackers of model ''%s'' with the following serial numbers:%s',obj.settings.tracker,sprintf('\n  %s',trackers.serialNumber));
-                        end
-                        func('Titta: No eye trackers of model ''%s'' with serial ''%s'' connected.%s',obj.settings.tracker,serial,extra);
-                        wfunc(obj.settings.connectRetryWait(min(iTry,end)));
-                        iTry = iTry+1;
-                        continue;
-                    else
-                        break;
-                    end
-                else
-                    % the single tracker we found is fine, use it
-                    qTracker = qModel;
-                    break;
-                end
-            end
-            % get our instance
-            theTracker = trackers(qTracker);
+            assert(~obj.isInitialized,'Titta is already initialized')
+            if nargin<2, address = []; end
+            [candidate,theTracker,sdk] = discoverTracker(obj.settings,address);
+            obj.logStart = candidate.systemTimestamp;
+            sessionLogging(candidate,sdk,true);
+            obj.activeSDK = sdk;
+            try
+                candidate.init(theTracker.address);
 
-            % provide callback buffer mex with eye tracker
-            obj.buffer.init(theTracker.address);
-            
-            % apply license(s) if needed
-            if ~isempty(obj.settings.licenseFile)
-                if ~iscell(obj.settings.licenseFile)
-                    obj.settings.licenseFile = {obj.settings.licenseFile};
+                % apply license(s) if needed
+                if ~isempty(obj.settings.licenseFile)
+                    if ~iscell(obj.settings.licenseFile)
+                        obj.settings.licenseFile = {obj.settings.licenseFile};
+                    end
+
+                    % load license files
+                    nLicenses   = length(obj.settings.licenseFile);
+                    licenses    = cell(1,nLicenses);
+                    for l = 1:nLicenses
+                    % Use absolute paths or paths relative to MATLAB's current working directory.
+                    licenses{l} = readLicense(obj.settings.licenseFile{l});
+                    end
+
+                    % apply to selected eye tracker.
+                    applyResults = candidate.applyLicenses(licenses);
+                    qFailed = ~strcmp(applyResults,'TOBII_RESEARCH_LICENSE_VALIDATION_RESULT_OK');
+                    if any(qFailed)
+                        info = cell(2,nnz(qFailed));
+                        info(1,:) = applyResults(qFailed);
+                        info(2,:) = obj.settings.licenseFile(qFailed);
+                        info = sprintf('  %s (%s)\n',info{:}); info(end) = [];
+                        error('Titta: the following provided license(s) couldn''t be applied:\n%s',info);
+                    end
+
+                    % applying license may have changed eye tracker's
+                    % capabilities or other info. get a fresh copy
+                    theTracker = candidate.getEyeTrackerInfo();
                 end
-                
-                % load license files
-                nLicenses   = length(obj.settings.licenseFile);
-                licenses    = cell(1,nLicenses);
-                for l = 1:nLicenses
-                    fid = fopen(obj.settings.licenseFile{l},'r');   % users should provide fully qualified paths or paths that are valid w.r.t. pwd
-                    licenses{l} = fread(fid,inf,'*uint8');
-                    fclose(fid);
+
+                % set tracker-specific internal paramters
+                switch obj.settings.tracker
+                    case 'Tobii Pro Fusion'
+                        obj.eyeImageCanvasSize = [600 300];    % width x height
                 end
-                
-                % apply to selected eye tracker.
-                applyResults = obj.buffer.applyLicenses(licenses);
-                qFailed = ~strcmp(applyResults,'TOBII_RESEARCH_LICENSE_VALIDATION_RESULT_OK');
-                if any(qFailed)
-                    info = cell(sum(2,qFailed));
-                    info(1,:) = applyResults(qFailed);
-                    info(2,:) = obj.settings.licenseFile(qFailed);
-                    info = sprintf('  %s (%s)\n',info{:}); info(end) = [];
-                    error('Titta: the following provided license(s) couldn''t be applied:\n%s',info);
-                end
-                
-                % applying license may have changed eye tracker's
-                % capabilities or other info. get a fresh copy
-                theTracker = obj.buffer.getEyeTrackerInfo();
-            end
-            
-            % set tracker-specific internal paramters
-            switch obj.settings.tracker
-                case 'Tobii Pro Fusion'
-                    obj.eyeImageCanvasSize = [600 300];    % width x height
-            end
-            
-            % set tracker to operate at requested tracking frequency
-            try
-                obj.buffer.frequency = obj.settings.freq;
-            catch ME
-                % provide nice error message
-                allFs = ['[' sprintf('%d, ',theTracker.supportedFrequencies) ']']; allFs(end-2:end-1) = [];
-                error('Titta: Error setting tracker sampling frequency to %d. Possible tracking frequencies for this %s are %s.\nRaw error info:\n%s',obj.settings.freq,obj.settings.tracker,allFs,ME.getReport('extended'))
-            end
-            
-            % set eye tracking mode.
-            if ~isempty(obj.settings.trackingMode)
+
+                % set tracker to operate at requested tracking frequency
                 try
-                    obj.buffer.trackingMode = obj.settings.trackingMode;
+                    candidate.frequency = obj.settings.freq;
                 catch ME
-                    % add info about possible tracking modes.
-                    allModes = ['[' sprintf('''%s'', ',theTracker.supportedModes{:}) ']']; allModes(end-2:end-1) = [];
-                    error('Titta: Error setting tracker mode to ''%s''. Possible tracking modes for this %s are %s. If a mode you expect is missing, check whether the eye tracker firmware is up to date.\nRaw error info:\n%s',obj.settings.trackingMode,obj.settings.tracker,allModes,ME.getReport('extended'))
+                    % provide nice error message
+                    allFs = ['[' sprintf('%d, ',theTracker.supportedFrequencies) ']']; allFs(end-2:end-1) = [];
+                    error('Titta: Error setting tracker sampling frequency to %d. Possible tracking frequencies for this %s are %s.\nRaw error info:\n%s',obj.settings.freq,obj.settings.tracker,allFs,ME.getReport('extended'))
                 end
+
+                % set eye tracking mode.
+                if ~isempty(obj.settings.trackingMode)
+                    try
+                        candidate.trackingMode = obj.settings.trackingMode;
+                    catch ME
+                        % add info about possible tracking modes.
+                        allModes = ['[' sprintf('''%s'', ',theTracker.supportedModes{:}) ']']; allModes(end-2:end-1) = [];
+                        error('Titta: Error setting tracker mode to ''%s''. Possible tracking modes for this %s are %s. If a mode you expect is missing, check whether the eye tracker firmware is up to date.\nRaw error info:\n%s',obj.settings.trackingMode,obj.settings.tracker,allModes,ME.getReport('extended'))
+                    end
+                end
+
+                % if monocular tracking is requested, check that it is
+                % supported
+                obj.buffer = candidate;
+                obj.changeAndCheckCalibEyeMode();
+
+                % get info about the system
+                assert(obj.systemInfo.frequency==obj.settings.freq,'Titta: Tracker not running at requested sampling rate (%d Hz), but at %d Hz',obj.settings.freq,obj.systemInfo.frequency);
+                out.systemInfo = obj.systemInfo;
+
+                % get information about display geometry and trackbox
+                obj.geom.displayArea = candidate.getDisplayArea();
+                try
+                    obj.geom.trackBox = candidate.getTrackBox();
+                    % get width and height of trackbox at middle depth
+                    obj.geom.trackBox.halfWidth     = mean([obj.geom.trackBox.frontUpperRight(1) obj.geom.trackBox.backUpperRight(1)])/10;
+                    obj.geom.trackBox.halfHeight    = mean([obj.geom.trackBox.frontUpperRight(2) obj.geom.trackBox.backUpperRight(2)])/10;
+                catch
+                    % tracker does not support trackbox or using v2 SDK that
+                    % completely got rid of trackbox
+                    obj.geom.trackBox.halfWidth     = [];
+                    obj.geom.trackBox.halfHeight    = [];
+                end
+                out.geom = obj.geom;
+
+                % mark as inited
+                obj.isInitialized = true;
+            catch ME
+                obj.buffer = [];
+                obj.geom = [];
+                obj.activeSDK = [];
+                obj.logStart = [];
+                sessionLogging(candidate,sdk,false);
+                rethrow(ME)
             end
-            
-            % if monocular tracking is requested, check that it is
-            % supported
-            obj.changeAndCheckCalibEyeMode();
-            
-            % get info about the system
-            assert(obj.systemInfo.frequency==obj.settings.freq,'Titta: Tracker not running at requested sampling rate (%d Hz), but at %d Hz',obj.settings.freq,obj.systemInfo.frequency);
-            out.systemInfo = obj.systemInfo;
-            
-            % get information about display geometry and trackbox
-            obj.geom.displayArea = obj.buffer.getDisplayArea();
-            try
-                obj.geom.trackBox = obj.buffer.getTrackBox();
-                % get width and height of trackbox at middle depth
-                obj.geom.trackBox.halfWidth     = mean([obj.geom.trackBox.frontUpperRight(1) obj.geom.trackBox.backUpperRight(1)])/10;
-                obj.geom.trackBox.halfHeight    = mean([obj.geom.trackBox.frontUpperRight(2) obj.geom.trackBox.backUpperRight(2)])/10;
-            catch
-                % tracker does not support trackbox or using v2 SDK that
-                % completely got rid of trackbox
-                obj.geom.trackBox.halfWidth     = [];
-                obj.geom.trackBox.halfHeight    = [];
+            if sdk~=obj.settings.tittaMexVersion
+                warning('Titta:SDKFallback','SDK v2 could not discover the requested tracker. Connected to %s (%s) using SDK v1.',theTracker.model,theTracker.serialNumber);
             end
-            out.geom = obj.geom;
-            
-            % mark as inited
-            obj.isInitialized = true;
         end
         
         function out = calibrate(obj,wpnt,flag,previousCalibs)
@@ -943,6 +881,7 @@ classdef Titta < handle
             
             % get info about screen
             screenState = obj.getScreenInfo(wpnt);
+            restore = obj.calibrationGuard(wpnt,screenState,'cal',[]);
             
             % init key, mouse state
             [~,~,obj.keyState] = KbCheck();
@@ -952,6 +891,7 @@ classdef Titta < handle
             qHasEyeOpenness = obj.buffer.hasStream('eyeOpenness') && ~(strcmp(obj.model,'Tobii Pro Fusion') && obj.frequency==250);
             if qHasEyeOpenness
                 prevEyeOpennessState = obj.buffer.setIncludeEyeOpennessInGaze(true);
+                opennessGuard = onCleanup(@() obj.buffer.setIncludeEyeOpennessInGaze(prevEyeOpennessState));
             end
             
             %%% 1. some preliminary setup, to make sure we are in known
@@ -964,7 +904,7 @@ classdef Titta < handle
             eyeTrackerState.frequency   = obj.frequency;
             eyeTrackerState.trackingMode= obj.trackingMode;
             if bitand(flag,1)
-                obj.buffer.leaveCalibrationMode(true);  % make sure we're not already in calibration mode (start afresh)
+                obj.resetCalibrationMode();
             end
             obj.StopRecordAll();
             
@@ -1156,20 +1096,17 @@ classdef Titta < handle
             end
             
             % clean up and reset PTB state and eye tracker state
-            obj.resetScreen(wpnt,screenState);
-            if qHasEyeOpenness
-                obj.buffer.setIncludeEyeOpennessInGaze(prevEyeOpennessState);
-            end
             if obj.frequency~=eyeTrackerState.frequency
                 obj.frequency = eyeTrackerState.frequency;
             end
-            if obj.trackingMode~=eyeTrackerState.trackingMode
+            if ~strcmp(obj.trackingMode,eyeTrackerState.trackingMode)
                 obj.trackingMode = eyeTrackerState.trackingMode;
             end
             
             % log whole process in calibrateHistory and log to messages
             % which calibration was selected
             obj.logCalib(out);
+            obj.calibrationComplete = true;
         end
         
         function out = calibrateAdvanced(obj,wpnt,previousCalibs,controller)
@@ -1319,6 +1256,7 @@ classdef Titta < handle
             
             % get info about screen
             screenState = obj.getScreenInfo(wpnt);
+            restore = obj.calibrationGuard(wpnt,screenState,'advcal',controller);
 
             % get state we may need to restore (see note in calibrate())
             eyeTrackerState.frequency   = obj.frequency;
@@ -1327,7 +1265,7 @@ classdef Titta < handle
             % some preliminary setup, to make sure we are in known state
             % NB: in contrast to calibrate() above, this function always
             % wipes calibration state upon entry
-            obj.buffer.leaveCalibrationMode(true);  % make sure we're not already in calibration mode (start afresh)
+            obj.resetCalibrationMode();
             obj.doEnterCalibrationMode();
             obj.StopRecordAll();
             
@@ -1374,7 +1312,6 @@ classdef Titta < handle
             end
             
             % clean up and reset PTB state
-            obj.resetScreen(wpnt,screenState);
             
             % leave calibration mode: issue a leave here now and wait for
             % it to complete
@@ -1390,13 +1327,14 @@ classdef Titta < handle
             if obj.frequency~=eyeTrackerState.frequency
                 obj.frequency = eyeTrackerState.frequency;
             end
-            if obj.trackingMode~=eyeTrackerState.trackingMode
+            if ~strcmp(obj.trackingMode,eyeTrackerState.trackingMode)
                 obj.trackingMode = eyeTrackerState.trackingMode;
             end
             
             % log whole process in calibrateHistory and log to messages
             % which calibration was selected
             obj.logCalib(out);
+            obj.calibrationComplete = true;
         end
         
         function time = sendMessage(obj,str,time)
@@ -1498,8 +1436,8 @@ classdef Titta < handle
             if isa(dat.settings.advcal.val.pointNotifyFunction,'function_handle')
                 dat.settings.advcal.val.pointNotifyFunction = func2str(dat.settings.advcal.val.pointNotifyFunction);
             end
-            dat.TobiiLog            = obj.buffer.getLog(false);
-            dat.data                = obj.ConsumeAllData();
+            dat.TobiiLog    = obj.sessionLog();
+            dat.data        = obj.ConsumeAllData();
         end
         
         function out = deInit(obj)
@@ -1509,9 +1447,12 @@ classdef Titta < handle
             %    generated by the eye tracker during the current session,
             %    if any.
             
-            if ~isempty(obj.buffer)
-                % return log
-                out = obj.buffer.getLog(true);
+            out = [];
+            if ~isempty(obj.activeSDK)
+                if nargout, out = obj.sessionLog(); end
+                sessionLogging(obj.buffer,obj.activeSDK,false);
+                obj.activeSDK = [];
+                obj.logStart = [];
             end
             % deleting the buffer object stops all streams and clears its
             % buffers
@@ -1539,7 +1480,9 @@ classdef Titta < handle
                 'tracker'
                 'serialNumber'
                 'licenseFile'
-                'nTryReConnect'
+                'numTries'
+                'allowSDKFallback'
+                'tittaMexVersion'
                 'connectRetryWait'
                 'debugMode'
                 };
@@ -1639,7 +1582,10 @@ classdef Titta < handle
             settings.calibrateEye               = 'both';                       % 'both', also possible if supported by eye tracker: 'left' and 'right'
             settings.serialNumber               = '';
             settings.licenseFile                = '';                           % should be single string or cell array of strings, with each string being the path to a license file to apply
-            settings.nTryReConnect              = 3;                            % How many times to retry connecting before giving up? Something larger than zero is good as it may take more time than the first call to find_all_eyetrackers for network eye trackers to be found
+            % Discovery can take several calls while the SDK locates trackers on the network.
+            settings.numTries                   = 4;                            % total discovery attempts per SDK (v2 capped at two)
+            settings.allowSDKFallback           = true;                         % try v1 when v2 discovery fails
+            settings.calibrationTimeout         = 30;                           % seconds per SDK operation
             settings.connectRetryWait           = [1 2];                        % seconds
             settings.UI.startScreen             = 1;                            % 1. start with head positioning interface; 0. skip head positioning, go straight to calibration (if not loading previous calibrations), or validation result screen (if loading previous calibrations when calling Titta.calibrate()
             settings.UI.hardExitClosesPTB       = true;                         % if true, when user presses shift-escape to exit calibration interface, PTB window is closed, and ListenChars state fixed up
@@ -2182,7 +2128,7 @@ classdef Titta < handle
                     type = cal.type;
                 else
                     % guess based on number of items in selectedCal
-                    assert(nargin>=2 || ~isempty(selectedCal),'If you pass in a specific calibration attempt, you must provide the selectedCal input argument')
+                    assert(nargin>=2 && ~isempty(selectedCal),'If you pass in a specific calibration attempt, you must provide the selectedCal input argument')
                     if isscalar(selectedCal)
                         type = 'standard';
                     else
@@ -2200,12 +2146,18 @@ classdef Titta < handle
                         assert(isfield(cal,'selectedCal'),'The user did not select a calibration')
                         selectedCal    = cal.selectedCal;
                     end
+                    if isempty(selectedCal) || ~isfinite(selectedCal(1)) || selectedCal(1)<1
+                        message = 'CALIBRATION: no calibration selected';
+                        return
+                    end
                     cal = cal.attempt{selectedCal(1)};
                 end
                 switch type
                     case 'standard'
                         % find last valid validation
+                        if ~isfield(cal,'val'), message = 'CALIBRATION: validation not available'; return; end
                         iVal= find(cellfun(@(x) x.status, cal.val)==1,1,'last');
+                        if isempty(iVal), message = 'CALIBRATION: validation not available'; return; end
                         val = cal.val{iVal};
                         if isfield(val,'quality')
                             str = sprintf('%d Data Quality (computed from validation %d)',selectedCal,iVal);
@@ -2345,7 +2297,7 @@ classdef Titta < handle
             filename = fullfile(path,file);
         end
 
-        function filename = saveData(data, filename, doAppendVersion)
+        function filename = saveData(data, filename, doAppendVersion, useV73)
             % Save all session data to mat-file
             %
             %    FILENAME = Titta.saveData(DATA, FILENAME) saves the data
@@ -2360,6 +2312,9 @@ classdef Titta < handle
             %    etc) to the specified FILENAME if the destination file
             %    already exists. Default: false.
             %
+            %    Set the optional fourth argument to true to force MAT v7.3.
+            %    Oversized variables automatically use v7.3.
+            %
             %    See also TITTA.SAVEDATATOPARQUET, TITTA.COLLECTSESSIONDATA, TITTA.GETFILENAME
             
             % get filename and path
@@ -2370,7 +2325,28 @@ classdef Titta < handle
             
             % save
             try
-                save(filename,'-struct','data');
+                if nargin<4 || isempty(useV73), useV73 = false; end
+                % MAT v7 can silently skip a variable exceeding 2 GiB.
+                info = whos('data');
+                if ~useV73 && info.bytes>=2^31
+                    % The 2 GiB limit is per variable when using -struct.
+                    for name = fieldnames(data).'
+                        value = data.(name{1});
+                        info = whos('value');
+                        if info.bytes>=2^31, useV73 = true; break; end
+                    end
+                end
+                if useV73
+                    save(filename,'-struct','data','-v7.3');
+                else
+                    save(filename,'-struct','data');
+                    % whos reports in-memory size, which can differ from the size on disk.
+                    % If save omitted any fields despite the size check, retry with v7.3.
+                    saved = whos('-file',filename);
+                    if ~all(ismember(fieldnames(data),{saved.name}))
+                        save(filename,'-struct','data','-v7.3');
+                    end
+                end
             catch ME
                 error('Titta: saveData: Error saving data:\n%s',ME.getReport('extended'))
             end
@@ -2410,18 +2386,26 @@ classdef Titta < handle
                 % gaze data etc
                 fs = fieldnames(data.data);
                 for f=1:length(fs)
-                    [fields, dat] = getFields(data.data.(fs{f}), {},{});
+                    stream = data.data.(fs{f});
+                    if isempty(stream), continue; end
+                    if strcmp(fs{f},'notifications')
+                        fields = {'system_time_stamp','notification','explanation','value_json'};
+                        dat = {[stream.systemTimeStamp],string({stream.notification}), ...
+                            string({stream.explanation}),string(arrayfun(@(s) jsonencode(s.value),stream,'UniformOutput',false))};
+                    else
+                        [fields, dat] = getFields(stream,{},{});
+                    end
                     writeToParquet(fullfile(path, sprintf('%s_%s.parq',fileBase,fs{f})), dat,fields)
                 end
                 % messages
                 writeToParquet(fullfile(path, [fileBase '_messages.parq']), {cat(1,data.messages{:,1}),data.messages(:,2)}, {'timestamp','message'});
                 % log
-                [fields, dat] = getFields(data.TobiiLog, {},{});
-                writeToParquet(fullfile(path, [fileBase '_log.parq']), dat,fields);
+                if ~isempty(data.TobiiLog)
+                    [fields, dat] = getFields(data.TobiiLog, {},{});
+                    writeToParquet(fullfile(path, [fileBase '_log.parq']), dat,fields);
+                end
                 % calibration to json
-                fid = fopen(fullfile(path, [fileBase '_calibration.json']),'wt');
-                fprintf(fid,'%s',jsonencode(data.calibration));
-                fclose(fid);
+                writeJSON(fullfile(path,[fileBase '_calibration.json']),data.calibration);
                 % other info to json
                 toJson.systemInfo = data.systemInfo;
                 toJson.geometry = data.geometry;
@@ -2432,9 +2416,7 @@ classdef Titta < handle
                 elseif isfield(data,'expt') && isfield(data.expt,'resolution')
                     toJson.resolution = data.expt.resolution;
                 end
-                fid = fopen(fullfile(path, [fileBase '_info.json']),'wt');
-                fprintf(fid,'%s',jsonencode(toJson));
-                fclose(fid);
+                writeJSON(fullfile(path,[fileBase '_info.json']),toJson);
             catch ME
                 error('Titta: saveDataToParquet: Error saving data:\n%s',ME.getReport('extended'))
             end
@@ -2477,21 +2459,9 @@ classdef Titta < handle
                 messageTruncateMode = 'truncate';
             end
             if strcmp(messageTruncateMode,'truncate')
-                ind = strfind(data.messages(:,2),sprintf('\r\n'));
-                ind2= strfind(data.messages(:,2),sprintf('\n')); %#ok<SPRINTFN> 
-                for m=1:size(data.messages,1)
-                    i = ind{m};
-                    if isempty(i)
-                        i = ind2{m};
-                    end
-                    if isempty(i)
-                        continue;
-                    end
-                    data.messages{m,2} = data.messages{m,2}(1:i(1)-1);
-                end
+                data.messages(:,2) = regexprep(data.messages(:,2),'[\r\n].*','');
             elseif strcmp(messageTruncateMode,'replace')
-                data.messages(:,2) = strrep(data.messages(:,2),sprintf('\r\n'),'\n');
-                data.messages(:,2) = strrep(data.messages(:,2),sprintf('\n'),'\n'); %#ok<SPRINTFN> 
+                data.messages(:,2) = regexprep(data.messages(:,2),'\r\n?|\n','\\n');
             else
                 error('message truncate mode ''%s'' is not understood, should be ''truncate'' or ''replace''',messageTruncateMode);
             end
@@ -2508,12 +2478,21 @@ classdef Titta < handle
                 t = table(cat(1,data.messages{:,1}),data.messages(:,2),'VariableNames',{'timestamp','message'});
                 writetable(t, fullfile(path, [fileBase '_messages.tsv']), 'FileType', 'text', 'Delimiter', '\t');
             catch ME
-                error('Titta: saveDataToParquet: Error saving data:\n%s',ME.getReport('extended'))
+                error('Titta: saveGazeDataToTSV: Error saving data:\n%s',ME.getReport('extended'))
             end
         end
     end
     
     methods (Access = private, Hidden)
+        function data = sessionLog(obj)
+            data = [];
+            if isempty(obj.activeSDK), return; end
+            data = obj.buffer.getLog(false);
+            if ~isempty(data)
+                data = data([data.systemTimeStamp]>=obj.logStart);
+            end
+        end
+
         function out = hasCap(obj,cap)
             out = ismember(cap,obj.systemInfo.capabilities);
         end
@@ -2524,7 +2503,7 @@ classdef Titta < handle
             end
             % check requested eye calibration mode
             assert(ismember(mode,{'both','left','right'}),'Monocular/binocular recording setup ''%s'' not recognized. Supported modes are [''both'', ''left'', ''right'']',mode)
-            if ismember(mode,{'left','right'}) && obj.isInitialized
+            if ismember(mode,{'left','right'}) && ~isempty(obj.buffer)
                 assert(obj.hasCap('CanDoMonocularCalibration'),'You requested recording from only the %s eye, but this %s does not support monocular calibrations. Set mode to ''both''',mode,obj.settings.tracker);
             end
             
@@ -2583,6 +2562,44 @@ classdef Titta < handle
             end
         end
         
+        function guard = calibrationGuard(obj,wpnt,state,mode,controller)
+            streams = {'gaze','eyeImage','externalSignal','timeSync','positioning'};
+            active = cellfun(@(s) obj.buffer.hasStream(s) && obj.buffer.isRecording(s),streams);
+            saved.streams = streams(active);
+            saved.frequency = obj.frequency;
+            saved.trackingMode = obj.trackingMode;
+            saved.settings = obj.settings;
+            obj.pendingResults = {};
+            obj.calibrationComplete = false;
+            validateattributes(obj.settings.calibrationTimeout,{'numeric'},{'scalar','finite','positive'})
+            guard = onCleanup(@() obj.restoreCalibration(wpnt,state,mode,controller,saved));
+        end
+
+        function restoreCalibration(obj,wpnt,state,mode,controller,saved)
+            if ~isempty(controller) && ismethod(controller,'shutdown')
+                cleanupStep(@() controller.shutdown());
+            end
+            if ~obj.calibrationComplete
+                draw = obj.settings.(mode).drawFunction;
+                if isa(draw,'function_handle')
+                    cleanupStep(@() draw(wpnt(1),'fullCleanUp',nan,nan,nan,nan));
+                end
+                cleanupStep(@() obj.buffer.leaveCalibrationMode(true));
+                cleanupStep(@() obj.closeEyeTextures());
+                obj.settings = saved.settings;
+                cleanupStep(@() obj.changeAndCheckCalibEyeMode());
+                cleanupStep(@() obj.StopRecordAll());
+                cleanupStep(@() setTracker(obj,saved.frequency,saved.trackingMode));
+            end
+            for idx = 1:numel(saved.streams)
+                cleanupStep(@() obj.buffer.start(saved.streams{idx}));
+            end
+            if all(ismember(wpnt,Screen('Windows')))
+                cleanupStep(@() obj.resetScreen(wpnt,state));
+            end
+            obj.pendingResults = {};
+        end
+
         function resetScreen(~,wpnt,state)
             for w=length(wpnt):-1:1
                 Screen('FillRect',      wpnt(w),state.bgClr{w});                            % reset background color
@@ -2714,7 +2731,6 @@ classdef Titta < handle
             qSelectedEyeChanged = false;
             qToggleEyeImage     = qHasOperatorScreen;  % eye images default off if single screen, default on if have operator screen
             qShowEyeImage       = false;
-            texs                = zeros(1,4);
             szs                 = zeros(2,4);
             poss                = zeros(2,4);
             eyeImageRectLocal   = zeros(4,4);
@@ -2769,8 +2785,8 @@ classdef Titta < handle
                     if qShowEyeImage
                         % get eye image
                         eyeIm       = obj.buffer.consumeTimeRange('eyeImage',eyeStartTime);  % from start time onward (default third argument: now)
-                        [texs,szs,poss,eyeImageRectLocal]  = ...
-                            UploadImages(eyeIm,texs,szs,poss,eyeImageRectLocal,wpnt(end),obj.eyeImageCanvasSize);
+                        [szs,poss,eyeImageRectLocal]  = ...
+                            obj.uploadImages(eyeIm,szs,poss,eyeImageRectLocal,wpnt(end));
                         
                         % if we don't have a canvas to draw eye images on,
                         % update eye image locations if size of returned
@@ -2872,7 +2888,7 @@ classdef Titta < handle
                 
                 % draw eye images, if any
                 if qShowEyeImage
-                    qTex = ~~texs;
+                    qTex = obj.liveEyeTextures>0;
                     if any(qTex)
                         if qDrawEyeValidity
                             validityRects   = GrowRect(eyeImageRect.',3,3).';
@@ -2887,7 +2903,7 @@ classdef Titta < handle
                             clrs(:,~qValid) = repmat([150 0 0].',1,sum(~qValid));
                             Screen('FillRect', wpnt(end), clrs(:,qTex), validityRects(:,qTex));
                         end
-                        Screen('DrawTextures', wpnt(end), texs(qTex),[],eyeImageRect(:,qTex));
+                        Screen('DrawTextures', wpnt(end), obj.liveEyeTextures(qTex),[],eyeImageRect(:,qTex));
                     end
                 end
                 % for distance info and ovals: hide when eye image is shown
@@ -3066,9 +3082,7 @@ classdef Titta < handle
             if qHasEyeIm
                 obj.buffer.stop('eyeImage');
                 obj.buffer.clearTimeRange('eyeImage',startT);    % clear buffer from start time until now (now=default third argument)
-                if any(texs)
-                    Screen('Close',texs(texs>0));
-                end
+                obj.closeEyeTextures();
             end
         end
         
@@ -3208,7 +3222,7 @@ classdef Titta < handle
                 if out.cal.status==1
                     if ~isempty(obj.settings.cal.pointPos)
                         % if valid calibration retrieve data, so user can select different ones
-                        if ~strcmpi(out.cal.result.status(1:7),'Success') % 1:7 so e.g. SuccessLeftEye is also supported
+                        if ~strncmpi(out.cal.result.status,'Success',7) % 1:7 so e.g. SuccessLeftEye is also supported
                             % calibration failed, back to setup screen
                             out.cal.status = -3;
                             obj.sendMessage(sprintf('CALIBRATION FAILED (%s), calibration no. %d',eyeLbl,kCal));
@@ -3291,7 +3305,7 @@ classdef Titta < handle
             obj.ClearAllBuffers(valStartT);    % clean up data
             % compute accuracy etc
             if out.val{iVal}.status==1
-                out.val{iVal} = obj.ProcessValData(out.val{iVal});
+                out.val{iVal} = obj.ProcessValData(out.val{iVal},obj.settings.val.collectDuration);
             end
             
             if out.val{iVal}.status~=-1   % see comment above about why not when -1
@@ -3380,21 +3394,14 @@ classdef Titta < handle
             % timing is done in ticks (display refreshes) instead of time.
             % If multiple screens, get fs of participant screen as that
             % should determine tick rate (observer screen runs unsynced)
-            fs = Screen('NominalFrameRate',wpnt(1));
+            fs = screenRefreshRate(wpnt(1));
             
             % start recording eye images if not already started
             eyeStartTime        = [];
-            texs                = zeros(1,4);
             szs                 = zeros(2,4);
             poss                = zeros(2,4);
             eyeImageRectLocal   = zeros(4,4);
             eyeImageRect        = zeros(4,4);
-            if qShowEyeImage
-                if ~obj.settings.cal.doRecordEyeImages
-                    eyeStartTime    = obj.getTimeAsSystemTime();
-                    obj.buffer.start('eyeImage');
-                end
-            end
             
             % setup
             if qCal
@@ -3419,8 +3426,6 @@ classdef Titta < handle
                     pointsSDK = points;
                 end
                 paceIntervalTicks   = ceil(obj.settings.val.paceDuration   *fs);
-                collectInterval     = ceil(obj.settings.val.collectDuration*fs);
-                nDataPoint          = ceil(obj.settings.val.collectDuration*obj.settings.freq);
                 tick0v              = nan;
                 out.gazeData        = [];
                 stage               = 'val';
@@ -3430,9 +3435,13 @@ classdef Titta < handle
                 out.status = 1;
                 return;
             end
+            if qShowEyeImage && ~obj.settings.cal.doRecordEyeImages
+                eyeStartTime = obj.getTimeAsSystemTime();
+                obj.buffer.start('eyeImage');
+            end
             if qHasOperatorScreen
                 oPoints = bsxfun(@plus,bsxfun(@times,points,obj.scrInfo.resolution{1})*obj.scrInfo.sFac,obj.scrInfo.offset);
-                drawOperatorScreenFun = @(idx,eS,t,s,ps,eI,eIL) obj.drawOperatorScreen(wpnt(2),oPoints,idx,eS,t,s,ps,eI,eIL);
+                drawOperatorScreenFun = @(idx,s,ps,eI,eIL) obj.drawOperatorScreen(wpnt(2),oPoints,idx,qShowEyeImage,eyeStartTime,s,ps,eI,eIL);
             end
             
             points = [points pointsSDK bsxfun(@times,points,obj.scrInfo.resolution{1}) [1:nPoint].' ones(nPoint,1)]; %#ok<NBRAK>
@@ -3461,18 +3470,13 @@ classdef Titta < handle
             if qCal && ~qIsFirstCalAttempt
                 for p=1:size(points,1)
                     % queue up all the discard actions quickly
+                    obj.calibrationClock = tic;
                     obj.buffer.calibrationDiscardData(points(p,3:4),extraInp{:});
                 end
                 % now we expect size(points,1) completed DiscardData
                 % reports as well
-                nReply = 0;
-                while true
-                    callResult  = obj.buffer.calibrationRetrieveResult();
-                    nReply  = nReply + (~isempty(callResult) && strcmp(callResult.workItem.action,'DiscardData'));
-                    if nReply==size(points,1)
-                        break;
-                    end
-                    WaitSecs('YieldSecs',0.001);    % don't spin too hard
+                for p=1:size(points,1)
+                    obj.waitCalibration('DiscardData');
                 end
             end
             
@@ -3525,10 +3529,6 @@ classdef Titta < handle
                         break;
                     end
                     out.pointPos(end+1,1:5) =  points(currentPoint,[7 5 6 3 4]);    % that is: [ID pos_screen_pix_x pos_screen_pix_y pos_tracker_norm_x pos_tracker_norm_y]
-                    if ~isempty(out.pointTs)
-                        % log end of previous point
-                        out.pointTs(end,3) = out.flips(end);
-                    end
                     out.pointTs (end+1,1:3) = [points(currentPoint, 7) nan nan];
                     % check if manual acceptance needed for this point
                     haveAccepted = ~needManualAccept(currentPoint);     % if not needed, we already have it
@@ -3547,8 +3547,8 @@ classdef Titta < handle
                     Screen('FillRect', wpnt(w), bgClr{w});   % needed when multi-flipping participant and operator screen, doesn't hurt when not needed
                 end
                 if qHasOperatorScreen
-                    [texs,szs,poss,eyeImageRect,eyeImageRectLocal] = ...
-                        drawOperatorScreenFun(points(currentPoint,7),eyeStartTime,texs,szs,poss,eyeImageRect,eyeImageRectLocal);
+                    [szs,poss,eyeImageRect,eyeImageRectLocal] = ...
+                        drawOperatorScreenFun(points(currentPoint,7),szs,poss,eyeImageRect,eyeImageRectLocal);
                 end
                 qAllowAccept        = drawFunction(wpnt(1),drawCmd,currentPoint,points(currentPoint,5:6),tick,stage);
                 drawCmd             = 'draw';   % clear any command other than 'draw'
@@ -3562,16 +3562,20 @@ classdef Titta < handle
                     Screen('Flip',wpnt(2),[],[],2);
                 end
                 if qNewPoint
+                    if size(out.pointTs,1)>1
+                        % The flip that first shows this point also ends exposure to the previous one.
+                        out.pointTs(end-1,3) = out.flips(end);
+                    end
+                    out.pointTs(end,2) = out.flips(end);
                     obj.sendMessage(sprintf('POINT ON %d (%.0f %.0f)',currentPoint,points(currentPoint,5:6)),out.flips(end));
                     nCollecting     = 0;
                     qNewPoint       = false;
                 end
                 if ~qLoggedAccept && ~qWaitForAllowAccept
+                    % The drawer now allows collection. For an animated target this
+                    % can be several flips after POINT ON.
                     obj.sendMessage(sprintf('POINT READY %d (%.0f %.0f)',currentPoint,points(currentPoint,5:6)),out.flips(end));
                     qLoggedAccept = true;
-                    % log when point is in place according to drawer
-                    % function
-                    out.pointTs(end,2) = out.flips(end);
                 end
                 
                 % get user response
@@ -3626,12 +3630,13 @@ classdef Titta < handle
                     if qCal
                         if ~nCollecting
                             % start collection
+                            obj.calibrationClock = tic;
                             obj.buffer.calibrationCollectData(points(currentPoint,3:4),extraInp{:});
                             nCollecting = 1;
                             obj.sendMessage(sprintf('POINT COLLECTING %d (%.0f %.0f, in tracker space: %.3f %.3f)',currentPoint,points(currentPoint,[5:6 3:4])));
                         else
                             % check status
-                            callResult  = obj.buffer.calibrationRetrieveResult();
+                            callResult  = obj.pollCalibration('CollectData');
                             if ~isempty(callResult)
                                 if strcmp(callResult.workItem.action,'CollectData') && callResult.status==0     % TOBII_RESEARCH_STATUS_OK
                                     % success, next point
@@ -3642,6 +3647,7 @@ classdef Titta < handle
                                     obj.sendMessage(sprintf('POINT FAILED %d (%.0f %.0f, in tracker space: %.3f %.3f)',currentPoint,points(currentPoint,[5:6 3:4])));
                                     if nCollecting==1
                                         % if failed first time, immediately try again
+                                        obj.calibrationClock = tic;
                                         obj.buffer.calibrationCollectData(points(currentPoint,3:4),extraInp{:});
                                         nCollecting = 2;
                                         obj.sendMessage(sprintf('POINT COLLECTING %d (%.0f %.0f, in tracker space: %.3f %.3f)',currentPoint,points(currentPoint,[5:6 3:4])));
@@ -3664,11 +3670,11 @@ classdef Titta < handle
                         end
                     else
                         if isnan(tick0v)
-                            tick0v = tick;
+                            tick0v = out.flips(end);
                             obj.sendMessage(sprintf('POINT COLLECTING %d (%.0f %.0f, in tracker space: %.3f %.3f)',currentPoint,points(currentPoint,[5:6 3:4])));
                         end
-                        if tick>tick0v+collectInterval
-                            dat = obj.buffer.peekN('gaze',nDataPoint);
+                        if out.flips(end)>=tick0v+obj.settings.val.collectDuration
+                            dat = validationWindow(obj.buffer,Titta.getTimeAsSystemTime(tick0v),obj.settings.val.collectDuration,obj.settings.freq);
                             if isempty(out.gazeData)
                                 out.gazeData = dat;
                             else
@@ -3690,100 +3696,175 @@ classdef Titta < handle
             % alive for a smooth experience
             if qCal && out.status==1
                 % compute calibration
+                obj.calibrationClock = tic;
                 obj.buffer.calibrationComputeAndApply();
                 computeResult   = [];
                 calData         = [];
                 flipT           = out.flips(end);
-                qLogPointOff    = true;
                 while true
                     tick    = tick+1;
                     for w=1:length(wpnt)
                         Screen('FillRect', wpnt(w), bgClr{w});
                     end
                     if qHasOperatorScreen
-                        [texs,szs,poss,eyeImageRect,eyeImageRectLocal] = ...
-                            drawOperatorScreenFun([],eyeStartTime,texs,szs,poss,eyeImageRect,eyeImageRectLocal);
+                        [szs,poss,eyeImageRect,eyeImageRectLocal] = ...
+                            drawOperatorScreenFun([],szs,poss,eyeImageRect,eyeImageRectLocal);
                     end
                     drawFunction(wpnt(1),'draw',lastPoint,points(lastPoint,5:6),tick,stage);
                     flipT   = Screen('Flip',wpnt(1),flipT+1/1000);
                     if qHasOperatorScreen
                         Screen('Flip',wpnt(2),[],[],2);
                     end
-                    if qLogPointOff
-                        obj.sendMessage(sprintf('POINT OFF %d',lastPoint),flipT);
-                        out.pointTs(end,3) = flipT;
-                        qLogPointOff = false;
+                    [~,~,keys] = KbCheck();
+                    if any(keys) && any(strcmpi(KbName(keys),'escape'))
+                        error('Titta:CalibrationCancelled','Cancelled while waiting for calibration.')
                     end
                     
                     % first get computeAndApply result, then get
                     % calibration data
                     if isempty(computeResult)
-                        computeResult = obj.buffer.calibrationRetrieveResult();
+                        computeResult = obj.pollCalibration('Compute');
                         if ~isempty(computeResult)
-                            if ~strcmp(computeResult.workItem.action,'Compute')
-                                % not what we were waiting for, skip
-                                computeResult = [];
-                            elseif ~strcmpi(computeResult.calibrationResult.status(1:7),'Success') % 1:7 so e.g. SuccessLeftEye is also supported
+                            if ~strncmpi(computeResult.calibrationResult.status,'Success',7)
                                 % calibration unsuccessful, we bail now
                                 break;
                             else
                                 % issue command to get calibration data
+                                obj.calibrationClock = tic;
                                 obj.buffer.calibrationGetData();
                             end
                         end
                     else
-                        calData = obj.buffer.calibrationRetrieveResult();
-                        if ~isempty(calData)
-                            if ~strcmp(calData.workItem.action,'GetCalibrationData')
-                                % not what we were waiting for, skip
-                                calData = [];
-                            else
-                                % done
-                                break;
-                            end
-                        end
+                        calData = obj.pollCalibration('GetCalibrationData');
+                        if ~isempty(calData), break; end
                     end
                 end
                 out.result = fixupTobiiCalResult(computeResult.calibrationResult,obj.calibrateLeftEye,obj.calibrateRightEye);
                 if ~isempty(calData)
                     out.computedCal = calData.calibrationData;
                 end
-            else
-                % clear screen
-                for w=1:length(wpnt)
-                    Screen('FillRect', wpnt(w), bgClr{w});
-                end
-                flipT   = Screen('Flip',wpnt(1),flipT+1/1000);
-                if qHasOperatorScreen
-                    Screen('Flip',wpnt(2),[],[],2);
-                end
-                obj.sendMessage(sprintf('POINT OFF %d',lastPoint),flipT);
-                out.pointTs(end,3) = flipT;
             end
+            % During computation the last point stays visible. Its actual
+            % offset is the flip that replaces it with the background.
+            for w=1:length(wpnt)
+                Screen('FillRect',wpnt(w),bgClr{w});
+            end
+            flipT = Screen('Flip',wpnt(1),flipT+1/1000);
+            out.flips(end+1) = flipT;
+            if qHasOperatorScreen, Screen('Flip',wpnt(2),[],[],2); end
+            obj.sendMessage(sprintf('POINT OFF %d',lastPoint),flipT);
+            out.pointTs(end,3) = flipT;
             
             if qShowEyeImage && ~obj.settings.cal.doRecordEyeImages
                 obj.buffer.stop('eyeImage');
                 obj.buffer.clearTimeRange('eyeImage',eyeStartTime);     % clear buffer from start time until now (now=default third argument)
-                if any(texs)
-                    Screen('Close',texs(texs>0));
+            end
+            obj.closeEyeTextures();
+        end
+        
+        function closeEyeTextures(obj,slots)
+            if nargin<2
+                slots = 1:numel(obj.liveEyeTextures);
+            end
+            handles = obj.liveEyeTextures(slots);
+            handles = handles(handles>0);
+            if isempty(handles), return; end
+            if nargin<2
+                % During teardown Psychtoolbox may already have closed the textures.
+                handles = intersect(handles,Screen('Windows'));
+            end
+            if ~isempty(handles), Screen('Close',handles); end
+            obj.liveEyeTextures(slots) = 0;
+        end
+
+        function [szs,poss,eyeImageRect] = uploadImages(obj,image,szs,poss,eyeImageRect,wpnt)
+            if isempty(image)
+                return;
+            end
+            canvasSize = obj.eyeImageCanvasSize;
+            [samples,reset] = latestEyeImages(image);
+            % A full frame invalidates both cached regions for that camera.
+            % Clear their textures, sizes and positions before uploading new images.
+            for cam = find(reset)
+                slots = [2*cam-1 2*cam];
+                obj.closeEyeTextures(slots);
+                szs(:,slots) = 0;
+                poss(:,slots) = 0;
+            end
+            for idx = find(samples)
+                p = samples(idx);
+                % Flip the regionID bit in the zero-based index to get the
+                % other eye from the same camera, then restore MATLAB indexing.
+                otherRegionIdx = bitxor(idx-1,1)+1;
+                % A full image cached by the previous batch cannot share a camera
+                % with the first new ROI. A NaN position marks that full image.
+                if isnan(poss(1,otherRegionIdx)) && obj.liveEyeTextures(otherRegionIdx)
+                    obj.closeEyeTextures(otherRegionIdx);
+                    poss(:,otherRegionIdx) = 0;
+                end
+
+                w = image.width(p);
+                h = image.height(p);
+                if iscell(image.image)
+                    im = image.image{p};
+                else
+                    im = image.image(:,p);
+                end
+                im = reshape(im,w,h).';
+                obj.closeEyeTextures(idx);
+                % Mirror the image and skip mipmap generation (flag 8).
+                obj.liveEyeTextures(idx) = Screen('MakeTexture',wpnt,fliplr(im),[],8);
+                szs(:,idx) = [w h].';
+                poss(:,idx)= [image.regionLeft(p) image.regionTop(p)].';    % store position of eye image on sensor
+                if strcmp(image.type{p},'TOBII_RESEARCH_EYE_IMAGE_TYPE_FULL')
+                    poss(:,idx) = nan;
+                end
+
+                % update image rects
+                % position eye image
+                if obj.liveEyeTextures(otherRegionIdx)~=0
+                    % if we have a position for other region of same camera, update
+                    % position of both to center the constellation on the canvas
+                    minX    = min(poss(1,[idx otherRegionIdx]));
+                    rangeX  = max(poss(1,[idx otherRegionIdx])+szs(1,[idx otherRegionIdx]))-minX;
+                    minY    = min(poss(2,[idx otherRegionIdx]));
+                    rangeY  = max(poss(2,[idx otherRegionIdx])+szs(2,[idx otherRegionIdx]))-minY;
+                    for r=[idx otherRegionIdx]
+                        x = poss(1,r)-minX + (canvasSize(1)-rangeX)/2;
+                        y = poss(2,r)-minY + (canvasSize(2)-rangeY)/2;
+                        eyeImageRect(:,r) = [x y x+szs(1,r) y+szs(2,r)].';
+                    end
+                    % since leftmost on sensor is right eye (looking from other
+                    % perspective), flip image positions. We want the screen to be like
+                    % a mirror, with left eye displayed left of the right eye on both
+                    % canvasses
+                    eyeImageRect([1 3],[idx otherRegionIdx]) = fliplr(eyeImageRect([1 3],[idx otherRegionIdx]));
+                else
+                    % if this is the only image, simply center it on canvas
+                    if isempty(canvasSize)
+                        % no canvas
+                        eyeImageRect(:,idx) = [0 0 w h].';
+                    else
+                        eyeImageRect(:,idx) = CenterRectOnPointd([0 0 w h],canvasSize(1)/2,canvasSize(2)/2);
+                    end
                 end
             end
         end
-        
-        function [texs,szs,poss,eyeImageRect,eyeImageRectLocal] = drawOperatorScreen(obj,wpnt,pos,highlight,eyeStartTime,texs,szs,poss,eyeImageRect,eyeImageRectLocal)
+
+        function [szs,poss,eyeImageRect,eyeImageRectLocal] = drawOperatorScreen(obj,wpnt,pos,highlight,qShowEyeImage,eyeStartTime,szs,poss,eyeImageRect,eyeImageRectLocal)
             % get live gaze data
             nDataPoint      = ceil(obj.settings.UI.operator.gazeHistoryDuration*obj.settings.freq);
             gazeData        = obj.buffer.peekN('gaze',nDataPoint);
             % draw eye image
-            if nargin>5
+            if qShowEyeImage
                 % get eye image
                 if ~obj.settings.cal.doRecordEyeImages
                     eyeIm       = obj.buffer.consumeTimeRange('eyeImage',eyeStartTime);  % from start time onward (default third argument: now)
                 else
                     eyeIm       = obj.buffer.peekN('eyeImage',4);    % peek (up to) last four from end, keep them in buffer
                 end
-                [texs,szs,poss,eyeImageRectLocal]  = ...
-                            UploadImages(eyeIm,texs,szs,poss,eyeImageRectLocal,wpnt,obj.eyeImageCanvasSize);
+                [szs,poss,eyeImageRectLocal]  = ...
+                    obj.uploadImages(eyeIm,szs,poss,eyeImageRectLocal,wpnt);
                 
                 % position eye images
                 eyeImageMargin = obj.settings.UI.operator.setup.eyeImageMargin;
@@ -3808,23 +3889,23 @@ classdef Titta < handle
                     qDrawEyeValidity = true;
                 end
                 % draw eye images
-                qTex = ~~texs;
-                    if any(qTex)
-                        if qDrawEyeValidity
-                            validityRects   = GrowRect(eyeImageRect.',3,3).';
-                            if ~isempty(gazeData.systemTimeStamp)
-                                qValid          = [gazeData.left.gazeOrigin.valid(end) gazeData.right.gazeOrigin.valid(end)];
-                            else
-                                qValid          = [false false];
-                            end
-                            qValid          = qValid([2 1 2 1]); % first and third are right eye, second and fourth left eye
-                            clrs            = zeros(3,4);
-                            clrs(:,qValid)  = repmat([0 120 0].',1,sum( qValid));
-                            clrs(:,~qValid) = repmat([150 0 0].',1,sum(~qValid));
-                            Screen('FillRect', wpnt(end), clrs(:,qTex), validityRects(:,qTex));
+                qTex = obj.liveEyeTextures>0;
+                if any(qTex)
+                    if qDrawEyeValidity
+                        validityRects   = GrowRect(eyeImageRect.',3,3).';
+                        if ~isempty(gazeData.systemTimeStamp)
+                            qValid          = [gazeData.left.gazeOrigin.valid(end) gazeData.right.gazeOrigin.valid(end)];
+                        else
+                            qValid          = [false false];
                         end
-                        Screen('DrawTextures', wpnt(end), texs(qTex),[],eyeImageRect(:,qTex));
+                        qValid          = qValid([2 1 2 1]); % first and third are right eye, second and fourth left eye
+                        clrs            = zeros(3,4);
+                        clrs(:,qValid)  = repmat([0 120 0].',1,sum( qValid));
+                        clrs(:,~qValid) = repmat([150 0 0].',1,sum(~qValid));
+                        Screen('FillRect', wpnt(end), clrs(:,qTex), validityRects(:,qTex));
                     end
+                    Screen('DrawTextures', wpnt(end), obj.liveEyeTextures(qTex),[],eyeImageRect(:,qTex));
+                end
             end
             % draw indicator which point is being shown
             if ~isempty(highlight)
@@ -3857,33 +3938,31 @@ classdef Titta < handle
             end
         end
         
-        function val = ProcessValData(obj,val)
+        function val = ProcessValData(obj,val,duration)
             % remove unneeded data
+            if isempty(val.gazeData), return; end
+            expected = max(1,round(duration*obj.settings.freq));
             if ~obj.calibrateLeftEye
                 val.gazeData    = rmfield(val.gazeData    ,'left');
-                if isfield(val,'allData')
+                if isfield(val,'allData') && isstruct(val.allData.gaze) && isfield(val.allData.gaze,'left')
                     val.allData.gaze= rmfield(val.allData.gaze,'left');
                 end
             end
             if ~obj.calibrateRightEye
                 val.gazeData    = rmfield(val.gazeData    ,'right');
-                if isfield(val,'allData')
+                if isfield(val,'allData') && isstruct(val.allData.gaze) && isfield(val.allData.gaze,'right')
                     val.allData.gaze= rmfield(val.allData.gaze,'right');
                 end
-            end
-            if isempty(val.gazeData)
-                % no validation performed, nothing to do here, return
-                return
             end
             
             % compute validation accuracy per point, noise levels,
             % percentage missing
             for p=length(val.gazeData):-1:1
                 if obj.calibrateLeftEye
-                    val.quality(p).left  = obj.getDataQuality(val.gazeData(p).left ,val.pointPos(p,4:5));
+                    val.quality(p).left  = obj.getDataQuality(val.gazeData(p).left ,val.pointPos(p,4:5),val.gazeData(p).systemTimeStamp,expected);
                 end
                 if obj.calibrateRightEye
-                    val.quality(p).right = obj.getDataQuality(val.gazeData(p).right,val.pointPos(p,4:5));
+                    val.quality(p).right = obj.getDataQuality(val.gazeData(p).right,val.pointPos(p,4:5),val.gazeData(p).systemTimeStamp,expected);
                 end
             end
             if obj.calibrateLeftEye
@@ -3904,25 +3983,16 @@ classdef Titta < handle
             end
         end
         
-        function out = getDataQuality(obj,gazeData,valPointPos)
-            % do data prep, and get offsets from validation target
-            [angs1D,offOnScreenDir,qInvalid] = obj.getOffsetFromPoint(gazeData,valPointPos);
-            
-            % 1. accuracy
-            out.offs    = bsxfun(@times,angs1D,[cos(offOnScreenDir); sin(offOnScreenDir)]);
-            out.acc2D   = mynanmean(out.offs,2);
-            out.acc1D   = hypot(out.acc2D(1), out.acc2D(2));
-            
-            % 2. RMS
-            out.RMS2D   = sqrt(mynanmean(diff(out.offs,[],2).^2,2));
-            out.RMS1D   = hypot(out.RMS2D(1),out.RMS2D(2));
-            
-            % 3. STD
-            out.STD2D   = mynanstd(out.offs,[],2);
-            out.STD1D   = hypot(out.STD2D(1),out.STD2D(2));
-            
-            % 4. data loss
-            out.dataLoss  = sum(qInvalid)/length(qInvalid);
+        function out = getDataQuality(obj,gazeData,valPointPos,timestamps,expected)
+            % Get horizontal and vertical angular offsets from the validation target.
+            if isempty(timestamps)
+                offsets  = nan(2,0);
+                qInvalid = false(1,0);
+            else
+                [angles,direction,qInvalid] = obj.getOffsetFromPoint(gazeData,valPointPos);
+                offsets = bsxfun(@times,angles,[cos(direction); sin(direction)]);
+            end
+            out = validationQuality(offsets,qInvalid,timestamps,expected,obj.settings.freq);
         end
         
         function [angs1D,offOnScreenDir,qInvalid] = getOffsetFromPoint(obj,gazeData,pointOnScreenDA)
@@ -3975,7 +4045,7 @@ classdef Titta < handle
                 % validation viewer
                 % select and load last successful calibration
                 selection = iValidCals(end);
-                obj.loadOtherCal(cal{selection},selection,true,true);
+                obj.loadOtherCal(cal{selection},selection,false,true);
             end
             qHasCal                 = ~isempty(cal{selection}.cal.result);
             qHasMultipleValidCals   = ~isempty(iValidCals) && ~isscalar(iValidCals);
@@ -4148,21 +4218,25 @@ classdef Titta < handle
                 % setup fixation point positions for cal or val
                 if qUpdateCalDisplay || qSelectedCalChanged || qAwaitingCalChange
                     qUpdateNow = false;
-                    if qSelectedCalChanged
+                    if qSelectedCalChanged && ~qAwaitingCalChange
                         % load requested cal
+                        priorEye = obj.settings.calibrateEye;
                         obj.loadOtherCal(cal{newSelection},newSelection,true,true);
                         qSelectedCalChanged = false;
                         qAwaitingCalChange = true;
                     else
-                        qUpdateNow = true;
+                        qUpdateNow = ~qAwaitingCalChange;
                     end
                     if qAwaitingCalChange || qUpdateNow
                         if qAwaitingCalChange
-                            result = obj.buffer.calibrationRetrieveResult();
+                            result = obj.pollCalibration('ApplyCalibrationData');
                         end
                         if qUpdateNow || (~isempty(result) && strcmp(result.workItem.action,'ApplyCalibrationData'))
                             if ~qUpdateNow && result.status~=0      % TOBII_RESEARCH_STATUS_OK
-                                error('Titta: error loading calibration: %s',result.statusString)
+                                obj.switchCalibrationEye(priorEye);
+                                warning('Titta:ApplyFailed','Error loading calibration: %s',result.statusString)
+                                qAwaitingCalChange = false;
+                                newSelection = selection;
                             end
                             if qAwaitingCalChange
                                 % calibration change has come through, make
@@ -4670,6 +4744,7 @@ classdef Titta < handle
             startT                  = obj.sendMessage('START ADVANCED CALIBRATION ROUTINE');
             if qHasEyeOpenness
                 prevEyeOpennessState    = obj.buffer.setIncludeEyeOpennessInGaze(true);
+                opennessGuard = onCleanup(@() obj.buffer.setIncludeEyeOpennessInGaze(prevEyeOpennessState));
             end
             obj.buffer.start('gaze');
             obj.buffer.start('positioning');
@@ -4848,7 +4923,6 @@ classdef Titta < handle
             else
                 drawFunction    = @(wpnt,a,b,pos,c,d) obj.drawFixationPointDefault(wpnt,a,b,pos,c,d,true,true);
             end
-            nDataPoint          = ceil(obj.settings.advcal.val.collectDuration*obj.settings.freq);
             
             % prep colors
             bgClrP              = obj.getColorForWindow(obj.settings.advcal.bgColor,wpnt(1));
@@ -4908,7 +4982,6 @@ classdef Titta < handle
             qToggleEyeImage         = obj.settings.UI.advcal.showEyeImages;     % if wanted, toggles eye images on
             qShowEyeImage           = false;
             eyeImageMargin          = obj.settings.UI.advcal.eyeImageMargin;
-            eyeTexs                 = zeros(1,4);
             eyeSzs                  = zeros(2,4);
             eyePoss                 = zeros(2,4);
             eyeImageRectLocal       = zeros(4,4);
@@ -5028,7 +5101,7 @@ classdef Titta < handle
                 
                 % toggle stage
                 if qToggleStage
-                    if isempty(awaitingCalChangeType) && isempty(discardList) && isempty(pointList) && isnan(whichPoint) && isnan(whichPointDiscard)
+                    if (isempty(awaitingCalChangeType) || strcmp(calLoadSource,'previousCal')) && isempty(discardList) && isempty(pointList) && isnan(whichPoint) && isnan(whichPointDiscard)
                         switch stage
                             case 'val'  % currently 'val', becomes 'cal'
                                 % copy over status of val points to storage
@@ -5278,11 +5351,11 @@ classdef Titta < handle
                         case 'compute'
                             if calibrationStatus==2
                                 % still waiting for computation to complete
-                                computeResult = obj.buffer.calibrationRetrieveResult();
+                                computeResult = obj.pollCalibration('Compute');
                                 if ~isempty(computeResult)
                                     % store calibration result
                                     out.attempt{kCal}.cal{calAction}.computeResult = fixupTobiiCalResult(computeResult.calibrationResult,obj.calibrateLeftEye,obj.calibrateRightEye);
-                                    if ~strcmpi(out.attempt{kCal}.cal{calAction}.computeResult.status(1:7),'Success') % 1:7 so e.g. SuccessLeftEye is also supported
+                                    if ~strncmpi(out.attempt{kCal}.cal{calAction}.computeResult.status,'Success',7) % 1:7 so e.g. SuccessLeftEye is also supported
                                         % calibration unsuccessful, we bail now
                                         calibrationStatus       = -1;
                                         awaitingCalChangeType   = '';
@@ -5292,6 +5365,7 @@ classdef Titta < handle
                                         calibrationStatus       = 1;
                                         % issue command to get calibration
                                         % data
+                                        obj.calibrationClock = tic;
                                         obj.buffer.calibrationGetData();
                                         % denote all validation points as
                                         % not collected
@@ -5322,7 +5396,7 @@ classdef Titta < handle
                             elseif calibrationStatus==1
                                 % computed succesfully, waiting for
                                 % calibration data retrieval
-                                calData = obj.buffer.calibrationRetrieveResult();
+                                calData = obj.pollCalibration('GetCalibrationData');
                                 if ~isempty(calData) && strcmp(calData.workItem.action,'GetCalibrationData')
                                     out.attempt{kCal}.cal{calAction}.computedCal    = calData.calibrationData;
                                     awaitingCalChangeType                           = '';   % done with calibration/data acquisition sequence
@@ -5332,13 +5406,57 @@ classdef Titta < handle
                             if calibrationStatus~=3
                                 switch calLoadSource
                                     case 'snapshot'
-                                        whichAttempt    = snapshots{currentMenuSel,1};
+                                    whichAttempt    = snapshots{currentMenuSel,1};
                                         whichCal        = snapshots{currentMenuSel,2};
                                     case 'previousCal'
                                         whichAttempt    = kCal;
                                         whichCal        = currentSelection(2);
                                 end
-                                % start new cal
+                                if whichCal>0
+                                    if strcmp(calLoadSource,'snapshot')
+                                        requestCal = snapshots{currentMenuSel,3};
+                                        loadMenuSel = currentMenuSel;
+                                    else
+                                        requestCal = collectCalsForSave(out,currentSelection,cPointsP);
+                                    end
+                                    % Keep the selection that initiated the asynchronous load. Use it when
+                                    % the SDK responds, independently of the current menu selection.
+                                    loadAttempt = whichAttempt;
+                                    loadCal = whichCal;
+                                    if isempty(requestCal) || ~isfield(requestCal{end},'computedCal') || isempty(requestCal{end}.computedCal)
+                                        error('Titta:CalibrationPayload','No saved calibration data to apply.')
+                                    end
+                                    priorEye = obj.settings.calibrateEye;
+                                    obj.switchCalibrationEye(out.attempt{whichAttempt}.eye);
+                                    obj.calibrationClock = tic;
+                                    obj.buffer.calibrationApplyData(requestCal{end}.computedCal);
+                                    priorStatus = calibrationStatus;
+                                    calibrationStatus = 3;
+                                end
+                                callResult = [];
+                            else
+                                whichAttempt = loadAttempt;
+                                whichCal = loadCal;
+                                callResult = obj.pollCalibration('ApplyCalibrationData');
+                                if ~isempty(callResult) && callResult.status~=0
+                                    obj.switchCalibrationEye(priorEye);
+                                    if strcmp(calLoadSource,'previousCal')
+                                        error('Titta:ApplyFailed','Could not restore previous calibration: %s',callResult.statusString)
+                                    end
+                                    warning('Titta:ApplyFailed','Could not load calibration: %s',callResult.statusString)
+                                    obj.sendMessage(sprintf('CALIBRATION LOAD FAILED: %s',callResult.statusString));
+                                    calibrationStatus = priorStatus;
+                                    awaitingCalChangeType = '';
+                                    calLoadSource = '';
+                                    qUpdateCalStatusText = true;
+                                    qUpdateLineDisplay = true;
+                                    callResult = [];
+                                end
+                            end
+                            % Update the attempt, point lists and display together after the SDK
+                            % accepts the load, so a failed load keeps the previous calibration.
+                            % A snapshot without calibration data (whichCal == 0) needs no SDK response.
+                            if whichCal==0 || ~isempty(callResult)
                                 kCal = length(out.attempt)+1;
                                 out.attempt{kCal}.timestamp = datestr(now,'yyyy-mm-dd HH:MM:SS.FFF');
                                 out.attempt{kCal}.device    = obj.settings.tracker;
@@ -5347,12 +5465,7 @@ classdef Titta < handle
                                 % accordingly
                                 % 1. calibration points
                                 if whichCal>0
-                                    switch calLoadSource
-                                        case 'snapshot'
-                                            out.attempt{kCal}.cal = snapshots{currentMenuSel,3};
-                                        case 'previousCal'
-                                            out.attempt{kCal}.cal = collectCalsForSave(out,currentSelection,cPointsP);
-                                    end
+                                    out.attempt{kCal}.cal = requestCal;
                                     calAction = length(out.attempt{kCal}.cal);
                                 else
                                     calAction = 0;
@@ -5369,7 +5482,7 @@ classdef Titta < handle
                                     end
                                 end
                                 if isfield(out.attempt{whichAttempt},'val')
-                                    qFound  = false(1,size(pointsP,1));
+                                    qFound  = false(1,size(vPointsP,1));
                                     vals    = out.attempt{whichAttempt}.val;
                                     oidx    = nan;
                                     for p=length(vals):-1:1
@@ -5426,27 +5539,17 @@ classdef Titta < handle
                                 pointStr = sprintf('%d ',sort(usedCalibrationPoints));
                                 obj.sendMessage(sprintf('LOAD CALIBRATION (%s), attempt %d, cal %d, points [%s]',getEyeLbl(out.attempt{kCal}.eye),whichAttempt,whichCal,pointStr(1:end-1)));
                                 % change eye if needed
-                                if ~strcmp(obj.settings.calibrateEye,out.attempt{kCal}.eye)
-                                    % can't use code from above sadly as
-                                    % these actions need to occur exactly
-                                    % here. so some code duplication
-                                    % follows...
-                                    obj.changeAndCheckCalibEyeMode(out.attempt{kCal}.eye);
-                                    obj.sendMessage(sprintf('CHANGE SETUP to %s',getEyeLbl(obj.settings.calibrateEye)));
-                                    % exit and reenter calibration mode, if
-                                    % needed
-                                    if obj.doLeaveCalibrationMode()     % returns false if we weren't in calibration mode to begin with
-                                        obj.doEnterCalibrationMode();
-                                    end
-                                    extraInp = {};
-                                    if ~strcmp(obj.settings.calibrateEye,'both')
-                                        extraInp        = {obj.settings.calibrateEye};
-                                    end
-                                    % update states of this screen
-                                    currentEyeMenuItem  = find(ismember({'both','left','right'},obj.settings.calibrateEye));
-                                    headP.crossEye      = (~obj.calibrateLeftEye)*1+(~obj.calibrateRightEye)*2; % will be 0, 1 or 2 (as we must calibrate at least one eye)
-                                    headO.crossEye      = headP.crossEye;
+                                if whichCal==0
+                                    obj.switchCalibrationEye(out.attempt{kCal}.eye);
                                 end
+                                extraInp = {};
+                                if ~strcmp(obj.settings.calibrateEye,'both')
+                                    extraInp        = {obj.settings.calibrateEye};
+                                end
+                                % update states of this screen
+                                currentEyeMenuItem  = find(ismember({'both','left','right'},obj.settings.calibrateEye));
+                                headP.crossEye      = (~obj.calibrateLeftEye)*1+(~obj.calibrateRightEye)*2; % will be 0, 1 or 2 (as we must calibrate at least one eye)
+                                headO.crossEye      = headP.crossEye;
                                 if whichCal==0
                                     % there was no calibration, so clear
                                     % it. We do that by leaving and
@@ -5456,9 +5559,6 @@ classdef Titta < handle
                                     end
                                     calibrationStatus       = 0;        % status: not calibrated
                                     awaitingCalChangeType   = '';       % done with loading calibration
-                                else
-                                    obj.buffer.calibrationApplyData(out.attempt{kCal}.cal{calAction}.computedCal);
-                                    calibrationStatus = 3;      % status: loading
                                 end
                                 % some final cleanup
                                 switch calLoadSource
@@ -5466,8 +5566,8 @@ classdef Titta < handle
                                         % adjust this item in snapshot menu to the
                                         % current one (only first two items, cals
                                         % still fine)
-                                        snapshots{currentMenuSel,1} = kCal;
-                                        snapshots{currentMenuSel,2} = calAction;
+                                        snapshots{loadMenuSel,1} = kCal;
+                                        snapshots{loadMenuSel,2} = calAction;
                                     case 'previousCal'
                                         % remove all previous calls, just
                                         % keep the loaded one
@@ -5478,13 +5578,8 @@ classdef Titta < handle
                                 % done
                                 qUpdateLineDisplay      = true;
                                 qUpdateCalStatusText    = true;
-                            else
-                                % check we've loaded yet
-                                callResult = obj.buffer.calibrationRetrieveResult();
-                                if ~isempty(callResult) && strcmp(callResult.workItem.action,'ApplyCalibrationData')
+                                if whichCal>0
                                     qUpdatePointHover       = true;
-                                    qUpdateLineDisplay      = true;
-                                    qUpdateCalStatusText    = true;
                                     calibrationStatus       = 1;    % status: calibrated
                                     awaitingCalChangeType   = '';   % done with loading calibration
                                     if strcmp(calLoadSource,'previousCal')
@@ -5564,7 +5659,7 @@ classdef Titta < handle
                             
                             % compute data quality for these
                             if ~isempty(val.pointPos)
-                                out.attempt{kCal}.val{valAction}.allPoints = obj.ProcessValData(val);
+                                out.attempt{kCal}.val{valAction}.allPoints = obj.ProcessValData(val,obj.settings.advcal.val.collectDuration);
                                 qUpdatePointHover = true;   % may need to update point hover
                                 
                                 % prep displaying
@@ -5700,12 +5795,13 @@ classdef Titta < handle
                 end
                 
                 % calibration/validation logic variables
-                if ~isempty(discardList) && isnan(whichPoint) && isnan(whichPointDiscard)
+                if isempty(awaitingCalChangeType) && ~isempty(discardList) && isnan(whichPoint) && isnan(whichPointDiscard)
                     % point discard logic
                     whichPointDiscard               = discardList(1);
                     if strcmp(stage,'cal')
                         calAction                                   = calAction+1;
                         % start discard action
+                        obj.calibrationClock                        = tic;
                         obj.buffer.calibrationDiscardData(pointsP(whichPointDiscard,1:2),extraInp{:});
                         pointsP(whichPointDiscard,end)              = 5;    %#ok<AGROW> % status: discarding
                         obj.sendMessage(sprintf('POINT DISCARDING %d (%.0f %.0f, in tracker space: %.3f %.3f)',whichPointDiscard,pointsP(whichPointDiscard,[3:4 1:2])));
@@ -5841,7 +5937,7 @@ classdef Titta < handle
                     % check for status of discarding point
                     if ~isnan(whichPointDiscard)
                         % check status
-                        callResult  = obj.buffer.calibrationRetrieveResult();
+                        callResult  = obj.pollCalibration('DiscardData');
                         if ~isempty(callResult) && strcmp(callResult.workItem.action,'DiscardData')
                             pointsP(whichPointDiscard,end-[1 0]) = 0;        % status: not collected
                             out.attempt{kCal}.cal{calAction}.discardStatus = callResult;
@@ -5869,7 +5965,7 @@ classdef Titta < handle
                             % queued up for collection or discarding ->
                             % kick off a new calibration. But only if auto
                             % calibration is switched on
-                            if qAutoCalibrate && strcmp(stage,'cal') && ~isequal(pointsP(:,end),pointStateLastCal) && isempty(pointList) && isempty(discardList)
+                            if qAutoCalibrate && ~qAutoActive && strcmp(stage,'cal') && ~isequal(pointsP(:,end),pointStateLastCal) && isempty(pointList) && isempty(discardList)
                                 qUpdateCalStatusText    = true;
                                 pointStateLastCal       = pointsP(:,end);
                                 if all(pointsP(:,end)==0)
@@ -5892,6 +5988,7 @@ classdef Titta < handle
                                     % calibration command
                                     calibrationStatus       = 2;
                                     awaitingCalChangeType   = 'compute';
+                                    obj.calibrationClock    = tic;
                                     obj.buffer.calibrationComputeAndApply();
                                 end
                             end
@@ -5907,6 +6004,7 @@ classdef Titta < handle
                         if strcmp(stage,'cal')
                             if ~nCollectionTries
                                 % start collection
+                                obj.calibrationClock = tic;
                                 obj.buffer.calibrationCollectData(pointsP(whichPoint,1:2),extraInp{:});
                                 pointsP(whichPoint,end-[1 0])   = [0 3];            % status: collecting, and set previous to not collected since it'll now be wiped
                                 obj.sendMessage(sprintf('POINT COLLECTING %d (%.0f %.0f, in tracker space: %.3f %.3f)',whichPoint,pointsP(whichPoint,[3:4 1:2])));
@@ -5918,7 +6016,7 @@ classdef Titta < handle
                                 qBreakOutOfDisplayLoop = true;
                             else
                                 % check status
-                                callResult  = obj.buffer.calibrationRetrieveResult();
+                                callResult  = obj.pollCalibration('CollectData');
                                 if ~isempty(callResult)
                                     if strcmp(callResult.workItem.action,'CollectData') && callResult.status==0     % TOBII_RESEARCH_STATUS_OK
                                         % success, next point
@@ -5931,6 +6029,7 @@ classdef Titta < handle
                                         obj.sendMessage(sprintf('POINT FAILED %d (%.0f %.0f, in tracker space: %.3f %.3f)',whichPoint,pointsP(whichPoint,[3:4 1:2])));
                                         if nCollectionTries==1
                                             % if failed first time, immediately try again
+                                            obj.calibrationClock = tic;
                                             obj.buffer.calibrationCollectData(pointsP(whichPoint,1:2),extraInp{:});
                                             nCollectionTries = 2;
                                             obj.sendMessage(sprintf('POINT COLLECTING %d (%.0f %.0f, in tracker space: %.3f %.3f)',whichPoint,pointsP(whichPoint,[3:4 1:2])));
@@ -5953,8 +6052,8 @@ classdef Titta < handle
                                 obj.sendMessage(sprintf('POINT COLLECTING %d (%.0f %.0f, in tracker space: %.3f %.3f)',whichPoint,pointsP(whichPoint,[3:4 1:2])));
                                 qBreakOutOfDisplayLoop = true;
                             end
-                            if out.flips(end)>tick0v+obj.settings.advcal.val.collectDuration
-                                dat = obj.buffer.peekN('gaze',nDataPoint);
+                            if out.flips(end)>=tick0v+obj.settings.advcal.val.collectDuration
+                                dat = validationWindow(obj.buffer,Titta.getTimeAsSystemTime(tick0v),obj.settings.advcal.val.collectDuration,obj.settings.freq);
                                 out.attempt{kCal}.val{valAction}.gazeData = dat;
                                 tick0v              = nan;
                                 qPointDone          = true;
@@ -6003,11 +6102,12 @@ classdef Titta < handle
                             % queued up for collection or discarding ->
                             % kick off a new calibration. But only if auto
                             % calibration is switched on
-                            if qAutoCalibrate && strcmp(stage,'cal') && ~isequal(pointsP(:,end),pointStateLastCal) && isempty(pointList) && isempty(discardList)
+                            if qAutoCalibrate && ~qAutoActive && strcmp(stage,'cal') && ~isequal(pointsP(:,end),pointStateLastCal) && isempty(pointList) && isempty(discardList)
                                 calibrationStatus       = 2;
                                 qUpdateCalStatusText    = true;
                                 pointStateLastCal       = pointsP(:,end);
                                 awaitingCalChangeType   = 'compute';
+                                obj.calibrationClock    = tic;
                                 obj.buffer.calibrationComputeAndApply();
                             end
                             qUpdatePointHover = true;
@@ -6079,8 +6179,8 @@ classdef Titta < handle
                         else
                             eyeIm       = obj.buffer.peekN('eyeImage',8);    % peek (up to) last eight from end (so we certainly have some for each camera and region), keep them in buffer
                         end
-                        [eyeTexs,eyeSzs,eyePoss,eyeImageRectLocal]  = ...
-                            UploadImages(eyeIm,eyeTexs,eyeSzs,eyePoss,eyeImageRectLocal,wpnt(end),obj.eyeImageCanvasSize);
+                        [eyeSzs,eyePoss,eyeImageRectLocal]  = ...
+                            obj.uploadImages(eyeIm,eyeSzs,eyePoss,eyeImageRectLocal,wpnt(end));
                         
                         % update eye image locations if size of returned eye image changed
                         if isempty(obj.eyeImageCanvasSize) && (any(eyeSzs(:,1).'~=diff(reshape(eyeImageRect(:,1),2,2))) || any(eyeSzs(:,3).'~=diff(reshape(eyeImageRect(:,3),2,2))))
@@ -6139,7 +6239,7 @@ classdef Titta < handle
                     
                     % draw eye images, if any
                     if qShowEyeImage
-                        qTex = ~~eyeTexs;
+                        qTex = obj.liveEyeTextures>0;
                         if any(qTex)
                             if qDrawEyeValidity
                                 validityRects   = GrowRect(eyeImageRect.',3,3).';
@@ -6154,7 +6254,7 @@ classdef Titta < handle
                                 clrs(:,~qValid) = repmat([150 0 0].',1,sum(~qValid));
                                 Screen('FillRect', wpnt(end), clrs(:,qTex), validityRects(:,qTex));
                             end
-                            Screen('DrawTextures', wpnt(end), eyeTexs(qTex),[],eyeImageRect(:,qTex));
+                            Screen('DrawTextures', wpnt(end), obj.liveEyeTextures(qTex),[],eyeImageRect(:,qTex));
                         end
                     end
 
@@ -6923,6 +7023,7 @@ classdef Titta < handle
                                 % some points
                                 calibrationStatus       = 2;
                                 awaitingCalChangeType   = 'compute';
+                                obj.calibrationClock    = tic;
                                 obj.buffer.calibrationComputeAndApply();
                             end
                         end
@@ -6988,16 +7089,11 @@ classdef Titta < handle
             HideCursor;
             obj.buffer.stop('positioning');
             obj.buffer.stop('gaze');
-            if qHasEyeOpenness
-                obj.buffer.setIncludeEyeOpennessInGaze(prevEyeOpennessState);
-            end
             obj.sendMessage('STOP ADVANCED CALIBRATION ROUTINE');
             obj.buffer.clear('positioning');                % this one is not meant to be kept around (useless as it doesn't have time stamps). So just clear completely.
             if qHasEyeIm
                 obj.buffer.stop('eyeImage');
-                if any(eyeTexs)
-                    Screen('Close',eyeTexs(eyeTexs>0));
-                end
+                obj.closeEyeTextures();
                 % NB: buffer is cleared below by the ClearAllBuffers() call
             end
             if obj.buffer.hasStream('externalSignal')
@@ -7013,6 +7109,10 @@ classdef Titta < handle
             qHaveOperatorScreen = ~isscalar(wpnt);
             qHasAutoController = ~isempty(controller);
             % get info about screen
+            status = 0;
+            if forAdvanced, points = valData.allPoints; else, points = valData; end
+            keep = arrayfun(@(g) ~isempty(g.systemTimeStamp),points.gazeData);
+            if ~any(keep), return; end
             screenState = obj.getScreenInfo(wpnt);
             
             %%% prep data to plot:
@@ -7023,10 +7123,15 @@ classdef Titta < handle
                 choppedGaze = valData.gazeData;
                 pointPos = valData.pointPos;
                 pointTs  = valData.pointTs;
+                choppedGaze = choppedGaze(keep);
+                pointPos = pointPos(keep,:);
+                pointTs = pointTs(keep,:);
             else
                 plotSettings = obj.settings.UI.advcal.plot;
                 choppedGaze = valData.allPoints.gazeData.';
                 pointPos = valData.allPoints.pointPos;
+                choppedGaze = choppedGaze(keep);
+                pointPos = pointPos(keep,:);
 
                 % these two we have to create
                 pointTsUs   = [arrayfun(@(d) d.systemTimeStamp(1),choppedGaze) arrayfun(@(d) d.systemTimeStamp(end),choppedGaze)];
@@ -7754,40 +7859,97 @@ classdef Titta < handle
             head.allPosOff  = allPosOff;
         end
         
+        function resetCalibrationMode(obj)
+            % Forced leave joins the old worker. All queued results now
+            % belong to the previous session, including its Exit response.
+            obj.buffer.leaveCalibrationMode(true);
+            while ~isempty(obj.buffer.calibrationRetrieveResult())
+            end
+            obj.pendingResults = {};
+        end
+
         function doEnterCalibrationMode(obj)
             qDoMonocular = ismember(obj.settings.calibrateEye,{'left','right'});
             if qDoMonocular
                 assert(obj.hasCap('CanDoMonocularCalibration'),'You requested calibrating only the %s eye, but this %s does not support monocular calibrations. Set settings.calibrateEye to ''both''',obj.settings.calibrateEye,obj.settings.tracker);
             end
-            obj.buffer.enterCalibrationMode(qDoMonocular);
-            while true
-                callResult  = obj.buffer.calibrationRetrieveResult();
-                if ~isempty(callResult) && strcmp(callResult.workItem.action,'Enter')
-                    if callResult.status==0
-                        break;
-                    else
-                        error('Titta: error entering calibration mode: %s',callResult.statusString);
-                    end
-                end
-                WaitSecs('YieldSecs',0.001);    % don't spin too hard
+            obj.calibrationClock = tic;
+            if ~obj.buffer.enterCalibrationMode(qDoMonocular)
+                error('Titta:CalibrationMode','Could not enqueue Enter. Calibration mode is already active.')
             end
+            obj.waitCalibration('Enter');
         end
-        
+
         function issuedLeave = doLeaveCalibrationMode(obj)
-            issuedLeave = obj.buffer.leaveCalibrationMode();    % returns false if we never were in calibration mode to begin with
-            while true && issuedLeave
-                callResult  = obj.buffer.calibrationRetrieveResult();
-                if ~isempty(callResult) && strcmp(callResult.workItem.action,'Exit')
-                    if callResult.status==0
-                        break;
-                    else
-                        error('Titta: error exiting calibration mode: %s',callResult.statusString);
+            obj.calibrationClock = tic;
+            % If calibration mode was already inactive, no Exit was queued
+            % and there will be no corresponding result to wait for.
+            issuedLeave = obj.buffer.leaveCalibrationMode();
+            if issuedLeave, obj.waitCalibration('Exit'); end
+            obj.pendingResults = {};
+        end
+
+        function result = waitCalibration(obj,action)
+            result = obj.pollCalibration(action);
+            while isempty(result)
+                if ~strcmp(action,'Exit')
+                    [~,~,keys] = KbCheck();
+                    if any(keys) && any(strcmpi(KbName(keys),'escape'))
+                        error('Titta:CalibrationCancelled','Cancelled while waiting for %s.',action)
                     end
                 end
-                WaitSecs('YieldSecs',0.001);    % don't spin too hard
+                % Yield between polls so waiting for the SDK does not occupy a CPU core.
+                WaitSecs('YieldSecs',0.001);
+                result = obj.pollCalibration(action);
+            end
+        end
+
+        function result = pollCalibration(obj,action)
+            if toc(obj.calibrationClock)>obj.settings.calibrationTimeout
+                error('Titta:CalibrationTimeout','Timed out waiting for %s.',action)
+            end
+            idx = find(cellfun(@(r) strcmp(r.workItem.action,action),obj.pendingResults),1);
+            if ~isempty(idx)
+                result = obj.pendingResults{idx};
+                obj.pendingResults(idx) = [];
+            else
+                result = obj.buffer.calibrationRetrieveResult();
+                if isempty(result), return; end
+                if ~strcmp(result.workItem.action,action)
+                    % A cancelled collection may finish during a discard.
+                    if ~(strcmp(action,'DiscardData') && strcmp(result.workItem.action,'CollectData'))
+                        obj.pendingResults{end+1} = result;
+                    end
+                    result = [];
+                    return
+                end
+            end
+            % Collection has its own retry policy. Apply failures are handled
+            % by the caller so the operator can keep the previous selection.
+            if result.status~=0 && ~ismember(action,{'CollectData','ApplyCalibrationData'})
+                error('Titta:CalibrationSDK','%s failed: %s',action,result.statusString)
+            end
+            if strcmp(action,'Compute')
+                field = 'calibrationResult';
+            elseif strcmp(action,'GetCalibrationData')
+                field = 'calibrationData';
+            else
+                return
+            end
+            if ~isfield(result,field) || isempty(result.(field)) || ...
+                    (strcmp(action,'Compute') && ~all(isfield(result.calibrationResult,{'status','points'})))
+                error('Titta:CalibrationPayload','%s returned no %s (%s).',action,field,result.statusString)
             end
         end
         
+        function switchCalibrationEye(obj,eye)
+            if strcmp(obj.settings.calibrateEye,eye), return; end
+            obj.changeAndCheckCalibEyeMode(eye);
+            obj.sendMessage(sprintf('CHANGE SETUP to %s',getEyeLbl(eye)));
+            if obj.doLeaveCalibrationMode(), obj.doEnterCalibrationMode(); end
+        end
+
+
         function loadOtherCal(obj,cal,calNo,skipCheck,alsoSwitchMode)
             if ~isempty(cal.cal.computedCal)    % empty when doing zero-point calibration. There is nothing to load or change then anyway, so is ok to skip. NB: rethink if user ever gains interface for changing number of calibration points
                 obj.sendMessage(sprintf('LOAD CALIBRATION (%s), calibration no. %d',getEyeLbl(cal.eye),calNo));
@@ -7812,6 +7974,7 @@ classdef Titta < handle
                 end
                 
                 % load previous calibration
+                obj.calibrationClock = tic;
                 obj.buffer.calibrationApplyData(cal.cal.computedCal);
                 
                 if nargin>3 && ~isempty(skipCheck) && skipCheck
@@ -7820,16 +7983,9 @@ classdef Titta < handle
                 end
                 
                 % wait for it to have loaded successfully
-                while true
-                    callResult  = obj.buffer.calibrationRetrieveResult();
-                    if ~isempty(callResult) && strcmp(callResult.workItem.action,'ApplyCalibrationData')
-                        if callResult.status==0
-                            break;
-                        else
-                            error('Titta: error loading calibration: %s',callResult.statusString);
-                        end
-                    end
-                    WaitSecs('YieldSecs',0.001);    % don't spin too hard
+                result = obj.waitCalibration('ApplyCalibrationData');
+                if result.status~=0
+                    error('Titta:CalibrationSDK','Error loading calibration: %s',result.statusString)
                 end
             end
         end
@@ -7978,110 +8134,21 @@ for p=1:length(result.points)
 end
 end
 
+function cleanupStep(fun)
+try
+    fun();
+catch ME
+    warning('Titta:Cleanup','%s',ME.message)
+end
+end
+
+function setTracker(obj,freq,mode)
+if obj.frequency~=freq, obj.frequency = freq; end
+if ~strcmp(obj.trackingMode,mode), obj.trackingMode = mode; end
+end
+
 function hex = clr2hex(clr)
 hex = reshape(dec2hex(clr(1:3),2).',1,[]);
-end
-
-function [texs,szs,poss,eyeImageRect] = UploadImages(image,texs,szs,poss,eyeImageRect,wpnt,canvasSize)
-if isempty(image)
-    return;
-end
-qHave = false(1,4);
-for p=length(image.cameraID):-1:1
-    % use cameraID and regionID to get index into our arrays
-    % coding:
-    % for camera, 0 is right, 1 is left
-    % for region, 0 is right eye, 1 is left eye
-    % 0: cameraID: 0, regionID: 0 -> right camera, right eye
-    % 1: cameraID: 0, regionID: 1 -> right camera,  left eye
-    % 2: cameraID: 1, regionID: 0 ->  left camera, right eye
-    % 3: cameraID: 1, regionID: 1 ->  left camera,  left eye
-    idx = image.regionID(p)+bitshift(image.cameraID(p),1)+1;      % add 1 as matlab indices are one-based
-    
-    % if we have already uploaded an image for this camera/region, skip
-    % NB: we run from back to front over this array, and thus encounter
-    % latest images first. Later encounters in this loop (earlier images)
-    % should thus be skipped
-    if qHave(idx)
-        continue;
-    end
-    
-    otherRegionIdx = bitxor(idx-1,1)+1; % flip regionID bit to get other region for same camera
-    
-    % if we have a full image (not cropped), for the camera from which it
-    % was received we will: reset szs and poss, and dump any textures we
-    % may have
-    if strcmp(image.type{p},'TOBII_RESEARCH_EYE_IMAGE_TYPE_FULL')
-        idxs = [idx otherRegionIdx];
-        tex = texs(idxs);
-        if any(tex)
-            Screen('Close',tex(~~tex));
-        end
-        texs  (idxs)= 0;
-        szs (:,idxs)= 0;
-        poss(:,idxs)= 0;
-    end
-    
-    % if we're here, we haven't encountered this image for this update
-    % cycle yet. So upload it now
-    w = image.width(p);
-    h = image.height(p);
-    if iscell(image.image)
-        im = image.image{p};
-    else
-        im = image.image(:,p);
-    end
-    im = reshape(im,w,h).';
-    texs (idx) = UploadImage(texs(idx),wpnt,im);
-    qHave(idx) = true;
-    szs(:,idx) = [w h].';
-    poss(:,idx)= [image.regionLeft(p) image.regionTop(p)].';    % store position of eye image on sensor
-    
-    % update image rects
-    % position eye image
-    if any(poss(:,otherRegionIdx))
-        % if we have a position for other region of same camera, update
-        % position of both to center the constellation on the canvas
-        minX    = min(poss(1,[idx otherRegionIdx]));
-        rangeX  = max(poss(1,[idx otherRegionIdx])+szs(1,[idx otherRegionIdx]))-minX;
-        minY    = min(poss(2,[idx otherRegionIdx]));
-        rangeY  = max(poss(2,[idx otherRegionIdx])+szs(2,[idx otherRegionIdx]))-minY;
-        for r=[idx otherRegionIdx]
-            x = poss(1,r)-minX + (canvasSize(1)-rangeX)/2;
-            y = poss(2,r)-minY + (canvasSize(2)-rangeY)/2;
-            eyeImageRect(:,r) = [x y x+szs(1,r) y+szs(2,r)].';
-        end
-        % since leftmost on sensor is right eye (looking from other
-        % perspective), flip image positions. We want the screen to be like
-        % a mirror, with left eye displayed left of the right eye on both
-        % canvasses
-        eyeImageRect([1 3],[idx otherRegionIdx]) = fliplr(eyeImageRect([1 3],[idx otherRegionIdx]));
-    else
-        % if this is the only image, simply center it on canvas
-        if isempty(canvasSize)
-            % no canvas
-            eyeImageRect(:,idx) = [0 0 w h].';
-        else
-            eyeImageRect(:,idx) = CenterRectOnPointd([0 0 w h],canvasSize(1)/2,canvasSize(2)/2);
-        end
-    end
-    
-    % if we have now found images for all, we don't have to continue
-    % backwards into the array
-    if all(qHave)
-        break;
-    end
-end
-end
-
-function tex = UploadImage(tex,wpnt,image)
-if tex
-    Screen('Close',tex);
-end
-% 8 to prevent mipmap generation, we don't need it
-% fliplr to make eye image look like coming from a mirror
-% instead of simply being from camera's perspective
-tex = Screen('MakeTexture',wpnt,fliplr(image),[],8);
 end
 
 function verts = genCircle(nStep)
@@ -8552,6 +8619,13 @@ end
 
 
 %%% for data saving to Apache Parquet
+function writeJSON(filename,data)
+[fid,msg] = fopen(filename,'wt');
+assert(fid>=0,'Cannot open %s: %s',filename,msg)
+cleanup = onCleanup(@() fclose(fid));
+fprintf(fid,'%s',jsonencode(data));
+end
+
 function writeToParquet(fileName, data,fields)
 if size(data{1},1)<=1
     data = cellfun(@transpose,data,'uni',false);
@@ -8618,7 +8692,7 @@ for f=1:length(fs)
     else
         if ismember(size(my_dat,1), [2,3])
             clbl = 'xyz';
-            for i=1:size(dat.(fs{f}),1)
+            for i=1:size(my_dat,1)
                 fields{1,end+1} = [lbl '_' clbl(i)];
                 data{1,end+1}   = my_dat(i,:);
             end
@@ -8630,6 +8704,79 @@ for f=1:length(fs)
             fields{1,end+1} = lbl;
             data{1,end+1}   = my_dat;
         end
+    end
+end
+end
+
+function [buffer,tracker,sdk] = discoverTracker(settings,address)
+validateattributes(settings.numTries,{'numeric'},{'scalar','finite','integer','positive'})
+% Retry discovery only. An explicit address bypasses discovery and SDK
+% fallback, but the tracker must still match the requested model and serial policy.
+versions = settings.tittaMexVersion;
+if versions==2 && settings.allowSDKFallback && isempty(address) && exist('TittaMex_v1','file')==3
+    versions = [2 1];
+end
+for sdk = versions
+    buffer = TittaMex(sdk);
+    attempts = settings.numTries;
+    if sdk==2, attempts = min(attempts,2); end
+    if ~isempty(address), attempts = 1; end
+    for attempt = 1:attempts
+        if attempt>1
+            pause(settings.connectRetryWait(min(attempt-1,end)));
+        end
+        if isempty(address)
+            found = buffer.findAllEyeTrackers();
+        else
+            found = buffer.getEyeTrackerFromAddress(address);
+        end
+        if isempty(found), continue; end
+        % Filter by model first. A leading * makes the serial number optional
+        % when exactly one tracker matches the model. With multiple matches,
+        % the serial number after the * selects the tracker.
+        matches = found(strcmp({found.model},settings.tracker));
+        serial = settings.serialNumber;
+        assert(numel(matches)<=1 || ~isempty(serial),'Multiple %s trackers found. Specify a serial number.',settings.tracker)
+        if ~isempty(serial) && (serial(1)~='*' || numel(matches)>1)
+            if serial(1)=='*', serial(1)=[]; end
+            matches = matches(strcmp({matches.serialNumber},serial));
+        end
+        if isscalar(matches)
+            tracker = matches;
+            return
+        end
+        assert(isempty(matches),'Multiple trackers match the requested model and serial number.')
+    end
+end
+detail = 'No eye trackers found.';
+if ~isempty(found)
+    detail = sprintf('Found: %s',strjoin(arrayfun(@(x) sprintf('%s (%s)',x.model,x.serialNumber),found,'UniformOutput',false),', '));
+end
+if ~isempty(address), detail = sprintf('At %s. %s',address,detail); end
+if ~isempty(settings.serialNumber), detail = sprintf('Requested serial %s. %s',settings.serialNumber,detail); end
+error('Titta:NotFound','Could not find %s. %s',settings.tracker,detail)
+end
+
+function bytes = readLicense(path)
+% Licenses are binary. fileread can decode or replace non-text bytes.
+[fid,msg] = fopen(path,'rb');
+assert(fid~=-1,'Cannot open license %s: %s',path,msg)
+cleanup = onCleanup(@() fclose(fid));
+bytes = fread(fid,inf,'*uint8');
+end
+
+function sessionLogging(buffer,sdk,acquire)
+% Each MEX has one SDK logger. Only the last session may drain it.
+persistent users
+if isempty(users), users = [0 0]; end
+if acquire
+    if users(sdk)==0, buffer.startLogging(); end
+    users(sdk) = users(sdk)+1;
+else
+    users(sdk) = users(sdk)-1;
+    if users(sdk)==0
+        buffer.stopLogging();
+        buffer.getLog(true);
     end
 end
 end

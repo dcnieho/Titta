@@ -31,7 +31,6 @@ classdef JuicePumper < handle
 
             if ~obj.dummyMode
                 obj.portHandle = serialport(obj.port,obj.baudrate);
-                fopen(obj.portHandle);
             end
         end
 
@@ -91,15 +90,10 @@ classdef JuicePumper < handle
 
     methods (Access = private, Hidden)
         function dispense(obj,start)
+            if ~obj.dummyMode
+                write(obj.portHandle,[160 1 double(start) 161+double(start)],'uint8');
+            end
             obj.dispensing = start;
-            if obj.dummyMode
-                return
-            end
-            if obj.dispensing
-                fwrite(obj.portHandle, [160 1 1 162]);
-            else
-                fwrite(obj.portHandle, [160 1 0 161]);
-            end
         end
     end
 end

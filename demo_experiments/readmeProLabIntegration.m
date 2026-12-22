@@ -51,6 +51,7 @@ addTittaToPath;
 cd(home);
 
 try
+    demoState = demoDisplayGuard();
     % get setup struct (can edit that of course):
     settings = Titta.getDefaults('Tobii Pro Spectrum');
     % request some debug output to command window, can skip for normal use
@@ -115,7 +116,7 @@ try
     Screen('Preference', 'SyncTestSettings', 0.002);    % the systems are a little noisy, give the test a little more leeway
     Priority(1);
     [wpnt,winRect] = PsychImaging('OpenWindow', scr, bgClr, [], [], [], [], 4);
-    hz=Screen('NominalFrameRate', wpnt);
+    hz = screenRefreshRate(wpnt);
     Screen('BlendFunction', wpnt, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('Preference', 'TextAlphaBlending', 1);
     Screen('Preference', 'TextAntiAliasing', 2);
@@ -143,7 +144,7 @@ try
         settings.UI.button.val.continue.string = 'calibrate other eye (<i>spacebar<i>)';
         EThndl.setOptions(settings);
         tobii.calVal{1}         = EThndl.calibrate(wpnt,1);
-        if ~tobii.calVal{1}.wasSkipped
+        if ~isempty(tobii.calVal{1}) && ~tobii.calVal{1}.wasSkipped
             settings.calibrateEye   = 'right';
             settings.UI.button.setup.cal.string = 'calibrate right eye (<i>spacebar<i>)';
             settings.UI.button.val.continue.string = str;
@@ -164,12 +165,16 @@ try
     EThndl.buffer.start('gaze');
     % also start Pro Lab recording
     fprintf('Current Pro Lab state: %s\n',TalkToProLabInstance.getExternalPresenterState()); % just to show this function in the API as well, startRecording() by default checks state first
+    TalkToProLabInstance.bufferEvents = true; % transmit after timing-critical flips
     TalkToProLabInstance.startRecording(TobiiProLabRecordingName,RectWidth(winRect),RectHeight(winRect));
     % send info about validation quality to Pro Lab
     % if you have information about your participant, its a good idea to
     % send it here too using similar calls
     for c=1:length(tobii.calVal)
-        if isfield(tobii.calVal{c}.attempt{end},'valReviewStatus') && tobii.calVal{c}.attempt{end}.valReviewStatus==1
+        cal = tobii.calVal{c};
+        if isempty(cal) || cal.wasSkipped || isempty(cal.selectedCal) || ~isfinite(cal.selectedCal(1)), continue; end
+        selected = cal.attempt{cal.selectedCal(1)};
+        if isfield(selected,'valReviewStatus') && selected.valReviewStatus==1
             TalkToProLabInstance.sendCustomEvent([],'validationResult',EThndl.getValidationQualityMessage(tobii.calVal{c}));
         end
     end
@@ -229,6 +234,7 @@ try
     % slightly less precise ISI is fine..., about 1s give or take a frame
     % or continue immediately if the above upload actions took longer than
     % a second.
+    TalkToProLabInstance.flushEvents(); % send events now during non-timing critical section
     WaitSecs(1-(GetSecs-endT));
     
     % repeat the above but show a different image. lets also record some
@@ -290,8 +296,8 @@ try
     EThndl.deInit();
     TalkToProLabInstance.disconnect();
 catch me
-    sca
-    ListenChar(0);
+    clear demoState
+    if exist('EThndl','var'), EThndl.deInit(); end
     rethrow(me)
 end
-sca
+clear demoState

@@ -10,7 +10,7 @@
 % trackers. Behavior Research Methods.
 % doi: https://doi.org/10.3758/s13428-020-01358-8
 
-clear variables; clear global; clear mex; close all; fclose('all'); clc
+clear variables
 %%% it furthermore uses I2MC, make sure you downloaded it and placed it in
 %%% /function_library/I2MC
 
@@ -18,21 +18,16 @@ dbstop if error % for debugging: trigger a debug point when an error occurs
 
 % setup directories
 myDir = fileparts(mfilename('fullpath'));
-cd(myDir);
-cd data;                        dirs.data       = cd;
-        cd samples_ophak;       dirs.samplesO   = cd;
-cd ..;
-if ~isdir('fixDet') %#ok<*ISDIR>
-    mkdir(fullfile(cd,'fixDet'));
-end
-        cd fixDet;              dirs.fix        = cd;
-cd ..;  cd msgs_ophak;          dirs.msgsO      = cd;
-cd ..;  cd mat;                 dirs.mat        = cd;
-cd ..;
-cd ..;  cd function_library;    dirs.funclib    = cd;
-cd ..;  cd results;             dirs.out        = cd;
-cd ..;
-addpath(genpath(dirs.funclib));                 % add dirs to path
+dirs.funclib    = fullfile(myDir,'function_library');
+dirs.mat        = fullfile(myDir,'data','mat');
+dirs.samplesO   = fullfile(myDir,'data','samples_ophak');
+dirs.fix        = fullfile(myDir,'data','fixDet');
+dirs.msgsO      = fullfile(myDir,'data','msgs_ophak');
+dirs.out        = fullfile(myDir,'results');
+if ~isfolder(dirs.fix), mkdir(dirs.fix); end
+if ~isfolder(dirs.out), mkdir(dirs.out); end
+originalPath = path;
+addpath(genpath(dirs.funclib));
 
 %%% params
 disttoscreen = 65;  % cm, change to whatever is appropriate, though it matters little for I2MC
@@ -68,6 +63,7 @@ for p=1:nfiles
     sessionFileName = sprintf('%s.mat',files(p).subj);
     if ~strcmp(lastRead,sessionFileName)
         sess = load(fullfile(dirs.mat,sessionFileName),'expt','geometry','settings','systemInfo');
+        lastRead = sessionFileName;
     end
     
     % load messges and trial mat file. We'll need to find when in trial the
@@ -78,6 +74,7 @@ for p=1:nfiles
     % event detection
     % make params struct (only have to specify those you want to be
     % different from their defaults)
+    opt = struct();
     opt.xres          = sess.expt.resolution(1);
     opt.yres          = sess.expt.resolution(2);
     opt.missingx      = nan;
@@ -133,5 +130,5 @@ for p=1:nfiles
         fprintf(fid,'%s\t%d\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\n',files(p).subj, files(p).runnr, [fix.startT(f) fix.endT(f) fix.dur(f) fix.xpos(f) fix.ypos(f) fix.RMSxy(f), fix.BCEA(f), fix.fixRangeX(f), fix.fixRangeY(f)]);
     end
 end
-
-rmpath(genpath(dirs.funclib));                  % cleanup path
+fclose(fid);
+path(originalPath);

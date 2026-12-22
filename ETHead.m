@@ -167,7 +167,7 @@ classdef ETHead < handle
             dists   = [lEye(3) rEye(3)]./10;
             Xs      = [lEye(1) rEye(1)]./10;
             Ys      = [lEye(2) rEye(2)]./10;
-            if all([this.qHaveLeftPos this.qHaveRightPos])
+            if all(isfinite([lEye(:);rEye(:)]))
                 % get orientation of eyes in X-Y plane
                 dX          = diff(Xs);
                 dY          = diff(Ys);
@@ -200,11 +200,11 @@ classdef ETHead < handle
             % if we have only one eye, make fake second eye
             % position so drawn head position doesn't jump so much.
             off   = this.Rori*[this.eyeDist; 0];
-            if ~this.qHaveLeftPos
+            if isnan(Xs(1))
                 Xs(1)   = Xs(2)   -off(1);
                 Ys(1)   = Ys(2)   +off(2);
                 dists(1)= dists(2)-this.dZ;
-            elseif ~this.qHaveRightPos
+            elseif isnan(Xs(2))
                 Xs(2)   = Xs(1)   +off(1);
                 Ys(2)   = Ys(1)   -off(2);
                 dists(2)= dists(1)+this.dZ;
@@ -227,7 +227,7 @@ classdef ETHead < handle
             this.avgDist = mean(dists(~isnan(Xs)));
             % determine visualized head position based on this
             % if reference position given, use it
-            if ~any(isnan(this.referencePos))
+            if ~any(isnan(this.referencePos)) && isfinite(this.avgDist)
                 if isempty(this.trackBoxHalfWidth)
                     % We don't know size of the trackBox. Use trackbox
                     % dimension of Spectrum. Although probably not
@@ -265,7 +265,7 @@ classdef ETHead < handle
             
             % scale up size of oval. define size/rect at standard distance, have a
             % gain for how much to scale as distance changes
-            if ~isnan(this.avgDist)
+            if all(isfinite([fac avgXtb avgYtb]))
                 pos             = [avgXtb avgYtb];
                 % determine size of head, based on distance from reference distance
                 this.headSz     = this.refSz - this.refSz*(fac-1)*dGain;
@@ -399,7 +399,7 @@ classdef ETHead < handle
                 end
                 Screen('Preference', 'SyncTestSettings', 0.002);    % the systems are a little noisy, give the test a little more leeway
                 [wpnt,winRect] = PsychImaging('OpenWindow', scr, 127, [], [], [], [], 4);
-                hz=Screen('NominalFrameRate', wpnt);
+                hz=screenRefreshRate(wpnt);
                 Priority(1);
                 Screen('BlendFunction', wpnt, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
                 Screen('Preference', 'TextAlphaBlending', 1);

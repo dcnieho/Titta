@@ -10,33 +10,21 @@
 % trackers. Behavior Research Methods.
 % doi: https://doi.org/10.3758/s13428-020-01358-8
 
-clear variables; clear global; clear mex; close all; fclose('all'); clc
+clear variables
 
 dbstop if error % for debugging: trigger a debug point when an error occurs
 
 % setup directories
 myDir = fileparts(mfilename('fullpath'));
-cd(myDir);
-                                dirs.home       = cd;
-cd data;                        dirs.data       = cd;
-        cd samples_ophak;       dirs.samples    = cd;
-cd ..;  cd fixDet;              dirs.fix        = cd;
-cd ..;
-if ~isdir('AOIfix') %#ok<*ISDIR>
-    mkdir(fullfile(cd,'AOIfix'));
-end
-        cd AOIfix;              dirs.AOIfix     = cd;
-cd ..;  cd msgs_ophak;          dirs.msgsO      = cd;
-cd ..;  cd mat;                 dirs.mat        = cd;
-cd ..;
-cd ..;
-cd function_library;            dirs.funclib    = cd;
-cd ..;
-cd AOIs;                        dirs.AOIs       = cd;
-cd ..;
-cd results;                     dirs.res        = cd;
-cd(dirs.home);
-addpath(genpath(dirs.funclib));                 % add dirs to path
+dirs.funclib    = fullfile(myDir,'function_library');
+dirs.mat        = fullfile(myDir,'data','mat');
+dirs.fix        = fullfile(myDir,'data','fixDet');
+dirs.msgsO      = fullfile(myDir,'data','msgs_ophak');
+dirs.AOIfix     = fullfile(myDir,'data','AOIfix');
+dirs.AOIs       = fullfile(myDir,'AOIs');
+if ~isfolder(dirs.AOIfix), mkdir(dirs.AOIfix); end
+originalPath = path;
+addpath(genpath(dirs.funclib));
 
 %*****************************************************************
 %*****************************************************************
@@ -87,25 +75,18 @@ for p=1:nfiles
     % get more info about stimulus shown etc
     tex     = sess.expt.stim(qWhich);
     qAOI    = strcmp(what{1},AOInms);
-    assert(sum(qAOI)==1,'No or too many AOIs lists found for this stimulus: %s',what{1})
+    assert(nnz(qAOI)<=1,'Duplicate AOI list for %s',what{1})
     
     % throw out fixations that onset before first stimulus shown
-    qDel = dat.fix.startT<=0;
-    fields = fieldnames(dat.fix);
-    for f=1:length(fields)
-        if ~isscalar(dat.fix.(fields{f}))
-            dat.fix.(fields{f})(qDel) = [];
-        end
+    originalIDs = find(dat.fix.startT>0);
+    masks = [];
+    if any(qAOI)
+        masks = AOI(qAOI).AOIs;
+        % Fixations are mapped to stimulus pixels, so each AOI mask must
+        % have the same pixel dimensions as the stimulus.
+        assert(all(arrayfun(@(m) isequal(tex.size,size(m.bool)),masks)),'AOI and stimulus sizes differ')
     end
-    
-    % check sizes are correct, i.e., AOI boolean images match in size with
-    % shown images
-    AOIbools    = {AOI(qAOI).AOIs.bool};
-    szs         = cellfun(@size,AOIbools,'uni',false);
-    assert(isequal(tex.size,szs{:}),'Some AOIs have wrong size (doesn''t match stimulus)');
-    
-    % see which AOIs fixations are in
-    temp    = detAOIfix(AOI(qAOI).AOIs,dat.fix.xpos,dat.fix.ypos,sess.expt.resolution,tex.scrRect,1./tex.scaleFac);
+    temp = detAOIfix(masks,dat.fix.xpos(originalIDs),dat.fix.ypos(originalIDs),sess.expt.resolution,tex.scrRect,1./tex.scaleFac);
     
     % use fixation ID to find corresponding info about the fixations.
     % This as one fixation can be in multiple AOIs
@@ -113,7 +94,8 @@ for p=1:nfiles
     fixAOI(:,2)     = temp(:,1);    % fixation sequence number
     fixAOI(:,10:11) = temp(:,2:3);  % AOI sequence number and name
     for r=1:size(fixAOI,1)
-        fnr = fixAOI{r,2};
+        fnr = originalIDs(fixAOI{r,2});
+        fixAOI{r,2} = fnr;
         fixAOI(r,[1 3:9]) = {what{1},dat.fix.startT(fnr)/1000,dat.fix.dur(fnr)/1000,dat.fix.xpos(fnr),dat.fix.ypos(fnr),dat.fix.RMSxy(fnr),dat.fix.BCEA(fnr),dat.fix.fracinterped(fnr)*100};
     end
     
@@ -121,10 +103,11 @@ for p=1:nfiles
     fid = fopen(fullfile(dirs.AOIfix,[files(p).fname '.tsv']),'wt');
     fprintf(fid,'stimulus name\tfixNr\tstartT\tduration\tX (pix)\tY (pix)\tRMS\tBCEA\tdata loss (%%)\tAOI nr\tAOI name\n');
     schrijfdata = fixAOI.';
-    fprintf(fid,'%s\t%d\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.1f\t%d\t%s\n',schrijfdata{:});
+    if ~isempty(schrijfdata)
+        fprintf(fid,'%s\t%d\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.1f\t%d\t%s\n',schrijfdata{:});
+    end
     fclose(fid);
 end
 
-fclose('all');
 
-rmpath(genpath(dirs.funclib));
+path(originalPath);

@@ -32,11 +32,12 @@ classdef Synchronizer < handle
         end
 
         function remoteT = localTimeToRemote(this, localT)
-            remoteT = -(this.intercept-localT)/this.slope;
+            remoteT = (double(localT)-this.intercept)/this.slope;
+            if isa(localT,'int64'), remoteT = int64(remoteT); end
         end
 
         function localT = remoteTimeToLocal(this, remoteT)
-            localT = this.intercept + this.slope * remoteT;
+            localT = this.intercept + this.slope * double(remoteT);
         end
 
         function doSync(this)
@@ -49,17 +50,18 @@ classdef Synchronizer < handle
             % by taking average of request and response timestamps (i.e., we assume equal
             % transmission delays in both directions). If that is not true, max sync error is
             % (response-request)/2
-            if isscalar(this.remoteTimes)
-                this.intercept = (this.localResponseTimes+this.localRequestTimes)/2 - this.remoteTimes;
-                this.slope = 1.;
+            % Fit only the most recent syncs so the conversion follows changes
+            % in clock drift without discarding earlier observations from the log.
+            first = max(1,numel(this.remoteTimes)-this.nSampForFit+1);
+            y = (this.localResponseTimes(first:end)+this.localRequestTimes(first:end))/2;
+            x = this.remoteTimes(first:end);
+            dx = x-mean(x);
+            if any(dx)
+                this.slope = dx \ (y-mean(y));
             else
-                % collect (up to) last N remote and system times and fit a line
-                systemTimes     = (this.localResponseTimes(max(1,end-this.nSampForFit):end)+this.localRequestTimes(max(1,end-this.nSampForFit):end))/2;
-                lastRemotetimes = this.remoteTimes(max(1,end-this.nSampForFit):end);
-                fit = [ones(length(lastRemotetimes),1) lastRemotetimes]\systemTimes;
-                this.intercept = fit(1);
-                this.slope = fit(2);
+                this.slope = 1;
             end
+            this.intercept = mean(y)-this.slope*mean(x);
 
             % record time of sync and update delay (exponential back-off)
             if this.currentDelay == 0

@@ -10,20 +10,19 @@
 % trackers. Behavior Research Methods.
 % doi: https://doi.org/10.3758/s13428-020-01358-8
 
-clear variables; clear global; clear mex; close all; fclose('all'); clc
+clear variables
 
 dbstop if error % for debugging: trigger a debug point when an error occurs
 
 % setup directories
 myDir = fileparts(mfilename('fullpath'));
-cd(myDir);
-                                dirs.home       = cd;
-cd function_library;            dirs.funclib    = cd;
-cd ..;  cd stimuli;             dirs.stims      = cd;
-cd ..;  cd AOIs;                dirs.AOIs       = cd;
-cd ..;  cd results;             dirs.out        = cd;
-cd ..;
-addpath(genpath(dirs.funclib));                 % add dirs to path
+dirs.funclib    = fullfile(myDir,'function_library');
+dirs.stims      = fullfile(myDir,'stimuli');
+dirs.AOIs       = fullfile(myDir,'AOIs');
+dirs.out        = fullfile(myDir,'results');
+if ~isfolder(dirs.out), mkdir(dirs.out); end
+originalPath = path;
+addpath(genpath(dirs.funclib));
 
 %*****************************************************************
 clr   = {[230 25 75],[245 130 49],[67 99 216],[255 225 25],[60 180 75],[128 0 0],[66 212 244],[240 50 230],[169 169 169]};
@@ -56,10 +55,10 @@ for f=1:length(AOIs)
     for r=1:length(AOIs(f).AOIs)
         fprintf('  AOI: %s\n',AOIs(f).AOIs(r).name);
         
-        allAOI  = drawAOIsOnImage(allAOI,AOIs(f).AOIs(r).bool,clr{r},trans);
+        allAOI  = drawAOIsOnImage(allAOI,AOIs(f).AOIs(r).bool,clr{1+mod(r-1,numel(clr))},trans);
         
         if qAlsoIndivAOIs
-            AOIimage = drawAOIsOnImage(img ,AOIs(f).AOIs(r).bool,clr{r},trans);
+            AOIimage = drawAOIsOnImage(img ,AOIs(f).AOIs(r).bool,clr{1+mod(r-1,numel(clr))},trans);
             filenaam = [AOIs(f).AOIs(r).name '.jpg'];
             imwrite(AOIimage,fullfile(dirs.outf,filenaam),'jpg');
         end
@@ -67,3 +66,4 @@ for f=1:length(AOIs)
     
     imwrite(allAOI,fullfile(dirs.out,AOIs(f).name));
 end
+path(originalPath);

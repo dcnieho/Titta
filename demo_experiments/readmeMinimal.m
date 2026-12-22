@@ -28,6 +28,7 @@ addTittaToPath;
 cd(home);
 
 try
+    demoState = demoDisplayGuard();
     % get setup struct (can edit that of course):
     settings = Titta.getDefaults('Tobii Pro Spectrum');
     % request some debug output to command window, can skip for normal use
@@ -43,7 +44,7 @@ try
     % open PTB screen
     Priority(1);
     [wpnt,winRect] = Screen('OpenWindow', scr, 127, [], [], [], [], 4);
-    hz=Screen('NominalFrameRate', wpnt);
+    hz = screenRefreshRate(wpnt);
     KbName('UnifyKeyNames');    % for correct operation of the setup/calibration interface, calling this is required
     
     % do calibration (info about validation accuracy will be stored in eye
@@ -117,8 +118,8 @@ try
     % shut down
     EThndl.deInit();
 catch me
-    sca
-    ListenChar(0);
+    clear demoState
+    if exist('EThndl','var'), EThndl.deInit(); end
     rethrow(me)
 end
-sca
+clear demoState
