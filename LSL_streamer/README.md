@@ -9,13 +9,38 @@ The TittaLSL tool is an extension to [Titta (and its TittaMex and TittaPy wrappe
 
 TittaLSL is a C++ library that can be compiled and used as a static library without Matlab/Octave or Python. However, MATLAB and Python wrappers are also provided in the form of TittaLSLMex and TittaLSLPy, respectively.
 
-In comparison to the the [Lab Streaming Layer TobiiPro Connector](https://github.com/labstreaminglayer/App-TobiiPro), Titta LSL provides access to all gaze data fields instead of only gaze position on the screen, as well as the external signal, time synchronization and positioning streams. Samples are furthermore properly timestamped using the timestamps from the eye tracker, where possible (all streams except for the positioning stream, which doesn't have timestamps).
+In comparison to the the [Lab Streaming Layer TobiiPro Connector](https://github.com/labstreaminglayer/App-TobiiPro), Titta LSL provides access to all gaze data fields instead of only gaze position on the screen, as well as the eye image, external signal, time synchronization and positioning streams. Samples are furthermore properly timestamped using the timestamps from the eye tracker, where possible (all streams except for the positioning stream, which doesn't have timestamps).
 
 When using TittaLSL, please cite the following paper:
 [Niehorster, D.C., Nyström, M. (2025). TittaLSL: A toolbox for creating networked eye-tracking experiments in Python and MATLAB with Tobii eye trackers. Behavior Research Methods. doi: 10.3758/s13428-025-02714-2](https://doi.org/10.3758/s13428-025-02714-2)
 
 ## The `TittaLSL`, `TittaLSLMex` and `TittaLSLPy` classes
 The functionality of TittaLSL is divided over two classes, `Sender` for making eye tracker data available on the network (AKA an outlet in Lab Streaming Layer terminology) and `Receiver` for recording from TittaLSL data streams available on the network (AKA an inlet). The below documents the available methods of these classes. The functionality below is exposed under the same names in MATLAB as `TittaLSL.Sender` and `TittaLSL.Receiver`, respectively. The same functionality is also available from `TittaLSLPy.Sender` and `TittaLSLPy.Receiver` instances, but in that case all function and property names as well as stream names use `snake_case` names instead of `camelCase`. In C++ all below functions and classes are in the `TittaLSL` namespace. See [here for example C++ code](/LSL_streamer/cppLSLTest/main.cpp) using the library, and [here for example Python code](/LSL_streamer/TittaLSLPy/test.py).
+
+### Eye images
+
+On a tracker with eye image support, call `sender.create('eye_image')` in Python or `sender.create('eyeImage')` in MATLAB to send raw images. For GIF data use `sender.create('eye_image', as_gif=True)` in Python or `sender.create('eyeImage', [], true)` in MATLAB. In C++ use `sender.create(Titta::Stream::EyeImage, true, true)` for GIF. Pausing and resuming preserves the encoding. Destroy and recreate the outlet to change it.
+
+Resolution can change during recording. Python returns a list of `uint8` arrays, each shaped `(height, width)` for raw images or one-dimensional for GIF bytes. MATLAB returns one column of bytes per frame when layouts and sizes match, otherwise a cell array. Use each raw frame's `width` and `height` to reshape it. Both wrappers retain the SDK image metadata and timestamps alongside the remote and local system timestamps.
+
+The inlet and outlet each buffer 32 samples in liblsl. The receiver initially reserves space for 256 frame records and grows as needed. Consume or clear frames regularly to limit memory use.
+
+#### Eye image wire format
+
+`Tobii_eyeImage` has type `EyeImage` and one irregular-rate binary string channel. Each sample contains a 32-byte little-endian header followed by exactly one image. Its LSL timestamp is the sender's SDK system timestamp in seconds.
+
+| Byte offset | Type | Contents |
+| --- | --- | --- |
+| 0 | uint8 | Version (1) |
+| 1 | uint8 | Flags (bit 0 set for GIF, other bits zero) |
+| 2-4 | uint8 each | SDK image type, camera ID, region ID |
+| 5-6 | uint8 each | Bits and padding bits per pixel |
+| 7 | uint8 | Reserved (zero) |
+| 8, 16 | int64 each | Device and system timestamps in microseconds |
+| 24, 26 | uint16 each | Width and height |
+| 28, 30 | uint16 each | Region top and left |
+
+Raw frames use one byte per pixel including padding. GIF frames set the pixel format, width and height fields to zero and carry the SDK's encoded bytes unchanged.
 
 ### Free functions
 |Call|Inputs|Outputs|Description|
@@ -27,7 +52,7 @@ The functionality of TittaLSL is divided over two classes, `Sender` for making e
 |Call|Inputs|Notes|
 | --- | --- | --- |
 |`TittaLSL::Sender()` (C++)<br>`TittaLSL.Sender()` (MATLAB)<br>`TittaLSLPy.Sender` (Python)|<ol><li>`address`: address of the eye tracker to be made available on the network. A list of connected eye trackers and their addresses can be using the static function [`Titta.findAllEyeTrackers()` in the Titta library](/readme.md#titta-tittamex-tittapy-classes).</li></ol>||
-|`TittaLSL::Receiver()` (C++)<br>`TittaLSL.Receiver()` (MATLAB)<br>`TittaLSLPy.Receiver` (Python)|<ol><li>`streamSourceID`: Source ID of LSL stream to record from. Must be a TittaLSL stream.</li><li>`initialBufferSize`: (optional) value indicating for how many samples memory should be allocated.</li><li>`doStartRecording`: (optional) value indicating whether recording from the stream should immediately be started.</li></ol>|The default initial buffer size should cover about 30 minutes of recording gaze data at 600Hz, and longer for the other streams. Growth of the buffer should cause no performance impact at all as it happens on a separate thread. To be certain, you can indicate a buffer size that is sufficient for the number of samples that you expect to record. Note that all buffers are fully in-memory. As such, ensure that the computer has enough memory to satify your needs, or you risk a recording-destroying crash.|
+|`TittaLSL::Receiver()` (C++)<br>`TittaLSL.Receiver()` (MATLAB)<br>`TittaLSLPy.Receiver` (Python)|<ol><li>`streamSourceID`: Source ID of LSL stream to record from. Must be a TittaLSL stream.</li><li>`initialBufferSize`: (optional) value indicating for how many samples memory should be allocated.</li><li>`doStartRecording`: (optional) value indicating whether recording from the stream should immediately be started.</li></ol>|The default initial buffer size should cover about 30 minutes of recording gaze data at 600Hz, and longer for the other streams except eye images. Growth of the buffer should cause no performance impact at all as it happens on a separate thread. To be certain, you can indicate a buffer size that is sufficient for the number of samples that you expect to record. Note that all buffers are fully in-memory. As such, ensure that the computer has enough memory to satify your needs, or you risk a recording-destroying crash.|
 
 ### Methods
 The following method calls are available on a `TittaLSL.Sender` instance:
@@ -35,26 +60,26 @@ The following method calls are available on a `TittaLSL.Sender` instance:
 |Call|Inputs|Outputs|Description|
 | --- | --- | --- | --- |
 |`getEyeTracker()`||<ol><li>`eyeTracker`: information about the eyeTracker that TittaLSL is connected to.</li></ol>|Get information about the eye tracker that the TittaLSL instance is connected to and will stream data from.|
-|`create()`|<ol><li>`stream`: a string, possible values: `gaze`, `externalSignal`, `timeSync` and `positioning`.</li><li>`doStartSending`: a boolean (optional), indicating whether sending of data for this stream should be started upon its creation. Default true.</li></ol>|<ol><li>`success`: a boolean indicating whether the stream was created. May be false if the stream was already created.</li></ol>|Create a stream providing data of a specified type on the network.|
-|`hasStream()`|<ol><li>`stream`: a string, possible values: `gaze`, `externalSignal`, `timeSync` and `positioning`.</li></ol>|<ol><li>`hasStream`: a boolean indicating whether the indicated stream type is being made available on the network.</li></ol>|Check whether the specified stream type from the connected eye tracker is being made available on the network.|
-|`start()`|<ol><li>`stream`: a string, possible values: `gaze`, `externalSignal`, `timeSync` and `positioning`.</li></ol>||Start sending data of a specified type on the network. Can be used for resuming a paused stream.|
+|`create()`|<ol><li>`stream`: a string, possible values: `gaze`, `eyeImage`, `externalSignal`, `timeSync` and `positioning`.</li><li>`doStartSending`: a boolean (optional), indicating whether sending of data for this stream should be started upon its creation. Default true.</li><li>`asGif` requests GIF data for the eye image stream (optional, default false). Ignored for other streams.</li></ol>|<ol><li>`success`: a boolean indicating whether the stream was created. May be false if the stream was already created.</li></ol>|Create a stream providing data of a specified type on the network.|
+|`hasStream()`|<ol><li>`stream`: a string, possible values: `gaze`, `eyeImage`, `externalSignal`, `timeSync` and `positioning`.</li></ol>|<ol><li>`hasStream`: a boolean indicating whether the indicated stream type is being made available on the network.</li></ol>|Check whether the specified stream type from the connected eye tracker is being made available on the network.|
+|`start()`|<ol><li>`stream`: a string, possible values: `gaze`, `eyeImage`, `externalSignal`, `timeSync` and `positioning`.</li></ol>||Start sending data of a specified type on the network. Can be used for resuming a paused stream.|
 |`setIncludeEyeOpennessInGaze()`|<ol><li>`include`: a boolean, indicating whether eye openness samples should be provided in the sent gaze stream or not. Default false.</li></ol>||Set whether calls to start or stop providing the gaze stream will include data from the eye openness stream. An error will be raised if set to true, but the connected eye tracker does not provide an eye openness stream.|
-|`isStreaming()`|<ol><li>`stream`: a string, possible values: `gaze`, `externalSignal`, `timeSync` and `positioning`.</li></ol>|<ol><li>`streaming`: a boolean indicating whether data is being streamed for the indicated stream type. False if data sending is paused for the stream.</li></ol>|Check whether data is being streamed from the connected eye tracker for the specified stream type.|
-|`stop()`|<ol><li>`stream`: a string, possible values: `gaze`, `externalSignal`, `timeSync` and `positioning`.</li></ol>||Stop streaming data of a specified type on the network. Can be used for resuming a paused stream.|
-|`destroy()`|<ol><li>`stream`: a string, possible values: `gaze`, `externalSignal`, `timeSync` and `positioning`.</li></ol>||Stop providing data of a specified type on the network and destroy the stream.|
+|`isStreaming()`|<ol><li>`stream`: a string, possible values: `gaze`, `eyeImage`, `externalSignal`, `timeSync` and `positioning`.</li></ol>|<ol><li>`streaming`: a boolean indicating whether data is being streamed for the indicated stream type. False if data sending is paused for the stream.</li></ol>|Check whether data is being streamed from the connected eye tracker for the specified stream type.|
+|`stop()`|<ol><li>`stream`: a string, possible values: `gaze`, `eyeImage`, `externalSignal`, `timeSync` and `positioning`.</li></ol>||Stop streaming data of a specified type on the network. Can be used for resuming a paused stream.|
+|`destroy()`|<ol><li>`stream`: a string, possible values: `gaze`, `eyeImage`, `externalSignal`, `timeSync` and `positioning`.</li></ol>||Stop providing data of a specified type on the network and destroy the stream.|
 
 
 The following static calls are available for `TittaLSL.Receiver`:
 |Call|Inputs|Outputs|Description|
 | --- | --- | --- | --- |
-|`GetStreams()`|<ol><li>`stream`: (optional) string, possible values: `gaze`, `externalSignal`, `timeSync` and `positioning`. If provided, only streams of this type are discovered on the network.</li><li>`timeout`: double, duration for LSL to search for streams. Default 1s.</li></ol>|<ol><li>`streamInfoList`: list of objects containing info about discovered streams.</li></ol>|Discover what TittaLSL streams are available on the network.|
+|`GetStreams()`|<ol><li>`stream`: (optional) string, possible values: `gaze`, `eyeImage`, `externalSignal`, `timeSync` and `positioning`. If provided, only streams of this type are discovered on the network.</li><li>`timeout`: double, duration for LSL to search for streams. Default 1s.</li></ol>|<ol><li>`streamInfoList`: list of objects containing info about discovered streams.</li></ol>|Discover what TittaLSL streams are available on the network.|
 
 The following method calls are available on a `TittaLSL.Receiver` instance. Note that samples provided by the `consume*()` and `peek*()` functions are almost identical to those provided by their namesakes in `Titta` for a local eye tracker. The only difference is that the samples provided by TittaLSL have two extra fields, `remoteSystemTimeStamp` and `localSystemTimeStamp`. `remoteSystemTimeStamp` is the timestamp as provided by the Tobii SDK on the system where the eye tracker is connected. `localSystemTimeStamp` is the same timestamp, but expressed in the clock of the receiving machine. This local time is computed by using the offset provided by Lab Streaming Layer's `time_correction` function for the stream that the receiver is connected to. See [the Tobii SDK documentation](https://developer.tobiipro.com/commonconcepts.html) for a description of the other fields.
 
 |Call|Inputs|Outputs|Description|
 | --- | --- | --- | --- |
 |`getInfo()`||<ol><li>`info`: object containing info about the remote stream.</li></ol>|Get info about the connected remote stream.|
-|`getType()`||<ol><li>`stream`: a stream indicating what type of data this remote source provides. Possible values: `gaze`, `externalSignal`, `timeSync` and `positioning`.</li></ol>|Get data type provided by the remote stream.|
+|`getType()`||<ol><li>`stream`: a stream indicating what type of data this remote source provides. Possible values: `gaze`, `eyeImage`, `externalSignal`, `timeSync` and `positioning`.</li></ol>|Get data type provided by the remote stream.|
 |`start()`|||Start recording data from this remote stream to buffer.|
 |`isRecording()`||<ol><li>`status`: a boolean indicating whether data of the indicated type is currently being recorded to the buffer.</li></ol>|Check if data from this remote stream is being recorded to buffer.|
 |`consumeN()`|<ol><li>`N`: (optional) number of samples to consume from the start of the buffer. Defaults to all.</li><li>`side`: a string, possible values: `first` and `last`. Indicates from which side of the buffer to consume N samples. Default: `first`.</li></ol>|<ol><li>`data`: struct containing data from the requested buffer, if available. If not available, an empty struct is returned.</li></ol>|Return and remove data from the buffer. See [the Tobii SDK documentation](https://developer.tobiipro.com/commonconcepts.html) for a description of the fields.|

@@ -15,12 +15,14 @@ classdef Sender < TittaLSL.detail.Base
 
         hasGazeStream
         hasEyeOpennessStream
+        hasEyeImageStream
         hasExternalSignalStream
         hasTimeSyncStream
         hasPositioningStream
 
         streamingGaze
         streamingEyeOpenness
+        streamingEyeImage
         streamingExternalSignal
         streamingTimeSync
         streamingPositioning
@@ -74,6 +76,7 @@ classdef Sender < TittaLSL.detail.Base
             if this.initialized
                 this.destroy('gaze');
                 this.destroy('eyeOpenness');
+                this.destroy('eyeImage');
                 this.destroy('externalSignal');
                 this.destroy('timeSync');
                 this.destroy('positioning');
@@ -95,6 +98,9 @@ classdef Sender < TittaLSL.detail.Base
         function state = get.hasEyeOpennessStream(this)
             state = this.hasStream('eyeOpenness');
         end
+        function state = get.hasEyeImageStream(this)
+            state = this.hasStream('eyeImage');
+        end
         function state = get.hasExternalSignalStream(this)
             state = this.hasStream('externalSignal');
         end
@@ -109,6 +115,9 @@ classdef Sender < TittaLSL.detail.Base
         end
         function state = get.streamingEyeOpenness(this)
             state = this.isStreaming('eyeOpenness');
+        end
+        function state = get.streamingEyeImage(this)
+            state = this.isStreaming('eyeImage');
         end
         function state = get.streamingExternalSignal(this)
             state = this.isStreaming('externalSignal');
@@ -131,11 +140,13 @@ classdef Sender < TittaLSL.detail.Base
             end
             name = this.cppmethod('getStreamSourceID',ensureStringIsChar(stream));
         end
-        function success = create(this,stream,doStartSending)
+        function success = create(this,stream,doStartSending,asGif)
             if nargin<2
                 error('TittaLSL::Sender::create: provide stream argument. \nSupported streams are: %s.',this.GetAllStreamsString());
             end
-            if nargin>2 && ~isempty(doStartSending)
+            if nargin>3 && ~isempty(asGif)
+                success = this.cppmethod('create',ensureStringIsChar(stream),logical(doStartSending),logical(asGif));
+            elseif nargin>2 && ~isempty(doStartSending)
                 success = this.cppmethod('create',ensureStringIsChar(stream),logical(doStartSending));
             else
                 success = this.cppmethod('create',ensureStringIsChar(stream));

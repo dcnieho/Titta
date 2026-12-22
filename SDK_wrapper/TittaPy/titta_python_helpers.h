@@ -80,9 +80,7 @@ nanobind::dict dispatch(Titta::Stream stream, F operation)
         else
             return operation.template operator()<typename Source::positioning>();
     case Titta::Stream::EyeImage:
-        if constexpr (std::is_same_v<Source, Titta>)
-            return operation.template operator()<Titta::eyeImage>();
-        break;
+        return operation.template operator()<typename Source::eyeImage>();
     case Titta::Stream::Notification:
         if constexpr (std::is_same_v<Source, Titta>)
             return operation.template operator()<Titta::notification>();
@@ -185,6 +183,36 @@ inline nanobind::ndarray<nanobind::numpy, uint8_t> imageToNumpy(Titta::eyeImage&
     if (image->is_gif)
         return {image->data(), {image->data_size}, owner};
     return {image->data(), {static_cast<size_t>(image->height), static_cast<size_t>(image->width)}, owner};
+}
+
+template<class T, class... Fields>
+void eyeImagesToDict(nanobind::dict& out, std::vector<T>& data_, Fields... fields)
+{
+    // check if all gif, then don't output unneeded fields
+    const bool allGif = titta_python::allEquals(data_, fields..., &Titta::eyeImage::is_gif, true);
+
+    FieldToNpArray<true>(out, data_, "device_time_stamp", fields..., &Titta::eyeImage::device_time_stamp);
+    FieldToNpArray<true>(out, data_, "system_time_stamp", fields..., &Titta::eyeImage::system_time_stamp);
+    FieldToNpArray<true>(out, data_, "region_id"        , fields..., &Titta::eyeImage::region_id);
+    FieldToNpArray<true>(out, data_, "region_top"       , fields..., &Titta::eyeImage::region_top);
+    FieldToNpArray<true>(out, data_, "region_left"      , fields..., &Titta::eyeImage::region_left);
+    if (!allGif)
+    {
+        FieldToNpArray<true>(out, data_, "bits_per_pixel"   , fields..., &Titta::eyeImage::bits_per_pixel);
+        FieldToNpArray<true>(out, data_, "padding_per_pixel", fields..., &Titta::eyeImage::padding_per_pixel);
+    }
+    FieldToNpArray<false>(out, data_, "type"     , fields..., &Titta::eyeImage::type);
+    FieldToNpArray<true> (out, data_, "camera_id", fields..., &Titta::eyeImage::camera_id);
+    FieldToNpArray<true> (out, data_, "is_gif"   , fields..., &Titta::eyeImage::is_gif);
+    nanobind::list images;
+    for (auto& item : data_)
+    {
+        if constexpr (std::is_same_v<T, Titta::eyeImage>)
+            images.append(imageToNumpy(std::move(item)));
+        else
+            images.append(imageToNumpy(std::move(item.eyeImageData)));
+    }
+    out["image"] = images;
 }
 
 inline nanobind::list capabilitiesToList(TobiiResearchCapabilities data_)

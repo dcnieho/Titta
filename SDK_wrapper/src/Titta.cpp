@@ -55,7 +55,7 @@ namespace
     constexpr StreamName streamNames[] = {
         {Titta::Stream::Gaze,         "gaze",           "gaze",            true},
         {Titta::Stream::EyeOpenness,  "eyeOpenness",    "eye_openness",    true},
-        {Titta::Stream::EyeImage,     "eyeImage",       "eye_image",       false},
+        {Titta::Stream::EyeImage,     "eyeImage",       "eye_image",       true},
         {Titta::Stream::ExtSignal,    "externalSignal", "external_signal", true},
         {Titta::Stream::TimeSync,     "timeSync",       "time_sync",       true},
         {Titta::Stream::Positioning,  "positioning",    "positioning",     true},

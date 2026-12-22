@@ -8,6 +8,7 @@
 #include <variant>
 #include <memory>
 #include <thread>
+#include <type_traits>
 #include <tobii_research.h>
 #include <tobii_research_streams.h>
 #pragma comment(lib, "lsl.lib")
@@ -28,6 +29,8 @@
 
 namespace TittaLSL
 {
+    inline constexpr int imageBufferSamples = 32;
+
     //// global SDK functions
     TobiiResearchSDKVersion getTobiiSDKVersion();
     int32_t getLSLVersion();
@@ -44,8 +47,8 @@ namespace TittaLSL
         std::string getStreamSourceID(std::string   stream_, bool snake_case_on_stream_not_found = false) const;
         std::string getStreamSourceID(Titta::Stream stream_) const;
 
-        bool create(std::string   stream_, std::optional<bool> doStartSending_ = std::nullopt, bool snake_case_on_stream_not_found = false);
-        bool create(Titta::Stream stream_, std::optional<bool> doStartSending_ = std::nullopt);
+        bool create(std::string   stream_, std::optional<bool> doStartSending_ = std::nullopt, std::optional<bool> asGif_ = std::nullopt, bool snake_case_on_stream_not_found = false);
+        bool create(Titta::Stream stream_, std::optional<bool> doStartSending_ = std::nullopt, std::optional<bool> asGif_ = std::nullopt);
         bool hasStream(std::string   stream_, bool snake_case_on_stream_not_found = false) const;
         bool hasStream(Titta::Stream stream_) const;
         void start(std::string   stream_, bool snake_case_on_stream_not_found = false);
@@ -75,6 +78,8 @@ namespace TittaLSL
         void pushSample(const Titta::extSignal& sample_);
         void pushSample(const Titta::timeSync& sample_);
         void pushSample(const Titta::positioning& sample_);
+        template<class Frame>
+        static void imageCallback(Frame* frame, void* userData) noexcept;
         // callback registration and deregistration
         void subscribe(Titta::Stream stream_);
         bool unsubscribe(Titta::Stream stream_);
@@ -97,6 +102,8 @@ namespace TittaLSL
         mutable std::array<Outlet, static_cast<size_t>(Titta::Stream::Last)> _outlets;
         std::array<bool, static_cast<size_t>(Titta::Stream::Last)> _registered{};
         std::deque<Titta::gaze> _gazeStaging;
+        bool _imageAsGif = false;
+        std::vector<uint8_t> _imageBuffer;
         bool _includeEyeOpennessInGaze = false;
         TobiiTypes::AsyncError _callbackError;
     };
@@ -109,7 +116,9 @@ namespace TittaLSL
         {
         public:
             Inlet(const lsl::stream_info& streamInfo_) :
-                _lsl_inlet(streamInfo_)
+                _lsl_inlet(std::is_same_v<DataType, LSLTypes::eyeImage>
+                    ? lsl::stream_inlet(streamInfo_, imageBufferSamples, 0, true, transp_bufsize_samples)
+                    : lsl::stream_inlet(streamInfo_))
             {}
 
             lsl::stream_inlet               _lsl_inlet;
@@ -119,11 +128,13 @@ namespace TittaLSL
 
         // short names for very long Tobii data types
         using gaze          = LSLTypes::gaze;       // getType() -> Titta::Stream::Gaze
+        using eyeImage      = LSLTypes::eyeImage;   // getType() -> Titta::Stream::EyeImage
         using extSignal     = LSLTypes::extSignal;  // getType() -> Titta::Stream::ExtSignal
         using timeSync      = LSLTypes::timeSync;   // getType() -> Titta::Stream::TimeSync
         using positioning   = LSLTypes::positioning;// getType() -> Titta::Stream::Positioning
         using AllInlets = std::variant<
             Inlet<gaze>,
+            Inlet<eyeImage>,
             Inlet<extSignal>,
             Inlet<timeSync>,
             Inlet<positioning>

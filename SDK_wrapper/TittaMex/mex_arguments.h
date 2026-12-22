@@ -1,6 +1,6 @@
 #pragma once
 #include "cpp_mex_helpers/include_matlab.h"
-#include "Titta.h"
+#include "Titta/Titta.h"
 #include <memory>
 #include <stdexcept>
 #include <type_traits>

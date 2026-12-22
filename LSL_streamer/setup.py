@@ -24,7 +24,7 @@ def get_extension_def(sdk_version):
     return Extension(
         'TittaLSLPy_v%d' % sdk_version,
         ['../SDK_wrapper/src/Titta.cpp','../SDK_wrapper/src/types.cpp','../SDK_wrapper/src/utils.cpp','src/TittaLSL.cpp','TittaLSLPy/TittaLSLPy.cpp'] + nanobind_sources,
-        depends=['../SDK_wrapper/TittaPy/titta_python_helpers.h'],
+        depends=['../SDK_wrapper/TittaPy/titta_python_helpers.h', 'TittaLSL/eye_image.h', 'TittaLSL/TittaLSL.h'],
         include_dirs=nanobind_include_dirs + [
             '.',
             'deps/include',

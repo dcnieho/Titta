@@ -29,17 +29,6 @@ namespace
 using titta_python::FieldToNpArray;
 using titta_python::TobiiFieldToNpArray;
 
-// eye images
-void outputEyeImages(py::dict& out_, std::vector<Titta::eyeImage>& frames, const std::string& name_)
-{
-    py::list images;
-    for (auto& frame : frames)
-        images.append(titta_python::imageToNumpy(std::move(frame)));
-    out_[name_.c_str()] = images;
-}
-
-
-
 py::dict StructVectorToDict(std::vector<Titta::gaze>&& data_)
 {
     py::dict out;
@@ -59,25 +48,7 @@ py::dict StructVectorToDict(std::vector<Titta::gaze>&& data_)
 py::dict StructVectorToDict(std::vector<Titta::eyeImage>&& data_)
 {
     py::dict out;
-
-    // check if all gif, then don't output unneeded fields
-    const bool allGif = titta_python::allEquals(data_, &Titta::eyeImage::is_gif, true);
-
-    FieldToNpArray<true>(out, data_, "device_time_stamp", &Titta::eyeImage::device_time_stamp);
-    FieldToNpArray<true>(out, data_, "system_time_stamp", &Titta::eyeImage::system_time_stamp);
-    FieldToNpArray<true>(out, data_, "region_id"        , &Titta::eyeImage::region_id);
-    FieldToNpArray<true>(out, data_, "region_top"       , &Titta::eyeImage::region_top);
-    FieldToNpArray<true>(out, data_, "region_left"      , &Titta::eyeImage::region_left);
-    if (!allGif)
-    {
-        FieldToNpArray<true>(out, data_, "bits_per_pixel"   , &Titta::eyeImage::bits_per_pixel);
-        FieldToNpArray<true>(out, data_, "padding_per_pixel", &Titta::eyeImage::padding_per_pixel);
-    }
-    FieldToNpArray<false>(out, data_, "type"     , &Titta::eyeImage::type);
-    FieldToNpArray<true> (out, data_, "camera_id", &Titta::eyeImage::camera_id);
-    FieldToNpArray<true> (out, data_, "is_gif"   , &Titta::eyeImage::is_gif);
-    outputEyeImages(out, data_, "image");
-
+    titta_python::eyeImagesToDict(out, data_);
     return out;
 }
 

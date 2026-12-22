@@ -30,7 +30,15 @@ namespace
 using titta_python::FieldToNpArray;
 using titta_python::TobiiFieldToNpArray;
 
-// eye images
+py::dict StructVectorToDict(std::vector<TittaLSL::Receiver::eyeImage>&& data_)
+{
+    using Image = TittaLSL::Receiver::eyeImage;
+    py::dict out;
+    FieldToNpArray<true>(out, data_, "remote_system_time_stamp", &Image::remoteSystemTimeStamp);
+    FieldToNpArray<true>(out, data_, "local_system_time_stamp", &Image::localSystemTimeStamp);
+    titta_python::eyeImagesToDict(out, data_, &Image::eyeImageData);
+    return out;
+}
 py::dict StructVectorToDict(std::vector<TittaLSL::Receiver::gaze>&& data_)
 {
     py::dict out;
@@ -181,10 +189,10 @@ NB_MODULE(MODULE_NAME, m)
             "stream"_a)
 
         // outlets
-        .def("create", [](TittaLSL::Sender& instance_, std::string stream_, std::optional<bool> doStartSending_) { return instance_.create(std::move(stream_), doStartSending_, true); },
-            "stream"_a, py::arg("do_start_sending") = std::nullopt)
-        .def("create", py::overload_cast<Titta::Stream, std::optional<bool>>(&TittaLSL::Sender::create),
-            "stream"_a, py::arg("do_start_sending") = std::nullopt)
+        .def("create", [](TittaLSL::Sender& instance_, std::string stream_, std::optional<bool> doStartSending_, std::optional<bool> asGif_) { return instance_.create(std::move(stream_), doStartSending_, asGif_, true); },
+            "stream"_a, py::arg("do_start_sending") = std::nullopt, py::arg("as_gif") = std::nullopt)
+        .def("create", py::overload_cast<Titta::Stream, std::optional<bool>, std::optional<bool>>(&TittaLSL::Sender::create),
+            "stream"_a, py::arg("do_start_sending") = std::nullopt, py::arg("as_gif") = std::nullopt)
 
         .def("has_stream", [](const TittaLSL::Sender& instance_, std::string stream_) -> bool { return instance_.hasStream(std::move(stream_), true); },
             "stream"_a)

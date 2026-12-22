@@ -64,7 +64,7 @@
 
 #include "Titta/Titta.h"
 #include "Titta/utils.h"
-#include "Titta/mex_arguments.h"
+#include "TittaMex/mex_arguments.h"
 
 // converting data to matlab. First here user extensions, then include with generic code driving this
 // extend set of function to convert C++ data to matlab
@@ -100,12 +100,14 @@ namespace mxTypes
 
     mxArray* ToMatlab(std::vector<TittaLSL::Receiver::gaze           >          data_);
     mxArray* FieldToMatlab(const std::vector<TittaLSL::Receiver::gaze>&         data_, bool rowVector_, TobiiTypes::eyeData Titta::gaze::* field_);
+    mxArray* ToMatlab(std::vector<TittaLSL::Receiver::eyeImage       >          data_);
     mxArray* ToMatlab(std::vector<TittaLSL::Receiver::extSignal      >          data_);
     mxArray* ToMatlab(std::vector<TittaLSL::Receiver::timeSync       >          data_);
     mxArray* ToMatlab(std::vector<TittaLSL::Receiver::positioning    >          data_);
     mxArray* FieldToMatlab(const std::vector<TittaLSL::Receiver::positioning>&  data_, bool rowVector_, TobiiResearchEyeUserPositionGuide TobiiResearchUserPositionGuide::* field_);
 }
 #include "cpp_mex_helpers/mex_type_utils.h"
+#include "TittaMex/mex_eye_images.h"
 
 namespace {
     enum class ExportedType
@@ -481,7 +483,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 const auto doStartSending = args.optional<bool>(3);
 
                                 const auto bufferCstr = titta_mex::string(prhs_[2]);
-                                plhs_[0] = mxCreateLogicalScalar(senderInstance->create(bufferCstr, doStartSending));
+                                plhs_[0] = mxCreateLogicalScalar(senderInstance->create(bufferCstr, doStartSending, args.optional<bool>(4)));
                                 return;
                             }
                             case Action::HasStream:
@@ -582,6 +584,9 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 case Titta::Stream::Gaze:
                                     plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeN<TittaLSL::Receiver::gaze>(nSamp, side));
                                     return;
+                                case Titta::Stream::EyeImage:
+                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeN<TittaLSL::Receiver::eyeImage>(nSamp, side));
+                                    return;
                                 case Titta::Stream::ExtSignal:
                                     plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeN<TittaLSL::Receiver::extSignal>(nSamp, side));
                                     return;
@@ -606,6 +611,9 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 case Titta::Stream::EyeOpenness:
                                     plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeTimeRange<TittaLSL::Receiver::gaze>(timeStart, timeEnd, timeIsLocalTime));
                                     return;
+                                case Titta::Stream::EyeImage:
+                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeTimeRange<TittaLSL::Receiver::eyeImage>(timeStart, timeEnd, timeIsLocalTime));
+                                    return;
                                 case Titta::Stream::ExtSignal:
                                     plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeTimeRange<TittaLSL::Receiver::extSignal>(timeStart, timeEnd, timeIsLocalTime));
                                     return;
@@ -628,6 +636,9 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 case Titta::Stream::Gaze:
                                 case Titta::Stream::EyeOpenness:
                                     plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekN<TittaLSL::Receiver::gaze>(nSamp, side));
+                                    return;
+                                case Titta::Stream::EyeImage:
+                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekN<TittaLSL::Receiver::eyeImage>(nSamp, side));
                                     return;
                                 case Titta::Stream::ExtSignal:
                                     plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekN<TittaLSL::Receiver::extSignal>(nSamp, side));
@@ -652,6 +663,9 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 case Titta::Stream::Gaze:
                                 case Titta::Stream::EyeOpenness:
                                     plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekTimeRange<TittaLSL::Receiver::gaze>(timeStart, timeEnd, timeIsLocalTime));
+                                    return;
+                                case Titta::Stream::EyeImage:
+                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekTimeRange<TittaLSL::Receiver::eyeImage>(timeStart, timeEnd, timeIsLocalTime));
                                     return;
                                 case Titta::Stream::ExtSignal:
                                     plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekTimeRange<TittaLSL::Receiver::extSignal>(timeStart, timeEnd, timeIsLocalTime));
@@ -866,6 +880,10 @@ namespace mxTypes
         return ToMatlab(Titta::streamToString(data_));
     }
 
+    mxArray* ToMatlab(std::vector<TittaLSL::Receiver::eyeImage> data_)
+    {
+        return imagesToMatlab(data_, &TittaLSL::Receiver::eyeImage::eyeImageData);
+    }
     mxArray* ToMatlab(std::vector<TittaLSL::Receiver::gaze> data_)
     {
         const char* fieldNames[] = {"remoteSystemTimeStamp","localSystemTimeStamp","deviceTimeStamp","systemTimeStamp","left","right"};

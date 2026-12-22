@@ -65,7 +65,7 @@
 
 #include "Titta/Titta.h"
 #include "Titta/utils.h"
-#include "Titta/mex_arguments.h"
+#include "TittaMex/mex_arguments.h"
 
 // converting data to matlab. First here user extensions, then include with generic code driving this
 // extend set of function to convert C++ data to matlab
@@ -124,6 +124,7 @@ namespace mxTypes
     mxArray* FieldToMatlab(std::vector<TobiiResearchCalibrationSample>  data_, bool rowVector_, TobiiResearchCalibrationEyeData TobiiResearchCalibrationSample::* field_);
 }
 #include "cpp_mex_helpers/mex_type_utils.h"
+#include "TittaMex/mex_eye_images.h"
 
 namespace {
     using ClassType         = Titta;
@@ -1011,46 +1012,6 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
 // helpers
 namespace
 {
-    template <typename S, typename T, typename R>
-    bool allEquals(const std::vector<S>& data_, T S::* field_, const R& ref_)
-    {
-        for (auto &frame : data_)
-            if (frame.*field_ != ref_)
-                return false;
-        return true;
-    }
-
-    mxArray* eyeImagesToMatlab(const std::vector<Titta::eyeImage>& data_)
-    {
-        if (data_.empty())
-            return mxCreateDoubleMatrix(0, 0, mxREAL);
-
-        const auto& first = data_.front();
-        bool same = true;
-        for (const auto& frame : data_)
-        {
-            frame.validateLayout();
-            same = same && frame.is_gif == first.is_gif && frame.width == first.width &&
-                frame.height == first.height && frame.data_size == first.data_size;
-        }
-        auto* out = same
-            ? mxCreateUninitNumericMatrix(first.data_size, data_.size(), mxUINT8_CLASS, mxREAL)
-            : mxCreateCellMatrix(1, data_.size());
-        for (size_t i = 0; i < data_.size(); ++i)
-        {
-            const auto& frame = data_[i];
-            auto* target = same ? out : mxCreateUninitNumericMatrix(1, frame.data_size, mxUINT8_CLASS, mxREAL);
-            if (frame.data_size)
-            {
-                auto* storage = static_cast<uint8_t*>(mxGetData(target));
-                std::memcpy(storage + (same ? i * first.data_size : 0), frame.data(), frame.data_size);
-            }
-            if (!same)
-                mxSetCell(out, i, target);
-        }
-        return out;
-    }
-
     std::string TobiiResearchCalibrationEyeValidityToString(TobiiResearchCalibrationEyeValidity data_)
     {
         switch (data_)
@@ -1252,42 +1213,7 @@ namespace mxTypes
 
     mxArray* ToMatlab(std::vector<Titta::eyeImage> data_)
     {
-        // check if all gif, then don't output unneeded fields
-        bool allGif = allEquals(data_, &Titta::eyeImage::is_gif, true);
-
-        // fieldnames for all structs
-        mxArray* out;
-        if (allGif)
-        {
-            const char* fieldNames[] = {"deviceTimeStamp","systemTimeStamp","regionID","regionTop","regionLeft","type","cameraID","isGif","image"};
-            out = mxCreateStructMatrix(1, 1, static_cast<int>(std::size(fieldNames)), fieldNames);
-        }
-        else
-        {
-            const char* fieldNames[] = {"deviceTimeStamp","systemTimeStamp","regionID","regionTop","regionLeft","bitsPerPixel","paddingPerPixel","width","height","type","cameraID","isGif","image"};
-            out = mxCreateStructMatrix(1, 1, static_cast<int>(std::size(fieldNames)), fieldNames);
-        }
-
-        // all simple fields
-        mxSetFieldByNumber(out, 0, 0, FieldToMatlab(data_, true, &Titta::eyeImage::device_time_stamp));
-        mxSetFieldByNumber(out, 0, 1, FieldToMatlab(data_, true, &Titta::eyeImage::system_time_stamp));
-        mxSetFieldByNumber(out, 0, 2, FieldToMatlab(data_, true, &Titta::eyeImage::region_id, 0.));             // 0. causes values to be stored as double
-        mxSetFieldByNumber(out, 0, 3, FieldToMatlab(data_, true, &Titta::eyeImage::region_top, 0.));            // 0. causes values to be stored as double
-        mxSetFieldByNumber(out, 0, 4, FieldToMatlab(data_, true, &Titta::eyeImage::region_left, 0.));           // 0. causes values to be stored as double
-        if (!allGif)
-        {
-            mxSetFieldByNumber(out, 0, 5, FieldToMatlab(data_, true, &Titta::eyeImage::bits_per_pixel, 0.));    // 0. causes values to be stored as double
-            mxSetFieldByNumber(out, 0, 6, FieldToMatlab(data_, true, &Titta::eyeImage::padding_per_pixel, 0.)); // 0. causes values to be stored as double
-            mxSetFieldByNumber(out, 0, 7, FieldToMatlab(data_, true, &Titta::eyeImage::width, 0.));             // 0. causes values to be stored as double
-            mxSetFieldByNumber(out, 0, 8, FieldToMatlab(data_, true, &Titta::eyeImage::height, 0.));            // 0. causes values to be stored as double
-        }
-        int off = 4 * (!allGif);
-        mxSetFieldByNumber(out, 0, 5 + off, FieldToMatlab(data_, true, &Titta::eyeImage::type, [](auto in_) {return TobiiResearchEyeImageToString(in_);}));
-        mxSetFieldByNumber(out, 0, 6 + off, FieldToMatlab(data_, true, &Titta::eyeImage::camera_id, 0.));       // 0. causes values to be stored as double
-        mxSetFieldByNumber(out, 0, 7 + off, FieldToMatlab(data_, true, &Titta::eyeImage::is_gif));
-        mxSetFieldByNumber(out, 0, 8 + off, eyeImagesToMatlab(data_));
-
-        return out;
+        return imagesToMatlab(data_);
     }
 
     mxArray* ToMatlab(std::vector<Titta::extSignal> data_)
