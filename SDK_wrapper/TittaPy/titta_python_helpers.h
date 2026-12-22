@@ -101,7 +101,7 @@ void FieldToNpArray(nanobind::dict& out_, const std::vector<V>& data_, const std
 
     if constexpr (UseArray)
     {
-        auto storage = std::make_unique<U[]>(nElem);
+        auto storage = std::make_unique_for_overwrite<U[]>(nElem);
         size_t index = 0;
         for (auto&& item : data_)
             storage[index++] = nested_field::getWrapper(item, fields_...);
