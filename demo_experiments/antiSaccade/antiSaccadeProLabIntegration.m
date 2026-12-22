@@ -349,6 +349,14 @@ try
             TalkToProLabInstance.sendStimulusEvent(blankID,[0 0 sv.scr.rect],data.trials(p).targetOffsetT,[]);
         end
         
+        if data.trials(p).qTraining && sv.practiceFeedback.enabled && ~sv.proLab.doDryRun
+            feedback = showPracticeFeedback(EThndl,wpnt,sv,data.trials(p));
+            data.trials(p).feedback = feedback;
+            clearTime = feedback.offset;
+            TalkToProLabInstance.sendCustomEvent(feedback.onset,'PracticeFeedback',feedback.result);
+            TalkToProLabInstance.sendCustomEvent(feedback.offset,'PracticeFeedbackEnd','');
+        end
+
         % break if after last of block and not training.
         if data.trials(p).qLastOfBlock && ~data.trials(p).qTraining && p~=length(data.trials) && ~sv.proLab.doDryRun
             TalkToProLabInstance.flushEvents(); % send the completed block before the break countdown

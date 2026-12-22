@@ -42,7 +42,8 @@ if 0
 end
 
 % load all AOIs
-AOI     = loadAllAOIFolders(dirs.AOIs,'png');    % AOI is struct met alle gegevens van de AOI masks
+maskThreshold = .8; % normalized intensity, strictly greater is inside
+AOI     = loadAllAOIFolders(dirs.AOIs,'png',[],[],maskThreshold);    % AOI is struct met alle gegevens van de AOI masks
 AOInms  = {AOI.name};
 
 % per subject, per trial, read data and see which AOIs fixations are in, if

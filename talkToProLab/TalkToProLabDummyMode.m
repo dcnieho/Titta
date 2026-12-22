@@ -97,6 +97,27 @@ classdef TalkToProLabDummyMode < handle
         function disconnect(~)
         end
         
+        function version = getApiVersion(~,~)
+            version = '1.0';
+        end
+
+        function info = getProjectInfo(this)
+            info = struct('project_id',this.projectID,'project_name','dummy');
+        end
+
+        function participants = listParticipants(~)
+            participants = struct('participant_name',{},'participant_id',{});
+        end
+
+        function [participantID,info] = findParticipant(this,~)
+            participantID = '';
+            info = this.listParticipants();
+        end
+
+        function media = listMedia(~)
+            media = {};
+        end
+
         function participantID = createParticipant(~,~,~)
             participantID = 'fake_participant_id';
         end

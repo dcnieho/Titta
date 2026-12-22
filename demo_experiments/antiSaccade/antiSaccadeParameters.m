@@ -52,6 +52,15 @@ calViz                      = AnimatedCalibrationDisplay();
 calViz.bgColor              = sv.bgclr;
 sv.ET.settings.cal.drawFunction = @calViz.doDraw;
 
+% Feedback is shown only after practice targets. Score the first sustained
+% horizontal response reaching this fraction of the target eccentricity.
+sv.practiceFeedback.enabled      = true;
+sv.practiceFeedback.showScanpath = true;
+sv.practiceFeedback.showResult   = true;
+sv.practiceFeedback.waitForKey   = true;
+sv.practiceFeedback.threshold    = .5;
+sv.practiceFeedback.holdMs       = 50;
+
 % task parameters, either in brief demo mode or with all defaults as per
 % the protocol recommended by Antoniades et al. (2013)
 if doDemo

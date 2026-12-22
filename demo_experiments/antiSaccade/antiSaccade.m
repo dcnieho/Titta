@@ -186,6 +186,12 @@ try
         clearTime = data.trials(p).targetOffsetT;
         EThndl.sendMessage(sprintf('TARGET OFF %d (%d %d)',p,round(pos)),clearTime);
         
+        if data.trials(p).qTraining && sv.practiceFeedback.enabled
+            feedback = showPracticeFeedback(EThndl,wpnt,sv,data.trials(p));
+            data.trials(p).feedback = feedback;
+            clearTime = feedback.offset;
+        end
+
         % break if after last of block and not training.
         if data.trials(p).qLastOfBlock && ~data.trials(p).qTraining && p~=length(data.trials)
             EThndl.sendMessage('BREAK START');

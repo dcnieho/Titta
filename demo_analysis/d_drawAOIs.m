@@ -37,7 +37,8 @@ if ~isdir(dirs.out) %#ok<ISDIR>
 end
 
 % see for which stimuli we have AOIs
-AOIs    = loadAllAOIFolders(dirs.AOIs,'png');
+maskThreshold = .8; % normalized intensity, strictly greater is inside
+AOIs    = loadAllAOIFolders(dirs.AOIs,'png',[],[],maskThreshold);
 
 for f=1:length(AOIs)
     img     = imread(fullfile(dirs.stims, AOIs(f).name));

@@ -26,6 +26,13 @@ originalPath = path;
 addpath(genpath(dirs.funclib));
 
 
+% For unattended PNG export set doShow=false and doSave=true.
+doShow = true;
+doSave = false;
+doPause = true;
+dirs.plots = fullfile(myDir,'results','diagnostics');
+if doSave && ~isfolder(dirs.plots), mkdir(dirs.plots); end
+
 %%% get all trials, parse into subject and stimulus
 [files,nfiles]  = FileFromFolder(dirs.fix,[],'mat');
 files           = parseFileNames(files);
@@ -61,6 +68,7 @@ for p=1:nfiles
     qWhich= strcmp({fInfo.name},what{1});
     
     % load img, if only one
+    img = struct();
     if ~~exist(fullfile(dirs.AOImasks,what{1}),'file')
         img.data = imread(fullfile(dirs.AOImasks,what{1}));
     elseif isfile(fullfile(dirs.stims,what{1}))
@@ -79,14 +87,17 @@ for p=1:nfiles
     
     % plot
     if ~ishghandle(fhndl)
-        fhndl = figure('Units','normalized','Position',[0 0 1 1]);  % make fullscreen figure
+        fhndl = figure('Visible','off','Units','normalized','Position',[0 0 1 1]);  % make fullscreen figure
     else
-        figure(fhndl);
+        set(groot,'CurrentFigure',fhndl);
         clf;
     end
-    set(fhndl,'Visible','on');  % assert visibility to bring window to front again after keypress
+    if doShow, figure(fhndl); end  % assert visibility to bring window to front again after keypress
     drawFix(dat,dat.fix,[dat.I2MCopt.xres dat.I2MCopt.yres],img,[dat.I2MCopt.missingx dat.I2MCopt.missingy],sprintf('subj %s, trial %03d, stim: %s',files(p).subj,files(p).runnr,what{1}));
-    pause
+    if doSave
+        print(fhndl,fullfile(dirs.plots,[files(p).fname '.png']),'-dpng','-r120','-noui');
+    end
+    if doShow && doPause, pause; end
     if ~ishghandle(fhndl)
         break;
     end

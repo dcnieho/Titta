@@ -167,7 +167,10 @@ axis([0 res(1) 0 res(2)]);
 
 % add button enabling hiding of (part of) plots. hidable is index
 % into plots indicating which should be hidable
-if ~isempty(hidable)
+if ~isempty(hidable) && strcmp(get(gcf,'Visible'),'off')
+    % Batch exports use the initial fixation view without UI controls.
+    hndls{hidable{1}}.Visible = 'off';
+elseif ~isempty(hidable)
     % toggle button raw data
     b=uicontrol(...
         'Style','pushbutton',...
@@ -175,7 +178,7 @@ if ~isempty(hidable)
         'Units','Normalized',...
         'Position',[sum(pos([1 3]))+.01 sum(pos([2 4]))-.1 .04 .04],...
         'Callback',@(but,~,~) toggleVisible(but,hndls{hidable{1}},hidable{2}));% initial state, I2MC shown
-toggleVisible(b,hndls{hidable{1}},hidable{2});
+    toggleVisible(b,hndls{hidable{1}},hidable{2});
 end
 
 % prepare output

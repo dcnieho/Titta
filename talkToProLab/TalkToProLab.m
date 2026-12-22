@@ -78,31 +78,28 @@ classdef TalkToProLab < handle
             
             % for each, check API semver major version
             % 1. clock service
-            this.clientClock.send(struct('operation','GetApiVersion'));
-            resp    = waitForResponse(this.clientClock,'GetApiVersion');
-            fprintf('TalkToProLab: using clock API version %s\n',resp.version);
-            vers    = sscanf(resp.version,'%d.%d').';
+            apiVersion = this.getApiVersion('clock');
+            fprintf('TalkToProLab: using clock API version %s\n',apiVersion);
+            vers    = sscanf(apiVersion,'%d.%d').';
             expected= 1;
             if vers(1)~=expected
-                warning('TalkToProLab is compatible with Tobii Pro Lab''s clock API version 1.0, your Lab software provides version %s. If the code does not crash, check carefully that it works correctly',resp.version);
+                warning('TalkToProLab is compatible with Tobii Pro Lab''s clock API version 1.0, your Lab software provides version %s. If the code does not crash, check carefully that it works correctly',apiVersion);
             end
             % 2. project service
-            this.clientProject.send(struct('operation','GetApiVersion'));
-            resp    = waitForResponse(this.clientProject,'GetApiVersion');
-            fprintf('TalkToProLab: using project API version %s\n',resp.version);
-            vers    = sscanf(resp.version,'%d.%d').';
+            apiVersion = this.getApiVersion('project');
+            fprintf('TalkToProLab: using project API version %s\n',apiVersion);
+            vers    = sscanf(apiVersion,'%d.%d').';
             expected= 1;
             if vers(1)~=expected
-                warning('TalkToProLab is compatible with Tobii Pro Lab''s project API version 1.0, your Lab software provides version %s. If the code does not crash, check carefully that it works correctly',resp.version);
+                warning('TalkToProLab is compatible with Tobii Pro Lab''s project API version 1.0, your Lab software provides version %s. If the code does not crash, check carefully that it works correctly',apiVersion);
             end
             % 3. external presenter service
-            this.clientEP.send(struct('operation','GetApiVersion'));
-            resp    = waitForResponse(this.clientEP,'GetApiVersion');
-            fprintf('TalkToProLab: using external presenter API version %s\n',resp.version);
-            vers    = sscanf(resp.version,'%d.%d').';
+            apiVersion = this.getApiVersion('externalPresenter');
+            fprintf('TalkToProLab: using external presenter API version %s\n',apiVersion);
+            vers    = sscanf(apiVersion,'%d.%d').';
             expected= 1;
             if vers(1)~=expected
-                warning('TalkToProLab is compatible with Tobii Pro Lab''s external presenter API version 1.0, your Lab software provides version %s. If the code does not crash, check carefully that it works correctly',resp.version);
+                warning('TalkToProLab is compatible with Tobii Pro Lab''s external presenter API version 1.0, your Lab software provides version %s. If the code does not crash, check carefully that it works correctly',apiVersion);
             end
             
             % check sync between local clock and the Pro Lab clock
@@ -144,8 +141,7 @@ classdef TalkToProLab < handle
             end
             
             % get info about opened project
-            this.clientProject.send(struct('operation','GetProjectInfo'));
-            resp = waitForResponse(this.clientProject,'GetProjectInfo');
+            resp = this.getProjectInfo();
             assert(strcmp(resp.project_name,expectedProject),'TalkToProLab: You indicated that project ''%s'' should be open in Tobii Pro Lab, but instead project ''%s'' seems to be open',expectedProject,resp.project_name)
             this.projectID = resp.project_id;
             fprintf('TalkToProLab: Connected to Tobii Pro Lab, currently opened project is ''%s'' (%s)\n',resp.project_name,resp.project_id);
@@ -175,25 +171,61 @@ classdef TalkToProLab < handle
             end
         end
         
+        function version = getApiVersion(this,service)
+            % Query one service. Defaults to the clock service.
+            if nargin<2, service = 'clock'; end
+            switch lower(service)
+                case 'clock'
+                    client = this.clientClock;
+                case 'project'
+                    client = this.clientProject;
+                case 'externalpresenter'
+                    client = this.clientEP;
+                otherwise
+                    error('TalkToProLab:Service','Unknown service %s',service)
+            end
+            client.send(struct('operation','GetApiVersion'));
+            resp = waitForResponse(client,'GetApiVersion');
+            version = resp.version;
+        end
+
+        function info = getProjectInfo(this)
+            this.clientProject.send(struct('operation','GetProjectInfo'));
+            info = waitForResponse(this.clientProject,'GetProjectInfo');
+        end
+
+        function participants = listParticipants(this)
+            this.clientProject.send(struct('operation','ListParticipants'));
+            resp = waitForResponse(this.clientProject,'ListParticipants');
+            participants = resp.participant_list;
+            if isempty(participants)
+                participants = struct('participant_name',{},'participant_id',{});
+            end
+        end
+
+        function [participantID,info] = findParticipant(this,name)
+            % Look up a participant without changing the recording participant.
+            participants = this.listParticipants();
+            info = participants(strcmp({participants.participant_name},name));
+            participantID = '';
+            if ~isempty(info), participantID = info(1).participant_id; end
+        end
+
+        function media = listMedia(this)
+            % Media of different types can have different fields.
+            this.clientProject.send(struct('operation','ListMedia'));
+            resp = waitForResponse(this.clientProject,'ListMedia');
+            media = resp.media_list;
+            if ~iscell(media), media = num2cell(media); end
+        end
+
         function participantID = createParticipant(this,name,allowExisting)
             if nargin<3 || isempty(allowExisting)
                 allowExisting = false;
             end
-            % get list of existing participants, see if one with name
-            % already exists
-            this.clientProject.send(struct('operation','ListParticipants'));
-            resp    = waitForResponse(this.clientProject,'ListParticipants');
-            names   = {};
-            if ~isempty(resp.participant_list)
-                names   = {resp.participant_list.participant_name};
-            end
-            qPart   = strcmp(names,name);
-            assert(~any(qPart)||allowExisting,'TalkToProLab: createParticipant: Participant with name ''%s'' already exists',name)
-            
-            if any(qPart)
-                % use existing
-                participantID   = resp.participant_list(qPart).participant_id;
-            else
+            participantID = this.findParticipant(name);
+            assert(isempty(participantID)||allowExisting,'TalkToProLab: createParticipant: Participant with name ''%s'' already exists',name)
+            if isempty(participantID)
                 % make new
                 this.clientProject.send(struct('operation','AddParticipant','participant_name',name));
                 resp            = waitForResponse(this.clientProject,'AddParticipant');
@@ -208,20 +240,11 @@ classdef TalkToProLab < handle
             end
             mediaID     = '';   % empty means no media with that name was found
             mediaInfo   = [];
-            this.clientProject.send(struct('operation','ListMedia'));
-            resp = waitForResponse(this.clientProject,'ListMedia');
-            if ~isempty(resp.media_list)
-                if ~iscell(resp.media_list)
-                    resp.media_list = num2cell(resp.media_list);
-                end
-                names   = cellfun(@(x) x.media_name,resp.media_list,'uni',false);
-                qMedia  = strcmp(names,name);
-                if any(qMedia)
-                    mediaID     = resp.media_list{qMedia}.media_id; % for convenience, provide direct mediaID output
-                    mediaInfo   = resp.media_list{qMedia};
-                elseif throwWhenNotFound
-                    error('TalkToProLab: findMedia: Media with the name ''%s'' was not found in the project that is open in Pro Lab. Use TalkToProLab.uploadMedia to upload media with that name.',name)
-                end
+            media = this.listMedia();
+            idx = find(cellfun(@(item) strcmp(item.media_name,name),media),1);
+            if ~isempty(idx)
+                mediaInfo = media{idx};
+                mediaID = mediaInfo.media_id;
             elseif throwWhenNotFound
                 error('TalkToProLab: findMedia: Media with the name ''%s'' was not found in the project that is open in Pro Lab. Use TalkToProLab.uploadMedia to upload media with that name.',name)
             end

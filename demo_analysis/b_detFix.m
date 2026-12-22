@@ -51,7 +51,7 @@ end
 
 % create textfile and open for writing fixations
 fid = fopen(fullfile(dirs.out,'allfixations.txt'),'w');
-fprintf(fid,'Subject\tRunNr\tFixStart\tFixEnd\tFixDur\tXPos\tYPos\tRMSxy\tBCEA\tFixRangeX\tFixRangeY\n');
+fprintf(fid,'Subject\tRunNr\tFixStart\tFixEnd\tFixDur\tXPos\tYPos\tRMSxy\tBCEA\tFixRangeX\tFixRangeY\tStimulus\tStartSample\tEndSample\tFlankDataLoss\tFracInterpolated\tCutoff\n');
 
 lastRead= '';
 for p=1:nfiles
@@ -81,7 +81,7 @@ for p=1:nfiles
     opt.missingy      = nan;
     opt.scrSz         = [sess.geometry.displayArea.width sess.geometry.displayArea.height]/10;  % mm -> cm
     opt.disttoscreen  = disttoscreen;
-    opt.freq          = sess.settings.freq;
+    opt.freq          = trialFrequency(sess);
     if opt.freq>120
         opt.downsamples   = [2 5 10];
         opt.chebyOrder    = 8;
@@ -92,12 +92,6 @@ for p=1:nfiles
         % 90 Hz, 60 Hz, 30 Hz
         opt.downsampFilter= false;
         opt.downsamples   = [2 3];
-    end
-    if strcmp(sess.systemInfo.model,'X2-30_Compact')
-        if sess.settings.freq==40
-            % for some weird reason the X2-30 reports 40Hz even though it is 30
-            opt.freq = 30;
-        end
     end
     if opt.freq==30
         warning('Be careful about using I2MC with data that is only 30 Hz. In a brief test, this did not appear to work well with the settings in this file.')
@@ -126,8 +120,18 @@ for p=1:nfiles
     save(fullfile(dirs.fix,[files(p).fname '.mat']),'dat');
     
     % also store to text file
+    % Optional diagnostics vary across I2MC releases. A scalar cutoff
+    % applies to all fixations in the trial.
+    extra = nan(numel(fix.start),3);
+    fields = {'flankdataloss','fracinterped','cutoff'};
+    for k=1:numel(fields)
+        if isfield(fix,fields{k}) && ~isempty(fix.(fields{k}))
+            v = fix.(fields{k});
+            extra(:,k) = v(:);
+        end
+    end
     for f=1:numel(fix.start)
-        fprintf(fid,'%s\t%d\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\n',files(p).subj, files(p).runnr, [fix.startT(f) fix.endT(f) fix.dur(f) fix.xpos(f) fix.ypos(f) fix.RMSxy(f), fix.BCEA(f), fix.fixRangeX(f), fix.fixRangeY(f)]);
+        fprintf(fid,'%s\t%d\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%s\t%d\t%d\t%g\t%g\t%g\n',files(p).subj, files(p).runnr, [fix.startT(f) fix.endT(f) fix.dur(f) fix.xpos(f) fix.ypos(f) fix.RMSxy(f), fix.BCEA(f), fix.fixRangeX(f), fix.fixRangeY(f)],what{1},fix.start(f),fix.end(f),extra(f,:));
     end
 end
 fclose(fid);

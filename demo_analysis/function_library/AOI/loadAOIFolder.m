@@ -1,13 +1,16 @@
-function [AOI] = loadAOIFolder(stimdir,ext,includeList)
+function [AOI] = loadAOIFolder(stimdir,ext,includeList,threshold)
 % [AOI] = loadAOIFolder(stimdir)
 %
 % Reads all AOI images and turns them into boolean masks
 
+% A pixel belongs to the AOI when its normalized intensity exceeds threshold.
+if nargin<4 || isempty(threshold), threshold = .8; end
+validateattributes(threshold,{'numeric'},{'scalar','real','>=',0,'<',1})
 extrain = {};
 if nargin>1 && ~isempty(ext)
     extrain = {'ssilent',ext};
 end
-if nargin>2 && ~iscell(includeList)
+if nargin>2 && ~isempty(includeList) && ~iscell(includeList)
     includeList = {includeList};
 end
 
@@ -39,14 +42,14 @@ for q=length(AOIpl):-1:1
         a = imread(AOIplnaam);
     end
     % convert to double
-    if isa(a,'uint8')
-        a = double(a)/255;
+    if isinteger(a)
+        a = double(a)/double(intmax(class(a)));
     end
     % now convert to bool mask
     AOI(q).bool     = a;
     AOI(q).bool     = AOI(q).bool(:,:,1);
     if ~islogical(AOI(q).bool)
-        AOI(q).bool = AOI(q).bool > .8;                     % everything above .8 is counted as white, rest is black
+        AOI(q).bool = AOI(q).bool > threshold;
     end
     
     AOI(q).name     = AOIpl(q).fname;                       % AOI name
