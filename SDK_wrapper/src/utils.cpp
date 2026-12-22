@@ -289,6 +289,9 @@ namespace
 #if TOBII_SDK_MAJOR_VERSION==2
             case TOBII_RESEARCH_NOTIFICATION_STREAM_BUFFER_OVERFLOW:
                 return TobiiResearchNotificationTypeInfo{"TOBII_RESEARCH_NOTIFICATION_STREAM_BUFFER_OVERFLOW", static_cast<int>(TOBII_RESEARCH_NOTIFICATION_STREAM_BUFFER_OVERFLOW), "Indicates that a stream buffer overflow has occured"};
+#else
+            case TOBII_RESEARCH_NOTIFICATION_TRACK_BOX_CHANGED:
+                return TobiiResearchNotificationTypeInfo{"TOBII_RESEARCH_NOTIFICATION_TRACK_BOX_CHANGED", static_cast<int>(TOBII_RESEARCH_NOTIFICATION_TRACK_BOX_CHANGED), "Indicates that the track box has changed"};
 #endif
             case TOBII_RESEARCH_NOTIFICATION_UNKNOWN:
                 return TobiiResearchNotificationTypeInfo{"TOBII_RESEARCH_NOTIFICATION_UNKNOWN", static_cast<int>(TOBII_RESEARCH_NOTIFICATION_UNKNOWN), " "};

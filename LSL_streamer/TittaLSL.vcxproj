@@ -114,7 +114,9 @@
     <ClInclude Include="deps\include\lsl_c.h" />
     <ClInclude Include="deps\include\lsl_cpp.h" />
     <ClInclude Include="TittaLSL\TittaLSL.h" />
+    <ClInclude Include="TittaLSL\binary.h" />
     <ClInclude Include="TittaLSL\eye_image.h" />
+    <ClInclude Include="TittaLSL\notification.h" />
     <ClInclude Include="TittaLSL\types.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

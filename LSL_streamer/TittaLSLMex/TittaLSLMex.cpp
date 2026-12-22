@@ -108,6 +108,7 @@ namespace mxTypes
 }
 #include "cpp_mex_helpers/mex_type_utils.h"
 #include "TittaMex/mex_eye_images.h"
+#include "TittaMex/mex_notifications.h"
 
 namespace {
     enum class ExportedType
@@ -443,13 +444,13 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                     {
                         const bool snakeCase = args.logical(2);
 
-                        plhs_[0] = mxTypes::ToMatlab(Titta::getAllStreamsString(quoteChar, snakeCase, true));
+                        plhs_[0] = mxTypes::ToMatlab(Titta::getAllStreamsString(quoteChar, snakeCase));
                     }
                     else
-                        plhs_[0] = mxTypes::ToMatlab(Titta::getAllStreamsString(quoteChar, false, true));
+                        plhs_[0] = mxTypes::ToMatlab(Titta::getAllStreamsString(quoteChar));
                 }
                 else
-                    plhs_[0] = mxTypes::ToMatlab(Titta::getAllStreamsString("\"", false, true));
+                    plhs_[0] = mxTypes::ToMatlab(Titta::getAllStreamsString());
                 return;
             }
         default:
@@ -469,7 +470,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                             case Action::GetStreamSourceID:
                             {
                                 if (nrhs_ < 3 || !mxIsChar(prhs_[2]))
-                                    throw std::string("getStreamSourceID: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'", false, true) + ").");
+                                    throw std::string("getStreamSourceID: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'") + ").");
 
                                 const auto bufferCstr = titta_mex::string(prhs_[2]);
                                 plhs_[0] = mxTypes::ToMatlab(senderInstance->getStreamSourceID(bufferCstr));
@@ -478,7 +479,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                             case Action::Create:
                             {
                                 if (nrhs_ < 3 || !mxIsChar(prhs_[2]))
-                                    throw std::string("create: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'", false, true) + ").");
+                                    throw std::string("create: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'") + ").");
 
                                 const auto doStartSending = args.optional<bool>(3);
 
@@ -489,7 +490,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                             case Action::HasStream:
                             {
                                 if (nrhs_ < 3 || !mxIsChar(prhs_[2]))
-                                    throw std::string("hasStream: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'", false, true) + ").");
+                                    throw std::string("hasStream: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'") + ").");
 
                                 const auto bufferCstr = titta_mex::string(prhs_[2]);
                                 plhs_[0] = mxCreateLogicalScalar(senderInstance->hasStream(bufferCstr));
@@ -498,7 +499,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                             case Action::Start:
                             {
                                 if (nrhs_ < 3 || !mxIsChar(prhs_[2]))
-                                    throw std::string("start: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'", false, true) + ").");
+                                    throw std::string("start: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'") + ").");
 
                                 const auto bufferCstr = titta_mex::string(prhs_[2]);
                                 senderInstance->start(bufferCstr);
@@ -513,7 +514,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                             case Action::IsStreaming:
                             {
                                 if (nrhs_ < 3 || !mxIsChar(prhs_[2]))
-                                    throw std::string("isStreaming: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'", false, true) + ").");
+                                    throw std::string("isStreaming: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'") + ").");
 
                                 const auto bufferCstr = titta_mex::string(prhs_[2]);
                                 plhs_[0] = mxCreateLogicalScalar(senderInstance->isStreaming(bufferCstr));
@@ -522,7 +523,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                             case Action::Stop:
                             {
                                 if (nrhs_ < 3 || !mxIsChar(prhs_[2]))
-                                    throw std::string("stop: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'", false, true) + ").");
+                                    throw std::string("stop: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'") + ").");
 
                                 const auto bufferCstr = titta_mex::string(prhs_[2]);
                                 senderInstance->stop(bufferCstr);
@@ -531,7 +532,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                             case Action::Destroy:
                             {
                                 if (nrhs_ < 3 || !mxIsChar(prhs_[2]))
-                                    throw std::string("destroy: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'", false, true) + ").");
+                                    throw std::string("destroy: First input must be a data stream identifier string (" + Titta::getAllStreamsString("'") + ").");
 
                                 const auto bufferCstr = titta_mex::string(prhs_[2]);
                                 senderInstance->destroy(bufferCstr);
@@ -584,6 +585,9 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 case Titta::Stream::Gaze:
                                     plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeN<TittaLSL::Receiver::gaze>(nSamp, side));
                                     return;
+                                case Titta::Stream::Notification:
+                                    plhs_[0] = mxTypes::notificationsToMatlab(receiverInstance->consumeN<TittaLSL::Receiver::notification>(nSamp, side));
+                                    return;
                                 case Titta::Stream::EyeImage:
                                     plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeN<TittaLSL::Receiver::eyeImage>(nSamp, side));
                                     return;
@@ -611,6 +615,9 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 case Titta::Stream::EyeOpenness:
                                     plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeTimeRange<TittaLSL::Receiver::gaze>(timeStart, timeEnd, timeIsLocalTime));
                                     return;
+                                case Titta::Stream::Notification:
+                                    plhs_[0] = mxTypes::notificationsToMatlab(receiverInstance->consumeTimeRange<TittaLSL::Receiver::notification>(timeStart, timeEnd, timeIsLocalTime));
+                                    return;
                                 case Titta::Stream::EyeImage:
                                     plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeTimeRange<TittaLSL::Receiver::eyeImage>(timeStart, timeEnd, timeIsLocalTime));
                                     return;
@@ -636,6 +643,9 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 case Titta::Stream::Gaze:
                                 case Titta::Stream::EyeOpenness:
                                     plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekN<TittaLSL::Receiver::gaze>(nSamp, side));
+                                    return;
+                                case Titta::Stream::Notification:
+                                    plhs_[0] = mxTypes::notificationsToMatlab(receiverInstance->peekN<TittaLSL::Receiver::notification>(nSamp, side));
                                     return;
                                 case Titta::Stream::EyeImage:
                                     plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekN<TittaLSL::Receiver::eyeImage>(nSamp, side));
@@ -663,6 +673,9 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 case Titta::Stream::Gaze:
                                 case Titta::Stream::EyeOpenness:
                                     plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekTimeRange<TittaLSL::Receiver::gaze>(timeStart, timeEnd, timeIsLocalTime));
+                                    return;
+                                case Titta::Stream::Notification:
+                                    plhs_[0] = mxTypes::notificationsToMatlab(receiverInstance->peekTimeRange<TittaLSL::Receiver::notification>(timeStart, timeEnd, timeIsLocalTime));
                                     return;
                                 case Titta::Stream::EyeImage:
                                     plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekTimeRange<TittaLSL::Receiver::eyeImage>(timeStart, timeEnd, timeIsLocalTime));

@@ -30,6 +30,15 @@ namespace
 using titta_python::FieldToNpArray;
 using titta_python::TobiiFieldToNpArray;
 
+py::dict StructVectorToDict(std::vector<TittaLSL::Receiver::notification>&& data_)
+{
+    using Notification = TittaLSL::Receiver::notification;
+    py::dict out;
+    FieldToNpArray<true>(out, data_, "remote_system_time_stamp", &Notification::remoteSystemTimeStamp);
+    FieldToNpArray<true>(out, data_, "local_system_time_stamp", &Notification::localSystemTimeStamp);
+    titta_python::notificationsToDict(out, data_, &Notification::notificationData);
+    return out;
+}
 py::dict StructVectorToDict(std::vector<TittaLSL::Receiver::eyeImage>&& data_)
 {
     using Image = TittaLSL::Receiver::eyeImage;

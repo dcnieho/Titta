@@ -15,6 +15,7 @@ classdef Sender < TittaLSL.detail.Base
 
         hasGazeStream
         hasEyeOpennessStream
+        hasNotificationStream
         hasEyeImageStream
         hasExternalSignalStream
         hasTimeSyncStream
@@ -22,6 +23,7 @@ classdef Sender < TittaLSL.detail.Base
 
         streamingGaze
         streamingEyeOpenness
+        streamingNotification
         streamingEyeImage
         streamingExternalSignal
         streamingTimeSync
@@ -76,6 +78,7 @@ classdef Sender < TittaLSL.detail.Base
             if this.initialized
                 this.destroy('gaze');
                 this.destroy('eyeOpenness');
+                this.destroy('notification');
                 this.destroy('eyeImage');
                 this.destroy('externalSignal');
                 this.destroy('timeSync');
@@ -98,6 +101,9 @@ classdef Sender < TittaLSL.detail.Base
         function state = get.hasEyeOpennessStream(this)
             state = this.hasStream('eyeOpenness');
         end
+        function state = get.hasNotificationStream(this)
+            state = this.hasStream('notification');
+        end
         function state = get.hasEyeImageStream(this)
             state = this.hasStream('eyeImage');
         end
@@ -115,6 +121,9 @@ classdef Sender < TittaLSL.detail.Base
         end
         function state = get.streamingEyeOpenness(this)
             state = this.isStreaming('eyeOpenness');
+        end
+        function state = get.streamingNotification(this)
+            state = this.isStreaming('notification');
         end
         function state = get.streamingEyeImage(this)
             state = this.isStreaming('eyeImage');

@@ -62,7 +62,13 @@
     <ClInclude Include="deps\include\lsl_cpp.h">
       <Filter>Header Files\include</Filter>
     </ClInclude>
+    <ClInclude Include="TittaLSL\binary.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="TittaLSL\eye_image.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="TittaLSL\notification.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="TittaLSL\types.h">

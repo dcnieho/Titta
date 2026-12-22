@@ -80,6 +80,7 @@ namespace TittaLSL
         void pushSample(const Titta::positioning& sample_);
         template<class Frame>
         static void imageCallback(Frame* frame, void* userData) noexcept;
+        static void notificationCallback(TobiiResearchNotification* event, void* userData) noexcept;
         // callback registration and deregistration
         void subscribe(Titta::Stream stream_);
         bool unsubscribe(Titta::Stream stream_);
@@ -128,12 +129,14 @@ namespace TittaLSL
 
         // short names for very long Tobii data types
         using gaze          = LSLTypes::gaze;       // getType() -> Titta::Stream::Gaze
+        using notification  = LSLTypes::notification;   // getType() -> Titta::Stream::Notification
         using eyeImage      = LSLTypes::eyeImage;   // getType() -> Titta::Stream::EyeImage
         using extSignal     = LSLTypes::extSignal;  // getType() -> Titta::Stream::ExtSignal
         using timeSync      = LSLTypes::timeSync;   // getType() -> Titta::Stream::TimeSync
         using positioning   = LSLTypes::positioning;// getType() -> Titta::Stream::Positioning
         using AllInlets = std::variant<
             Inlet<gaze>,
+            Inlet<notification>,
             Inlet<eyeImage>,
             Inlet<extSignal>,
             Inlet<timeSync>,

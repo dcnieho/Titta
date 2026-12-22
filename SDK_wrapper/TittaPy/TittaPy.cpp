@@ -90,13 +90,7 @@ py::dict StructVectorToDict(std::vector<Titta::positioning>&& data_)
 py::dict StructVectorToDict(std::vector<Titta::notification>&& data_)
 {
     py::dict out;
-
-    FieldToNpArray<true> (out, data_, "system_time_stamp" , &Titta::notification::system_time_stamp);
-    FieldToNpArray<false>(out, data_, "notification_type" , &Titta::notification::notification_type);
-    FieldToNpArray<false>(out, data_, "output_frequency"  , &Titta::notification::output_frequency);
-    FieldToNpArray<false>(out, data_, "display_area"      , &Titta::notification::display_area);
-    FieldToNpArray<false>(out, data_, "errors_or_warnings", &Titta::notification::errors_or_warnings);
-
+    titta_python::notificationsToDict(out, data_);
     return out;
 }
 
@@ -133,11 +127,6 @@ py::list StructVectorToList(std::vector<std::variant<TobiiTypes::logMessage, Tob
         out.append(std::visit([](auto& a_) {return StructToDict(a_); }, item));
 
     return out;
-}
-
-py::object StructToList(const TobiiResearchPoint3D& data_)
-{
-    return py::cast(std::array<float, 3>{data_.x, data_.y, data_.z});
 }
 
 void FieldToNpArray(py::dict& out_, const std::vector<TobiiResearchCalibrationSample>& data_, const std::string& name_, TobiiResearchCalibrationEyeData TobiiResearchCalibrationSample::* field_)
@@ -216,18 +205,6 @@ py::list StructVectorToList(const std::vector<TobiiTypes::eyeTracker>& data_)
     return out;
 }
 
-py::dict StructToDict(const TobiiResearchDisplayArea& data_)
-{
-    py::dict d;
-    d["bottom_left"] = StructToList(data_.bottom_left);
-    d["bottom_right"] = StructToList(data_.bottom_right);
-    d["top_left"] = StructToList(data_.top_left);
-    d["top_right"] = StructToList(data_.top_right);
-    d["width"] = data_.width;
-    d["height"] = data_.height;
-
-    return d;
-}
 }
 
 
@@ -359,6 +336,8 @@ NB_MODULE(MODULE_NAME, m)
         .value("device_warnings", TobiiResearchNotificationType::TOBII_RESEARCH_NOTIFICATION_DEVICE_WARNINGS)
 #if TOBII_SDK_MAJOR_VERSION==2
         .value("stream_buffer_overflow", TobiiResearchNotificationType::TOBII_RESEARCH_NOTIFICATION_STREAM_BUFFER_OVERFLOW)
+#else
+        .value("track_box_changed", TobiiResearchNotificationType::TOBII_RESEARCH_NOTIFICATION_TRACK_BOX_CHANGED)
 #endif
         .value("notification_unknown", TobiiResearchNotificationType::TOBII_RESEARCH_NOTIFICATION_UNKNOWN)
         ;
@@ -415,7 +394,7 @@ NB_MODULE(MODULE_NAME, m)
         .def_prop_rw("frequency",             [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("frequency").frequency; }, &Titta::setFrequency)
         .def_prop_rw("tracking_mode",         [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("trackingMode").trackingMode; }, &Titta::setTrackingMode)
         .def_prop_rw("display_area",
-            [](const Titta& instance_) { return StructToDict(instance_.getDisplayArea()); },
+            [](const Titta& instance_) { return titta_python::displayAreaToDict(instance_.getDisplayArea()); },
             [](Titta& instance_, const py::dict& displayArea_)
             {
                 const auto getValue = [&displayArea_](const char* key)

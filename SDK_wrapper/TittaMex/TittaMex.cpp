@@ -80,15 +80,11 @@ namespace mxTypes
     struct typeToMxClass<TobiiTypes::eyeTracker> { static constexpr mxClassID value = mxSTRUCT_CLASS; };
     template <>
     struct typeToMxClass<TobiiTypes::CalibrationPoint> { static constexpr mxClassID value = mxSTRUCT_CLASS; };
-    template <>
-    struct typeToMxClass<Titta::notification> { static constexpr mxClassID value = mxSTRUCT_CLASS; };
 
     template <>
     struct typeNeedsMxCellStorage<TobiiTypes::eyeTracker> { static constexpr bool value = false; };
     template <>
     struct typeNeedsMxCellStorage<TobiiTypes::CalibrationPoint> { static constexpr bool value = false; };
-    template <>
-    struct typeNeedsMxCellStorage<Titta::notification> { static constexpr bool value = false; };
 
     // forward declarations
     template<typename Cont, typename... Fs>
@@ -98,8 +94,6 @@ namespace mxTypes
     mxArray* ToMatlab(TobiiTypes::eyeTracker data_, mwIndex idx_ = 0, mwSize size_ = 1, mxArray* storage_ = nullptr);
     mxArray* ToMatlab(TobiiResearchCapabilities                         data_);
 
-    mxArray* ToMatlab(TobiiResearchDisplayArea                          data_);
-    mxArray* ToMatlab(TobiiResearchPoint3D                              data_);
     mxArray* ToMatlab(TobiiResearchLicenseValidationResult              data_);
 
     mxArray* ToMatlab(std::vector<Titta::gaze           >               data_);
@@ -110,7 +104,6 @@ namespace mxTypes
     mxArray* ToMatlab(std::vector<Titta::positioning    >               data_);
     mxArray* ToMatlab(Titta::logMessage                                 data_);
     mxArray* ToMatlab(Titta::streamError                                data_);
-    mxArray* ToMatlab(Titta::notification data_, mwIndex idx_ = 0, mwSize size_ = 1, mxArray* storage_ = nullptr);
     mxArray* ToMatlab(TobiiTypes::CalibrationState                      data_);
     mxArray* ToMatlab(TobiiTypes::CalibrationWorkResult                 data_);
     mxArray* ToMatlab(TobiiTypes::CalibrationWorkItem                   data_);
@@ -124,7 +117,9 @@ namespace mxTypes
     mxArray* FieldToMatlab(std::vector<TobiiResearchCalibrationSample>  data_, bool rowVector_, TobiiResearchCalibrationEyeData TobiiResearchCalibrationSample::* field_);
 }
 #include "cpp_mex_helpers/mex_type_utils.h"
+#include "TittaMex/mex_type_conversions.h"
 #include "TittaMex/mex_eye_images.h"
+#include "TittaMex/mex_notifications.h"
 
 namespace {
     using ClassType         = Titta;
@@ -820,7 +815,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                 plhs_[0] = mxTypes::ToMatlab(instance->consumeN<Titta::positioning>(nSamp, side));
                 return;
             case Titta::Stream::Notification:
-                plhs_[0] = mxTypes::ToMatlab(instance->consumeN<Titta::notification>(nSamp, side));
+                plhs_[0] = mxTypes::notificationsToMatlab(instance->consumeN<Titta::notification>(nSamp, side));
                 return;
             }
         }
@@ -858,7 +853,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                 throw "consumeTimeRange: not supported for positioning stream.";
                 return;
             case Titta::Stream::Notification:
-                plhs_[0] = mxTypes::ToMatlab(instance->consumeTimeRange<Titta::notification>(timeStart, timeEnd));
+                plhs_[0] = mxTypes::notificationsToMatlab(instance->consumeTimeRange<Titta::notification>(timeStart, timeEnd));
                 return;
             }
         }
@@ -897,7 +892,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                 plhs_[0] = mxTypes::ToMatlab(instance->peekN<Titta::positioning>(nSamp, side));
                 return;
             case Titta::Stream::Notification:
-                plhs_[0] = mxTypes::ToMatlab(instance->peekN<Titta::notification>(nSamp, side));
+                plhs_[0] = mxTypes::notificationsToMatlab(instance->peekN<Titta::notification>(nSamp, side));
                 return;
             }
         }
@@ -935,7 +930,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                 throw "peekTimeRange: not supported for positioning stream.";
                 return;
             case Titta::Stream::Notification:
-                plhs_[0] = mxTypes::ToMatlab(instance->peekTimeRange<Titta::notification>(timeStart, timeEnd));
+                plhs_[0] = mxTypes::notificationsToMatlab(instance->peekTimeRange<Titta::notification>(timeStart, timeEnd));
                 return;
             }
         }
@@ -1116,29 +1111,6 @@ namespace mxTypes
         return ToMatlab(out);
     }
 
-    mxArray* ToMatlab(TobiiResearchDisplayArea data_)
-    {
-        const char* fieldNames[] = {"height","width","bottomLeft","bottomRight","topLeft","topRight"};
-        mxArray* out = mxCreateStructMatrix(1, 1, static_cast<int>(std::size(fieldNames)), fieldNames);
-
-        mxSetFieldByNumber(out, 0, 0, ToMatlab(static_cast<double>(data_.height)));
-        mxSetFieldByNumber(out, 0, 1, ToMatlab(static_cast<double>(data_.width)));
-        mxSetFieldByNumber(out, 0, 2, ToMatlab(data_.bottom_left));
-        mxSetFieldByNumber(out, 0, 3, ToMatlab(data_.bottom_right));
-        mxSetFieldByNumber(out, 0, 4, ToMatlab(data_.top_left));
-        mxSetFieldByNumber(out, 0, 5, ToMatlab(data_.top_right));
-
-        return out;
-    }
-    mxArray* ToMatlab(TobiiResearchPoint3D data_)
-    {
-        mxArray* out = mxCreateDoubleMatrix(3, 1, mxREAL);
-        auto storage = static_cast<double*>(mxGetData(out));
-        storage[0] = static_cast<double>(data_.x);
-        storage[1] = static_cast<double>(data_.y);
-        storage[2] = static_cast<double>(data_.z);
-        return out;
-    }
     mxArray* ToMatlab(TobiiResearchLicenseValidationResult data_)
     {
         return ToMatlab(TobiiResearchLicenseValidationResultToString(data_));
@@ -1315,36 +1287,6 @@ namespace mxTypes
 
         return out;
     }
-    mxArray* ToMatlab(Titta::notification data_, mwIndex idx_/*=0*/, mwSize size_/*=1*/, mxArray* storage_/*=nullptr*/)
-    {
-        if (idx_ == 0)
-        {
-            const char* fieldNames[] = { "systemTimeStamp","notification","explanation","value" };
-            storage_ = mxCreateStructMatrix(size_, 1, static_cast<int>(std::size(fieldNames)), fieldNames);
-            if (size_ == 0)
-                return storage_;
-        }
-
-        auto hasOutputFrequency = data_.output_frequency.has_value();
-        auto hasDisplayArea     = data_.display_area.has_value();
-        auto hasErrorsOrWarnings= data_.errors_or_warnings.has_value();
-
-        // there are four options: (1) neither of the three optionals are available, or
-        // (2-4) one of the three optionals is available
-        mxSetFieldByNumber(storage_, idx_, 0, ToMatlab(data_.system_time_stamp));
-        mxSetFieldByNumber(storage_, idx_, 1, ToMatlab(TobiiResearchNotificationToString(data_.notification_type)));
-        mxSetFieldByNumber(storage_, idx_, 2, ToMatlab(TobiiResearchNotificationToExplanation(data_.notification_type)));
-        if (hasOutputFrequency)
-            mxSetFieldByNumber(storage_, idx_, 3, ToMatlab(data_.output_frequency));
-        else if (hasDisplayArea)
-            mxSetFieldByNumber(storage_, idx_, 3, ToMatlab(data_.display_area));
-        else if (hasErrorsOrWarnings)
-            mxSetFieldByNumber(storage_, idx_, 3, ToMatlab(data_.errors_or_warnings));
-        // else don't set value, which yields an empty double, fine
-
-        return storage_;
-    }
-
     mxArray* ToMatlab(TobiiTypes::CalibrationState data_)
     {
         std::string str;

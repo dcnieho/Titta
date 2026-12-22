@@ -1,6 +1,6 @@
 #pragma once
 #include "Titta/Titta.h"
-#include <bit>
+#include "binary.h"
 #include <cstring>
 #include <limits>
 #include <type_traits>
@@ -12,23 +12,8 @@ namespace TittaLSL::image
     constexpr uint8_t gifFlag = 1;
     constexpr uint32_t headerSize = 32;
 
-    // Fixed offsets, little endian, independent of SDK struct packing.
-    template<class T>
-    void put(uint8_t* dst, T value)
-    {
-        auto bits = static_cast<std::make_unsigned_t<T>>(value);
-        for (size_t i = 0; i < sizeof(T); ++i)
-            dst[i] = static_cast<uint8_t>(bits >> (8 * i));
-    }
-
-    template<class T>
-    T get(const uint8_t* src)
-    {
-        std::make_unsigned_t<T> bits = 0;
-        for (size_t i = 0; i < sizeof(T); ++i)
-            bits |= static_cast<decltype(bits)>(src[i]) << (8 * i);
-        return std::bit_cast<T>(bits);
-    }
+    using binary::get;
+    using binary::put;
 
     template<class T>
     T checked(int value)

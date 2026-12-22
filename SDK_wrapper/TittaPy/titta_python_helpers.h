@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstddef>
+#include <array>
+#include <nanobind/stl/array.h>
 #include <cstdint>
 #include <initializer_list>
 #include <memory>
@@ -82,9 +84,7 @@ nanobind::dict dispatch(Titta::Stream stream, F operation)
     case Titta::Stream::EyeImage:
         return operation.template operator()<typename Source::eyeImage>();
     case Titta::Stream::Notification:
-        if constexpr (std::is_same_v<Source, Titta>)
-            return operation.template operator()<Titta::notification>();
-        break;
+        return operation.template operator()<typename Source::notification>();
     default:
         break;
     }
@@ -171,6 +171,43 @@ bool allEquals(const std::vector<S>& data_, T S::* field_, TT SS::* field2_, con
         if (item.*field_.*field2_ != ref_)
             return false;
     return true;
+}
+
+inline nanobind::object pointToList(const TobiiResearchPoint3D& data_)
+{
+    return nanobind::cast(std::array<float, 3>{data_.x, data_.y, data_.z});
+}
+
+inline nanobind::dict displayAreaToDict(const TobiiResearchDisplayArea& data_)
+{
+    nanobind::dict d;
+    d["bottom_left"] = pointToList(data_.bottom_left);
+    d["bottom_right"] = pointToList(data_.bottom_right);
+    d["top_left"] = pointToList(data_.top_left);
+    d["top_right"] = pointToList(data_.top_right);
+    d["width"] = data_.width;
+    d["height"] = data_.height;
+
+    return d;
+}
+
+template<class T, class... Fields>
+void notificationsToDict(nanobind::dict& out, const std::vector<T>& data_, Fields... fields)
+{
+    FieldToNpArray<true> (out, data_, "system_time_stamp" , fields..., &Titta::notification::system_time_stamp);
+    FieldToNpArray<false>(out, data_, "notification_type" , fields..., &Titta::notification::notification_type);
+    FieldToNpArray<false>(out, data_, "output_frequency"  , fields..., &Titta::notification::output_frequency);
+    nanobind::list areas;
+    for (const auto& item : data_)
+    {
+        const auto& area = nested_field::getWrapper(item, fields..., &Titta::notification::display_area);
+        if (area)
+            areas.append(displayAreaToDict(*area));
+        else
+            areas.append(nanobind::none());
+    }
+    out["display_area"] = areas;
+    FieldToNpArray<false>(out, data_, "errors_or_warnings", fields..., &Titta::notification::errors_or_warnings);
 }
 
 inline nanobind::ndarray<nanobind::numpy, uint8_t> imageToNumpy(Titta::eyeImage&& frame)

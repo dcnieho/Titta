@@ -11,6 +11,13 @@ namespace LSLTypes
         int64_t localSystemTimeStamp;
     };
 
+    struct notification
+    {
+        Titta::notification notificationData;
+        int64_t remoteSystemTimeStamp;   // copy of notificationData.system_time_stamp, for easy and uniform access
+        int64_t localSystemTimeStamp;
+    };
+
     struct eyeImage
     {
         Titta::eyeImage eyeImageData;

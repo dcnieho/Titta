@@ -50,16 +50,15 @@ namespace
         Titta::Stream stream;
         const char* camel;
         const char* snake;
-        bool lsl;
     };
     constexpr StreamName streamNames[] = {
-        {Titta::Stream::Gaze,         "gaze",           "gaze",            true},
-        {Titta::Stream::EyeOpenness,  "eyeOpenness",    "eye_openness",    true},
-        {Titta::Stream::EyeImage,     "eyeImage",       "eye_image",       true},
-        {Titta::Stream::ExtSignal,    "externalSignal", "external_signal", true},
-        {Titta::Stream::TimeSync,     "timeSync",       "time_sync",       true},
-        {Titta::Stream::Positioning,  "positioning",    "positioning",     true},
-        {Titta::Stream::Notification, "notification",   "notification",    false}
+        {Titta::Stream::Gaze,         "gaze",           "gaze"},
+        {Titta::Stream::EyeOpenness,  "eyeOpenness",    "eye_openness"},
+        {Titta::Stream::EyeImage,     "eyeImage",       "eye_image"},
+        {Titta::Stream::ExtSignal,    "externalSignal", "external_signal"},
+        {Titta::Stream::TimeSync,     "timeSync",       "time_sync"},
+        {Titta::Stream::Positioning,  "positioning",    "positioning"},
+        {Titta::Stream::Notification, "notification",   "notification"}
     };
 
     // Serialize subscriptions and instance lifetime independently of the callback lock.
@@ -67,12 +66,12 @@ namespace
     std::vector<Titta*> instances;
 }
 
-Titta::Stream Titta::stringToStream(std::string stream_, const bool snake_case_on_stream_not_found /*= false*/, const bool forLSL_ /*= false*/)
+Titta::Stream Titta::stringToStream(std::string stream_, const bool snake_case_on_stream_not_found /*= false*/)
 {
     for (const auto& entry : streamNames)
-        if ((!forLSL_ || entry.lsl) && (stream_ == entry.camel || stream_ == entry.snake))
+        if (stream_ == entry.camel || stream_ == entry.snake)
             return entry.stream;
-    throw std::invalid_argument("Titta::cpp: Requested stream \"" + stream_ + "\" is not recognized. Supported streams are: " + getAllStreamsString("\"", snake_case_on_stream_not_found, forLSL_));
+    throw std::invalid_argument("Titta::cpp: Requested stream \"" + stream_ + "\" is not recognized. Supported streams are: " + getAllStreamsString("\"", snake_case_on_stream_not_found));
 }
 
 std::string Titta::streamToString(Titta::Stream stream_, const bool snakeCase_ /*= false*/)
@@ -83,26 +82,25 @@ std::string Titta::streamToString(Titta::Stream stream_, const bool snakeCase_ /
     throw std::invalid_argument("Unknown stream");
 }
 
-std::vector<std::string> Titta::getAllStreams(const bool snakeCase_ /*= false*/, const bool forLSL_ /*= false*/)
+std::vector<std::string> Titta::getAllStreams(const bool snakeCase_ /*= false*/)
 {
     std::vector<std::string> out;
+    out.reserve(std::size(streamNames));
     for (const auto& entry : streamNames)
-        if (!forLSL_ || entry.lsl)
-            out.emplace_back(snakeCase_ ? entry.snake : entry.camel);
+        out.emplace_back(snakeCase_ ? entry.snake : entry.camel);
     return out;
 }
 
-std::string Titta::getAllStreamsString(const char* quoteChar_ /*= "\""*/, const bool snakeCase_ /*= false*/, const bool forLSL_ /*= false*/)
+std::string Titta::getAllStreamsString(const char* quoteChar_ /*= "\""*/, const bool snakeCase_ /*= false*/)
 {
     std::string out;
-    bool first = true;
-    for (auto const& s : Titta::getAllStreams(snakeCase_, forLSL_))
+    for (const auto& entry : streamNames)
     {
-        if (first)
-            first = false;
-        else
+        if (!out.empty())
             out += ", ";
-        out += quoteChar_ + s + quoteChar_;
+        out += quoteChar_;
+        out += snakeCase_ ? entry.snake : entry.camel;
+        out += quoteChar_;
     }
     return out;
 }

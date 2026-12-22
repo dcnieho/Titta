@@ -1,5 +1,6 @@
 #include "TittaLSL/TittaLSL.h"
 #include "TittaLSL/eye_image.h"
+#include "TittaLSL/notification.h"
 #include "Titta/sample_buffer.h"
 #include <cmath>
 #include <vector>
@@ -47,6 +48,7 @@ namespace
     template <Titta::Stream T> struct TittaStreamToLSLInletType { static_assert(always_false_nt<T>, "TittaStreamToLSLInletType not implemented for this enum value: this stream type is not supported as an TittaLSL inlet"); };
     template <>                struct TittaStreamToLSLInletType<Titta::Stream::Gaze> { using type = TittaLSL::Receiver::gaze; };
     template <>                struct TittaStreamToLSLInletType<Titta::Stream::EyeOpenness> { using type = TittaLSL::Receiver::gaze; };
+    template <>                struct TittaStreamToLSLInletType<Titta::Stream::Notification> { using type = TittaLSL::Receiver::notification; };
     template <>                struct TittaStreamToLSLInletType<Titta::Stream::EyeImage> { using type = TittaLSL::Receiver::eyeImage; };
     template <>                struct TittaStreamToLSLInletType<Titta::Stream::ExtSignal> { using type = TittaLSL::Receiver::extSignal; };
     template <>                struct TittaStreamToLSLInletType<Titta::Stream::TimeSync> { using type = TittaLSL::Receiver::timeSync; };
@@ -56,6 +58,7 @@ namespace
 
     template <typename T> struct LSLInletTypeToTittaStream { static_assert(always_false_t<T>, "LSLInletTypeToTittaStream not implemented for this type"); static constexpr Titta::Stream value = Titta::Stream::Unknown; };
     template <>           struct LSLInletTypeToTittaStream<TittaLSL::Receiver::gaze> { static constexpr Titta::Stream value = Titta::Stream::Gaze; };
+    template <>           struct LSLInletTypeToTittaStream<TittaLSL::Receiver::notification> { static constexpr Titta::Stream value = Titta::Stream::Notification; };
     template <>           struct LSLInletTypeToTittaStream<TittaLSL::Receiver::eyeImage> { static constexpr Titta::Stream value = Titta::Stream::EyeImage; };
     template <>           struct LSLInletTypeToTittaStream<TittaLSL::Receiver::extSignal> { static constexpr Titta::Stream value = Titta::Stream::ExtSignal; };
     template <>           struct LSLInletTypeToTittaStream<TittaLSL::Receiver::timeSync> { static constexpr Titta::Stream value = Titta::Stream::TimeSync; };
@@ -65,6 +68,7 @@ namespace
 
     template <typename T> struct LSLInletTypeNumSamples { static_assert(always_false_t<T>, "LSLInletTypeNumSamples not implemented for this type"); static constexpr size_t value = 0; };
     template <>           struct LSLInletTypeNumSamples<TittaLSL::Receiver::gaze> { static constexpr size_t value = 37; };
+    template <>           struct LSLInletTypeNumSamples<TittaLSL::Receiver::notification> { static constexpr size_t value = 1; };
     template <>           struct LSLInletTypeNumSamples<TittaLSL::Receiver::eyeImage> { static constexpr size_t value = 1; };
     template <>           struct LSLInletTypeNumSamples<TittaLSL::Receiver::extSignal> { static constexpr size_t value = 4; };
     template <>           struct LSLInletTypeNumSamples<TittaLSL::Receiver::timeSync> { static constexpr size_t value = 3; };
@@ -74,6 +78,7 @@ namespace
 
     template <typename T> struct LSLInletTypeToChannelFormat { static_assert(always_false_t<T>, "LSLInletTypeToChannelFormat not implemented for this type"); static constexpr enum lsl::channel_format_t value = lsl::cf_undefined; };
     template <>           struct LSLInletTypeToChannelFormat<TittaLSL::Receiver::gaze> { static constexpr enum lsl::channel_format_t value = lsl::cf_double64; };
+    template <>           struct LSLInletTypeToChannelFormat<TittaLSL::Receiver::notification> { static constexpr enum lsl::channel_format_t value = lsl::cf_string; };
     template <>           struct LSLInletTypeToChannelFormat<TittaLSL::Receiver::eyeImage> { static constexpr enum lsl::channel_format_t value = lsl::cf_string; };
     template <>           struct LSLInletTypeToChannelFormat<TittaLSL::Receiver::extSignal> { static constexpr enum lsl::channel_format_t value = lsl::cf_int64; };
     template <>           struct LSLInletTypeToChannelFormat<TittaLSL::Receiver::timeSync> { static constexpr enum lsl::channel_format_t value = lsl::cf_int64; };
@@ -85,9 +90,12 @@ namespace
     template <>                struct LSLChannelFormatToCppType<lsl::cf_float32> { using type = float; };
     template <>                struct LSLChannelFormatToCppType<lsl::cf_double64> { using type = double; };
     template <>                struct LSLChannelFormatToCppType<lsl::cf_int64> { using type = int64_t; };
-    template <>                struct LSLChannelFormatToCppType<lsl::cf_string> { using type = Titta::eyeImage; };
     template <enum lsl::channel_format_t T>
     using LSLChannelFormatToCppType_t = typename LSLChannelFormatToCppType<T>::type;
+
+    template<class T> struct SampleType { using type = LSLChannelFormatToCppType_t<LSLInletTypeToChannelFormat_v<T>>; };
+    template<> struct SampleType<LSLTypes::eyeImage> { using type = Titta::eyeImage; };
+    template<> struct SampleType<LSLTypes::notification> { using type = Titta::notification; };
 
     Titta::Stream outletType(Titta::Stream stream)
     {
@@ -95,13 +103,14 @@ namespace
         {
         case Titta::Stream::EyeOpenness: return Titta::Stream::Gaze;
         case Titta::Stream::Gaze:
+        case Titta::Stream::Notification:
         case Titta::Stream::EyeImage:
         case Titta::Stream::ExtSignal:
         case Titta::Stream::TimeSync:
         case Titta::Stream::Positioning: return stream;
         default:
             throw std::invalid_argument("Unsupported LSL stream. Supported streams are: " +
-                Titta::getAllStreamsString("\"", false, true));
+                Titta::getAllStreamsString());
         }
     }
 }
@@ -201,6 +210,7 @@ Sender::Sender(const TobiiTypes::eyeTracker& et_)
 Sender::~Sender()
 {
     destroy(Titta::Stream::Gaze);
+    destroy(Titta::Stream::Notification);
     destroy(Titta::Stream::EyeImage);
     destroy(Titta::Stream::ExtSignal);
     destroy(Titta::Stream::TimeSync);
@@ -267,7 +277,7 @@ TobiiTypes::eyeTracker Sender::getEyeTracker()
 
 std::string Sender::getStreamSourceID(std::string stream_, bool snake_case_on_stream_not_found /*= false*/) const
 {
-    return getStreamSourceID(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found, true));
+    return getStreamSourceID(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found));
 }
 std::string Sender::getStreamSourceID(Titta::Stream stream_) const
 {
@@ -278,7 +288,7 @@ std::string Sender::getStreamSourceID(Titta::Stream stream_) const
 
 bool Sender::create(std::string stream_, std::optional<bool> doStartSending_, std::optional<bool> asGif_, const bool snake_case_on_stream_not_found /*= false*/)
 {
-    return create(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found, true), doStartSending_, asGif_);
+    return create(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found), doStartSending_, asGif_);
 }
 bool Sender::create(Titta::Stream requested, std::optional<bool> doStartSending_, std::optional<bool> asGif_)
 {
@@ -314,6 +324,11 @@ bool Sender::create(Titta::Stream requested, std::optional<bool> doStartSending_
         type = "Gaze";
         nChannel = LSLInletTypeNumSamples_v<TittaStreamToLSLInletType_t<Titta::Stream::Gaze>>;
         format = LSLInletTypeToChannelFormat_v<TittaStreamToLSLInletType_t<Titta::Stream::Gaze>>;
+        break;
+    case Titta::Stream::Notification:
+        type = "Notification";
+        nChannel = LSLInletTypeNumSamples_v<TittaStreamToLSLInletType_t<Titta::Stream::Notification>>;
+        format = LSLInletTypeToChannelFormat_v<TittaStreamToLSLInletType_t<Titta::Stream::Notification>>;
         break;
     case Titta::Stream::EyeImage:
         type = "EyeImage";
@@ -555,6 +570,12 @@ bool Sender::create(Titta::Stream requested, std::optional<bool> doStartSending_
             .append_child_value("type", "AvailableFlag")
             .append_child_value("unit", "bool");
         break;
+    case Titta::Stream::Notification:
+        channels.append_child("channel")
+            .append_child_value("label", "notification")
+            .append_child_value("type", "Notification")
+            .append_child_value("version", std::to_string(notifications::version));
+        break;
     case Titta::Stream::EyeImage:
         channels.append_child("channel")
             .append_child_value("label", "eye_image")
@@ -658,7 +679,7 @@ bool Sender::create(Titta::Stream requested, std::optional<bool> doStartSending_
 
 bool Sender::hasStream(std::string stream_, const bool snake_case_on_stream_not_found /*= false*/) const
 {
-    return hasStream(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found, true));
+    return hasStream(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found));
 }
 bool Sender::hasStream(const Titta::Stream stream_) const
 {
@@ -690,7 +711,7 @@ void Sender::setIncludeEyeOpennessInGaze(const bool include_)
 
 void Sender::start(std::string stream_, const bool snake_case_on_stream_not_found /*= false*/)
 {
-    start(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found, true));
+    start(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found));
 }
 
 void Sender::start(const Titta::Stream stream_)
@@ -720,9 +741,22 @@ void Sender::imageCallback(Frame* frame, void* userData) noexcept
         if (!out.sending)
             return;
         const auto size = image::encode(*frame, sender._imageBuffer);
-        const auto* data = reinterpret_cast<const char*>(sender._imageBuffer.data());
-        lsl::check_error(lsl_push_sample_buftp(out.stream->handle().get(), &data, &size,
-            static_cast<double>(frame->system_time_stamp) / 1'000'000., 1));
+        binary::push(*out.stream, sender._imageBuffer.data(), size, frame->system_time_stamp);
+    }
+    catch (...) { sender._callbackError.capture(); }
+}
+void Sender::notificationCallback(TobiiResearchNotification* event, void* userData) noexcept
+{
+    auto& sender = *static_cast<Sender*>(userData);
+    try
+    {
+        auto& out = sender.outlet(Titta::Stream::Notification);
+        std::lock_guard lock(out.mutex);
+        if (!out.sending)
+            return;
+        notifications::Buffer buffer;
+        const auto size = notifications::encode(*event, buffer);
+        binary::push(*out.stream, buffer.data(), size, event->system_time_stamp);
     }
     catch (...) { sender._callbackError.capture(); }
 }
@@ -739,6 +773,9 @@ void Sender::subscribe(Titta::Stream stream_)
         break;
     case Titta::Stream::EyeOpenness:
         result = tobii_research_subscribe_to_eye_openness(_localEyeTracker.et, EyeOpennessCallback, this);
+        break;
+    case Titta::Stream::Notification:
+        result = tobii_research_subscribe_to_notifications(_localEyeTracker.et, notificationCallback, this);
         break;
     case Titta::Stream::EyeImage:
         result = _imageAsGif
@@ -849,6 +886,9 @@ bool Sender::unsubscribe(Titta::Stream stream_)
     case Titta::Stream::EyeOpenness:
         result = tobii_research_unsubscribe_from_eye_openness(_localEyeTracker.et, EyeOpennessCallback);
         break;
+    case Titta::Stream::Notification:
+        result = tobii_research_unsubscribe_from_notifications(_localEyeTracker.et, notificationCallback);
+        break;
     case Titta::Stream::EyeImage:
         result = _imageAsGif
             ? tobii_research_unsubscribe_from_eye_image_as_gif(_localEyeTracker.et, imageCallback<TobiiResearchEyeImageGif>)
@@ -872,7 +912,7 @@ bool Sender::unsubscribe(Titta::Stream stream_)
 
 bool Sender::isStreaming(std::string stream_, const bool snake_case_on_stream_not_found /*= false*/) const
 {
-    return isStreaming(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found, true));
+    return isStreaming(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found));
 }
 bool Sender::isStreaming(const Titta::Stream stream_) const
 {
@@ -884,7 +924,7 @@ bool Sender::isStreaming(const Titta::Stream stream_) const
 
 void Sender::stop(std::string stream_, const bool snake_case_on_stream_not_found /*= false*/)
 {
-    stop(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found, true));
+    stop(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found));
 }
 
 void Sender::stop(const Titta::Stream stream_)
@@ -917,7 +957,7 @@ void Sender::flushGaze() noexcept
 
 void Sender::destroy(std::string stream_, const bool snake_case_on_stream_not_found /*= false*/)
 {
-    destroy(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found, true));
+    destroy(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found));
 }
 
 void Sender::destroy(const Titta::Stream stream_)
@@ -1025,6 +1065,12 @@ void Receiver::create(lsl::stream_info streamInfo_, std::optional<size_t> initia
     {
         makeInlet.operator()<gaze>(defaults::gazeBufSize);
     }
+    else if (sType == "Notification")
+    {
+        if (streamInfo_.channel_count() != 1 || streamInfo_.channel_format() != lsl::cf_string)
+            throw std::runtime_error("Notification requires one binary string channel");
+        makeInlet.operator()<notification>(128);
+    }
     else if (sType == "EyeImage")
     {
         if (streamInfo_.channel_count() != 1 || streamInfo_.channel_format() != lsl::cf_string)
@@ -1077,7 +1123,7 @@ TittaLSL::Receiver::Inlet<DataType>& Receiver::getInlet() const
 std::vector<lsl::stream_info> Receiver::GetStreams(std::string stream_, const std::optional<double> timeout_, const bool snake_case_on_stream_not_found)
 {
     if (!stream_.empty())
-        return GetStreams(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found, true), timeout_);
+        return GetStreams(Titta::stringToStream(std::move(stream_), snake_case_on_stream_not_found), timeout_);
     else
         return GetStreams(std::nullopt, timeout_);
 }
@@ -1145,7 +1191,7 @@ bool Receiver::isRecording() const
 template <typename DataType>
 void Receiver::recorderThreadFunc()
 {
-    using data_t = LSLChannelFormatToCppType_t<LSLInletTypeToChannelFormat_v<DataType>>;
+    using data_t = typename SampleType<DataType>::type;
     constexpr size_t numElem = LSLInletTypeNumSamples_v<DataType>;
     using array_t = data_t[numElem];
     auto& inlet = getInlet<DataType>();
@@ -1158,17 +1204,9 @@ void Receiver::recorderThreadFunc()
         try
         {
             if constexpr (std::is_same_v<DataType, eyeImage>)
-            {
-                // Binary strings may contain NULs. liblsl owns the allocation until we release it.
-                char* data = nullptr;
-                uint32_t size = 0;
-                int32_t ec = 0;
-                remoteT = lsl_pull_sample_buf(inlet._lsl_inlet.handle().get(), &data, &size, 1, 0.1, &ec);
-                std::unique_ptr<char, decltype(&lsl_destroy_string)> owner(data, lsl_destroy_string);
-                lsl::check_error(ec);
-                if (remoteT > 0.)
-                    sample[0] = image::decode(reinterpret_cast<const uint8_t*>(data), size);
-            }
+                remoteT = binary::pull(inlet._lsl_inlet, sample[0], image::decode);
+            else if constexpr (std::is_same_v<DataType, notification>)
+                remoteT = binary::pull(inlet._lsl_inlet, sample[0], notifications::decode);
             else
                 remoteT = inlet._lsl_inlet.template pull_sample<data_t, numElem>(sample, 0.1);
         }
@@ -1196,7 +1234,7 @@ void Receiver::recorderThreadFunc()
 
         // now parse into type
         auto l = lockForWriting(inlet);
-        if constexpr (std::is_same_v<DataType, eyeImage>)
+        if constexpr (LSLInletTypeToChannelFormat_v<DataType> == lsl::cf_string)
         {
             inlet._buffer.push_back({std::move(sample[0]), timeStampSecondsToUs(remoteT),
                 timeStampSecondsToUs(remoteT + tCorr)});
@@ -1412,6 +1450,9 @@ void Receiver::clearTimeRange(const std::optional<int64_t> timeStart_, const std
         case Titta::Stream::EyeOpenness:
             clearVec(getInlet<TittaLSL::Receiver::gaze>(), timeStart, timeEnd, timeIsLocalTime);
             break;
+        case Titta::Stream::Notification:
+            clearVec(getInlet<TittaLSL::Receiver::notification>(), timeStart, timeEnd, timeIsLocalTime);
+            break;
         case Titta::Stream::EyeImage:
             clearVec(getInlet<TittaLSL::Receiver::eyeImage>(), timeStart, timeEnd, timeIsLocalTime);
             break;
@@ -1458,6 +1499,10 @@ template std::vector<TittaLSL::Receiver::gaze> Receiver::peekN(std::optional<siz
 template std::vector<TittaLSL::Receiver::gaze> Receiver::peekTimeRange(std::optional<int64_t> timeStart_, std::optional<int64_t> timeEnd_, std::optional<bool> timeIsLocalTime_);
 
 // external signals, instantiate templated functions
+template std::vector<TittaLSL::Receiver::notification> Receiver::consumeN(std::optional<size_t> NSamp_, std::optional<Titta::BufferSide> side_);
+template std::vector<TittaLSL::Receiver::notification> Receiver::consumeTimeRange(std::optional<int64_t> timeStart_, std::optional<int64_t> timeEnd_, std::optional<bool> timeIsLocalTime_);
+template std::vector<TittaLSL::Receiver::notification> Receiver::peekN(std::optional<size_t> NSamp_, std::optional<Titta::BufferSide> side_);
+template std::vector<TittaLSL::Receiver::notification> Receiver::peekTimeRange(std::optional<int64_t> timeStart_, std::optional<int64_t> timeEnd_, std::optional<bool> timeIsLocalTime_);
 template std::vector<TittaLSL::Receiver::eyeImage> Receiver::consumeN(std::optional<size_t> NSamp_, std::optional<Titta::BufferSide> side_);
 template std::vector<TittaLSL::Receiver::eyeImage> Receiver::consumeTimeRange(std::optional<int64_t> timeStart_, std::optional<int64_t> timeEnd_, std::optional<bool> timeIsLocalTime_);
 template std::vector<TittaLSL::Receiver::eyeImage> Receiver::peekN(std::optional<size_t> NSamp_, std::optional<Titta::BufferSide> side_);
