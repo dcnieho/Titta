@@ -6,10 +6,16 @@ cleanup = onCleanup(@() restore(old,oldPath));
 cd(folder)
 restoredefaultpath
 addTittaToPath(false)
-ws = fullfile(pwd,'talkToProLab','MatlabWebSocket');
+ws = fullfile(pwd,'+TalkToProLab','MatlabWebSocket');
 assert(strcmp(which('WebSocketClient'),fullfile(ws,'src','WebSocketClient.m')))
-assert(~isempty(meta.class.fromName('SimpleWSClient')))
-assert(isscalar(dir(fullfile(ws,'jar','matlab-websocket-*.jar'))))
+assert(~isempty(meta.class.fromName('TalkToProLab.detail.SimpleWSClient')))
+assert(~isempty(meta.class.fromName('TalkToProLab')))
+tag = TalkToProLab.makeAOITag('target','trial');
+assert(strcmp(tag.tag_name,'target') && strcmp(tag.group_name,'trial'))
+dummy = TalkToProLab.DummyMode();
+assert(isequal(tag,dummy.makeAOITag('target','trial')))
+jar = dir(fullfile(ws,'jar','matlab-websocket-*.jar'));
+assert(isscalar(jar) && strcmp(which(jar.name),fullfile(ws,'jar',jar.name)))
 assert(isfile(fullfile(ws,'LICENSE')))
 info = fileread('VERSION.txt');
 checkVersion(info,'Titta MATLAB',Titta.getVersion())

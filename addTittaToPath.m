@@ -23,5 +23,11 @@ relativePaths   = regexprep(opaths,['^' opathesc],'');
 qAdd            = ~cellfun(@isempty,opaths) & cellfun(@isempty,regexpi(relativePaths,pathExceptions)); % true where regexp _didn't_ match
 addpath(opaths{qAdd});
 
+% genpath skips namespaces. MatlabWebSocket uses ordinary classes and a JAR.
+ws = fullfile(opath,'+TalkToProLab','MatlabWebSocket');
+if isfolder(fullfile(ws,'src')) && isfolder(fullfile(ws,'jar'))
+    addpath(fullfile(ws,'src'),fullfile(ws,'jar'));
+end
+
 if nargin<1 || persist, savepath; end
 disp('--->>> Added Titta to the path...')

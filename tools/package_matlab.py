@@ -9,9 +9,9 @@ from versions import ROOT, read, sync, versions
 
 FILES = {"LICENSE", "readme.md", "HDF5_FORMAT.md", "addTittaToPath.m", "LSL_streamer/README.md"}
 FOLDERS = {"@Titta", "+Titta", "cal_controllers", "cal_displays", "function_library",
-           "utils", "talkToProLab", "demo_experiments", "demo_analysis",
+           "utils", "@TalkToProLab", "+TalkToProLab", "demo_experiments", "demo_analysis",
            "LSL_streamer/demo_experiments", "LSL_streamer/demo_analysis"}
-EXCLUDE = {"liblsl_Matlab", "I2MC", "data", "results", "stimuli", "+mex"}
+EXCLUDE = {"MatlabWebSocket", "liblsl_Matlab", "I2MC", "data", "results", "stimuli", "+mex"}
 EMPTY = ("demo_analysis/data/mat", "demo_analysis/results/AOImasks", "demo_analysis/stimuli")
 
 
@@ -62,7 +62,7 @@ def sources(data, preview):
         if (ROOT / p).is_file():
             selected[name] = ROOT / p
     # Git lists the submodule as one entry. Include only its runtime and license.
-    websocket = Path("talkToProLab/MatlabWebSocket")
+    websocket = Path("+TalkToProLab/MatlabWebSocket")
     jars = list((ROOT / websocket / "jar").glob("matlab-websocket-*.jar"))
     if len(jars) != 1:
         raise ValueError(f"Expected one MatlabWebSocket JAR. Run git submodule update --init -- {websocket.as_posix()}")
@@ -85,7 +85,9 @@ def sources(data, preview):
                         "@Titta/Titta.m", "@Titta/getVersion.m", "+Titta/+SDK/getVersion.m",
                         "+Titta/+LSL/getVersion.m", "+Titta/+SDK/EyeTracker.m",
                         "+Titta/+LSL/Sender.m", "+Titta/+LSL/Receiver.m",
-                        "+Titta/+detail/getMexFunction.m", "talkToProLab/TalkToProLab.m"}
+                        "+Titta/+detail/getMexFunction.m", "@TalkToProLab/TalkToProLab.m",
+                        "@TalkToProLab/private/stimulusGaps.m", "+TalkToProLab/DummyMode.m",
+                        "+TalkToProLab/+detail/SimpleWSClient.m"}
     missing = required - selected.keys()
     if missing:
         raise ValueError(f"Missing MATLAB files: {sorted(missing)}")

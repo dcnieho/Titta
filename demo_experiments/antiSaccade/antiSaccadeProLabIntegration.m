@@ -147,7 +147,7 @@ try
     EThndl.init();
     % get class for integration with Tobii Pro Lab
     if sv.proLab.useProLabDummyMode
-        TalkToProLabInstance = TalkToProLabDummyMode();
+        TalkToProLabInstance = TalkToProLab.DummyMode();
     else
         TalkToProLabInstance = TalkToProLab(sv.proLab.projectName,[],EThndl.buffer);
     end

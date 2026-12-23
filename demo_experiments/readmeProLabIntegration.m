@@ -92,7 +92,7 @@ try
     
     % get class for integration with Tobii Pro Lab
     if isempty(TobiiProLabProject)
-        TalkToProLabInstance = TalkToProLabDummyMode();
+        TalkToProLabInstance = TalkToProLab.DummyMode();
     else
         TalkToProLabInstance = TalkToProLab(TobiiProLabProject,[],EThndl.buffer);
     end

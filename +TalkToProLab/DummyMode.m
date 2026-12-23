@@ -10,7 +10,7 @@
 % trackers. Behavior Research Methods.
 % doi: https://doi.org/10.3758/s13428-020-01358-8
 
-classdef TalkToProLabDummyMode < handle
+classdef DummyMode < handle
     
     properties
         bufferEvents = false;
@@ -22,20 +22,20 @@ classdef TalkToProLabDummyMode < handle
     end
     
     methods
-        function obj = TalkToProLabDummyMode()
+        function obj = DummyMode()
             % no-op, just check we have the same public interface as non
             % dummy-mode class
             % check we overwrite all public methods (for developer, to make
             % sure we override all accessible baseclass calls with no-ops)
             if 1
-                thisInfo    = ?TalkToProLabDummyMode;
+                thisInfo    = ?TalkToProLab.DummyMode;
                 thisMethods = thisInfo.MethodList;
                 superInfo   = ?TalkToProLab;
                 superMethods= superInfo.MethodList;
                 % for both, remove their constructors from list and limit
                 % to only public methods
                 superMethods(~strcmp({superMethods.Access},'public') | (~~[superMethods.Static]) | ismember({superMethods.Name},{'TalkToProLab'})) = [];
-                thisMethods (~strcmp( {thisMethods.Access},'public') | (~~ [thisMethods.Static]) | ismember( {thisMethods.Name},{'TalkToProLabDummyMode'})) = [];
+                thisMethods (~strcmp( {thisMethods.Access},'public') | (~~ [thisMethods.Static]) | ismember( {thisMethods.Name},{'DummyMode'})) = [];
                 % for methods of this dummy mode class, also remove methods
                 % defined by superclass. and for both remove all those from
                 % handle class

@@ -75,7 +75,7 @@ For development, use `git` to download the repository. Alternatively you can dow
     1. First download Titta and place it, unzipped if necessary, in your preferred folder.
     1. Then download MatlabWebSocket (available from https://github.com/jebej/MatlabWebSocket). Download the [currently tested version](https://github.com/jebej/MatlabWebSocket/tree/7454ab1564d3142a643a4d381f67206698abb8d6).
     1. Put the MatlabWebSocket directory inside Titta at the right location:
-      `<tittaRootDir>/talkToProLab/MatlabWebSocket`).
+      `<tittaRootDir>/+TalkToProLab/MatlabWebSocket`).
 1. When running on Windows, ensure you have the latest version of the [Microsoft Visual C++ Redistributable for Visual Studio 2015, 2017, 2019 and 2022](https://support.microsoft.com/en-us/help/2977003/the-latest-supported-visual-c-downloads) installed. This is the most likely cause of errors like "The specified module could not be found" when loading the SDK MEX file.
 
 Run `addTittaToPath` from the repository root after installing or updating to the class-folder layout. If you manage the MATLAB path manually, include the repository root even when using only the MEX wrappers. MATLAB resolves the `Titta` class and the `Titta.SDK`, `Titta.LSL`, `Titta.utils` and `Titta.ui` namespaces from that root. Leave the `@Titta`, `+Titta` and `private` folders themselves off the path.
@@ -96,6 +96,8 @@ Besides providing access to the same tracker functionality as the Tobii Pro MATL
 On the Python side, besides the above benefits, use of the `Titta` C++ wrapper in [`TittaPy`](#titta-tittasdkeyetracker-tittapy-classes) prevents issues where data is lost with the Tobii Python SDK's callback-style interface if the user does not sleep or yield often enough in their code, and also provides data from the various streams as a dict-of-lists instead of a list-of-dicts, which in the author's opinion is easier to use, and is straightforwardly transformed to a `pandas.DataFrame`, or saved to an HDF5 file.
 
 ### The `TalkToProLab` class
+[The class definition](@TalkToProLab/TalkToProLab.m) lists the methods. Their implementations are in the same class folder. Use `TalkToProLab.DummyMode()` to run without connecting to Pro Lab.
+
 The `TalkToProLab` class provides an implementation of [Tobii Pro Lab](https://www.tobiipro.com/product-listing/tobii-pro-lab/)'s External Presenter interface, allowing experiments to be created and run from MATLAB/Octave with PsychToolbox or other presentation methods, while recording, project management, recording playback/visualization and analysis can be performed in Tobii Pro Lab.
 
 The `TalkToProLab` class must be able to communicate with the External Presenter interface of Pro Lab for it to operate. As such, to use the `TalkToProLab` class, do the following:

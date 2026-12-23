@@ -60,7 +60,7 @@ Older SDK binaries that predate the query report `unknown` through the MATLAB wr
 ## Check the MATLAB ZIP
 
 ```sh
-git submodule update --init -- talkToProLab/MatlabWebSocket
+git submodule update --init -- +TalkToProLab/MatlabWebSocket
 python tools/package_matlab.py
 python -m zipfile -e dist/Titta-MATLAB-3.0.0.zip dist/extracted
 ```

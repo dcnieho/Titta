@@ -17,7 +17,7 @@ jobs:
           python-version: '3.12'
       - if: github.event_name == 'push'
         run: python tools/versions.py check --tag "$GITHUB_REF_NAME"
-      - run: git submodule update --init -- talkToProLab/MatlabWebSocket
+      - run: git submodule update --init -- +TalkToProLab/MatlabWebSocket
       - run: python tools/package_matlab.py
       - uses: actions/upload-artifact@v7
         with:

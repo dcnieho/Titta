@@ -1,5 +1,5 @@
 [submodule "talkToProLab/MatlabWebSocket"]
-	path = talkToProLab/MatlabWebSocket
+	path = +TalkToProLab/MatlabWebSocket
 	url = ../../jebej/MatlabWebSocket.git
 [submodule "TittaMex/deps/include/readerwriterqueue"]
 	path = SDK_wrapper/deps/include/readerwriterqueue
