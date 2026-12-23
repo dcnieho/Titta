@@ -17,6 +17,9 @@ classdef TittaMex < handle
     properties (GetAccess = protected, SetAccess = private, Hidden = false)
         mexClassWrapperFnc;     % the MEX function owning the class instances
     end
+    properties (SetAccess=private)
+        mexFile   % binary actually loaded, including SDK variant and debug suffix
+    end
     properties (Dependent, SetAccess=private)
         SDKVersion
         systemTimestamp
@@ -68,6 +71,21 @@ classdef TittaMex < handle
         end
     end
     
+    methods (Access = protected)
+        function frequency = readFrequency(this)
+            frequency = [];
+            if ~isempty(this.instanceHandle)
+                frequency = this.cppmethod('getFrequency');
+            end
+        end
+        function writeFrequency(this,frequency)
+            if ~isempty(this.instanceHandle)
+                assert(nargin>1,'TittaMex::setFrequency: provide frequency argument.');
+                this.cppmethod('setFrequency',double(frequency));
+            end
+        end
+    end
+
     methods (Access = protected, Sealed = true)
         function varargout = cppmethod(this, methodName, varargin)
             if isempty(this.instanceHandle)
@@ -106,6 +124,7 @@ classdef TittaMex < handle
             
             % construct C++ class instance
             this.mexClassWrapperFnc = this.checkMEXFnc(mexFnc);
+            this.mexFile = which(mexFnc);
             
             % call no-op to load the mex file, so we fail early when load
             % fails
@@ -239,10 +258,7 @@ classdef TittaMex < handle
             end
         end
         function frequency = get.frequency(this)
-            frequency = [];
-            if ~isempty(this.instanceHandle)
-                frequency = this.cppmethod('getFrequency');
-            end
+            frequency = this.readFrequency();
         end
         function trackingMode = get.trackingMode(this)
             trackingMode = '';
@@ -266,10 +282,7 @@ classdef TittaMex < handle
             end
         end
         function set.frequency(this,frequency)
-            if ~isempty(this.instanceHandle)
-                assert(nargin>1,'TittaMex::setFrequency: provide frequency argument.');
-                this.cppmethod('setFrequency',double(frequency));
-            end
+            this.writeFrequency(frequency);
         end
         function set.trackingMode(this,trackingMode)
             if ~isempty(this.instanceHandle)
@@ -353,31 +366,19 @@ classdef TittaMex < handle
         function prevEyeOpennessState = setIncludeEyeOpennessInGaze(this,include)
             prevEyeOpennessState = this.cppmethod('setIncludeEyeOpennessInGaze',include);
         end
-        function success = start(this,stream,initialBufferSize,asGif,blockUntilStarted)
+        function success = start(this,stream,initialBufferSize,asGif)
             % optional buffer size input, and optional input to request
             % gif-encoded instead of raw images
             if nargin<2
                 error('TittaMex::start: provide stream argument. \nSupported streams are: %s.',this.getAllStreamsString());
             end
             stream = ensureStringIsChar(stream);
-            t0 = this.systemTimestamp;
             if nargin>3 && ~isempty(asGif)
                 success = this.cppmethod('start',stream,uint64(initialBufferSize),logical(asGif));
             elseif nargin>2 && ~isempty(initialBufferSize)
                 success = this.cppmethod('start',stream,uint64(initialBufferSize));
             else
                 success = this.cppmethod('start',stream);
-            end
-            if success && nargin>4 && ~isempty(blockUntilStarted) && blockUntilStarted
-                if ismember(stream,{'gaze','eyeOpenness','eye_openness'})   % Only supported for gaze data streams
-                    while true
-                        samples = this.peekTimeRange(stream,t0);
-                        if ~isempty(samples.systemTimeStamp)
-                            break;
-                        end
-                        pause(0.01)
-                    end
-                end
             end
         end
         function status = isRecording(this,stream)

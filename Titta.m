@@ -31,9 +31,11 @@
 %
 %    For static methods:
 %      <a href="matlab: help Titta.getDefaults">help Titta.getDefaults</a>
+%      <a href="matlab: help Titta.getCalValPoints">help Titta.getCalValPoints</a>
 %      <a href="matlab: help Titta.getFileName">help Titta.getFileName</a>
 %      <a href="matlab: help Titta.getTimeAsSystemTime">help Titta.getTimeAsSystemTime</a>
 %      <a href="matlab: help Titta.getValidationQualityMessage">help Titta.getValidationQualityMessage</a>
+%      <a href="matlab: help Titta.getValidationSummary">help Titta.getValidationSummary</a>
 %      <a href="matlab: help Titta.saveData">help Titta.saveData</a>
 %      <a href="matlab: help Titta.saveDataToParquet">help Titta.saveDataToParquet</a>
 %      <a href="matlab: help Titta.saveGazeDataToTSV">help Titta.saveGazeDataToTSV</a>
@@ -43,6 +45,7 @@
 %      <a href="matlab: help Titta.getOptions">help Titta.getOptions</a>
 %      <a href="matlab: help Titta.setOptions">help Titta.setOptions</a>
 %      <a href="matlab: help Titta.init">help Titta.init</a>
+%      <a href="matlab: help Titta.waitFor">help Titta.waitFor</a>
 %      <a href="matlab: help Titta.calibrate">help Titta.calibrate</a>
 %      <a href="matlab: help Titta.calibrateAdvanced">help Titta.calibrateAdvanced</a>
 %      <a href="matlab: help Titta.sendMessage">help Titta.sendMessage</a>
@@ -238,6 +241,9 @@ classdef Titta < handle
                 obj.trackingMode = settings.trackingMode;
             end
             
+            if obj.isInitialized && settings.includeEyeOpennessInGaze~=obj.settings.includeEyeOpennessInGaze
+                obj.configureEyeOpenness(settings.includeEyeOpennessInGaze);
+            end
             % handle other settings
             if obj.isInitialized
                 % only a subset of settings is allowed. Overwrite those
@@ -572,6 +578,7 @@ classdef Titta < handle
                 % if successful (would have thrown on previous line if
                 % not), update frequency stored in settings as well
                 obj.settings.freq = obj.buffer.frequency;
+                obj.configureEyeOpenness(obj.settings.includeEyeOpennessInGaze);
             end
         end
         function set.trackingMode(obj,trackingMode)
@@ -669,6 +676,7 @@ classdef Titta < handle
 
                 % get info about the system
                 assert(obj.systemInfo.frequency==obj.settings.freq,'Titta: Tracker not running at requested sampling rate (%d Hz), but at %d Hz',obj.settings.freq,obj.systemInfo.frequency);
+                obj.configureEyeOpenness(obj.settings.includeEyeOpennessInGaze);
                 out.systemInfo = obj.systemInfo;
 
                 % get information about display geometry and trackbox
@@ -701,6 +709,78 @@ classdef Titta < handle
             end
         end
         
+        function [success,sample] = waitFor(obj,stream,timeout,requireValid)
+            % Wait for a new gaze sample or eye image without consuming it.
+            % [success,sample] = tracker.waitFor(stream,timeout,requireValid)
+            % Timeout is in seconds (default 5). With no outputs a timeout
+            % throws an error. For gaze, requireValid accepts either calibrated eye.
+            if nargin<3 || isempty(timeout), timeout = 5; end
+            if nargin<4 || isempty(requireValid), requireValid = false; end
+            if nargin<2 || ~(ischar(stream) && isrow(stream) || isstring(stream) && isscalar(stream)) || ...
+                    ~any(strcmp(stream,{'gaze','eyeImage'}))
+                error('Titta:UnsupportedWaitStream','waitFor supports only ''gaze'' and ''eyeImage''.')
+            end
+            stream = char(stream);
+            validateattributes(timeout,{'numeric'},{'real','scalar','finite','nonnegative'})
+            validateattributes(requireValid,{'logical'},{'scalar'})
+            gaze = strcmp(stream,'gaze');
+            if requireValid && ~gaze
+                error('Titta:InvalidWaitOption','requireValid applies only to gaze.')
+            end
+            if isempty(obj.buffer)
+                error('Titta:NotInitialized','Call init before waitFor.')
+            end
+            % Gaze and eye openness share one buffer even with merging off.
+            recording = obj.buffer.isRecording(stream);
+            if gaze && ~recording && obj.buffer.isRecording('eyeOpenness')
+                if requireValid
+                    error('Titta:GazeNotRecording','Only eyeOpenness is recording. Start gaze to wait for valid gaze points.')
+                end
+                recording = true;
+            end
+            if ~recording
+                error('Titta:StreamNotRecording','The %s stream is not recording. Start it before calling waitFor.',stream)
+            end
+            started = tic;
+            first = obj.buffer.systemTimestamp+int64(1);
+            success = false;
+            sample = [];
+            while true
+                if requireValid
+                    % Inspect all arrivals since the previous poll, as a valid
+                    % sample may already have been followed by an invalid one.
+                    data = obj.buffer.peekTimeRange(stream,first);
+                    if ~isempty(data.systemTimeStamp)
+                        valid = false(size(data.systemTimeStamp));
+                        if obj.calibrateLeftEye, valid = valid | data.left.gazePoint.valid; end
+                        if obj.calibrateRightEye, valid = valid | data.right.gazePoint.valid; end
+                        idx = find(valid,1);
+                        if ~isempty(idx)
+                            if nargout>1, sample = gazeColumn(data,idx); end
+                            success = true;
+                            return
+                        end
+                        first = data.systemTimeStamp(end)+int64(1);
+                    end
+                else
+                    data = obj.buffer.peekN(stream,1);
+                    if ~isempty(data.systemTimeStamp) && data.systemTimeStamp(end)>=first
+                        sample = data;
+                        success = true;
+                        return
+                    end
+                end
+                remaining = double(timeout)-toc(started);
+                if remaining<=0
+                    if nargout==0
+                        error('Titta:WaitTimeout','Timed out after %g seconds waiting for %s data.',timeout,stream)
+                    end
+                    return
+                end
+                WaitSecs('YieldSecs',min(.001,remaining));
+            end
+        end
+
         function out = calibrate(obj,wpnt,flag,previousCalibs)
             % Do participant setup and calibration
             %
@@ -886,13 +966,6 @@ classdef Titta < handle
             % init key, mouse state
             [~,~,obj.keyState] = KbCheck();
             [~,~,obj.mouseState] = GetMouse();
-            
-            % make sure we get eye openness data if available
-            qHasEyeOpenness = obj.buffer.hasStream('eyeOpenness') && ~(strcmp(obj.model,'Tobii Pro Fusion') && obj.frequency==250);
-            if qHasEyeOpenness
-                prevEyeOpennessState = obj.buffer.setIncludeEyeOpennessInGaze(true);
-                opennessGuard = onCleanup(@() obj.buffer.setIncludeEyeOpennessInGaze(prevEyeOpennessState));
-            end
             
             %%% 1. some preliminary setup, to make sure we are in known
             % state, and can restore state that may change
@@ -1407,6 +1480,7 @@ classdef Titta < handle
             dat.calibration = obj.calibrateHistory;
             dat.messages    = obj.getMessages();
             dat.systemInfo  = obj.systemInfo;
+            dat.softwareInfo= softwareInfo(obj.buffer);
             dat.geometry    = obj.geom;
             dat.settings    = obj.settings;
             if isa(dat.settings.UI.setup.instruct.strFun,'function_handle')
@@ -1489,6 +1563,51 @@ classdef Titta < handle
         end
     end
     methods (Static)
+        function points = getCalValPoints(stage,count,marginX,marginY)
+            % Normalized [x y] targets for calibration or validation.
+            % One margin applies to both axes. Supply separate
+            % arguments for different margins. Zero places targets on the edge.
+            if strcmp(stage,'calibration')
+                defaultCount = 5;
+                defaultMargin = .1;
+            elseif strcmp(stage,'validation')
+                defaultCount = 4;
+                defaultMargin = .2;
+            else
+                error('Titta:PointStage','Specify ''calibration'' or ''validation''.')
+            end
+            if nargin<2 || isempty(count), count = defaultCount; end
+            if nargin<3 || isempty(marginX), marginX = defaultMargin; end
+            if nargin<4 || isempty(marginY), marginY = marginX; end
+            validateattributes(count,{'numeric'},{'scalar','real','integer','nonnegative'})
+            validateattributes(marginX,{'numeric'},{'real','scalar','>=',0,'<',.5})
+            validateattributes(marginY,{'numeric'},{'real','scalar','>=',0,'<',.5})
+            x = double(marginX);
+            y = double(marginY);
+            % Preserve the original point IDs for the default layouts.
+            switch count
+                case 0
+                    points = zeros(0,2);
+                case 1
+                    points = [.5 .5];
+                case 3
+                    points = [x y; .5 .5; 1-x 1-y];
+                case 4
+                    points = [.5 y; x .5; 1-x .5; .5 1-y];
+                case 5
+                    points = [x y; x 1-y; .5 .5; 1-x y; 1-x 1-y];
+                case {9,13}
+                    [yy,xx] = meshgrid([y .5 1-y],[x .5 1-x]);
+                    points = [xx(:) yy(:)];
+                    if count==13
+                        inner = (points([1 3 7 9],:)+.5)/2;
+                        points = sortrows([points;inner],[2 1]);
+                    end
+                otherwise
+                    error('Titta:PointCount','Supported point counts are 0, 1, 3, 4, 5, 9 and 13.')
+            end
+        end
+
         function settings = getDefaults(tracker)
             % Get the default settings for a given eye tracker
             %
@@ -1579,6 +1698,7 @@ classdef Titta < handle
             end
             
             % the rest here are good defaults for all
+            settings.includeEyeOpennessInGaze   = true;                         % when supported at the selected sampling rate
             settings.calibrateEye               = 'both';                       % 'both', also possible if supported by eye tracker: 'left' and 'right'
             settings.serialNumber               = '';
             settings.licenseFile                = '';                           % should be single string or cell array of strings, with each string being the path to a license file to apply
@@ -1840,7 +1960,7 @@ classdef Titta < handle
             settings.UI.val.menu.text.color     = 0;
             settings.UI.val.menu.text.eyeColors = eyeColors;                    % colors for "left" and "right" in calibration selection menu on validation output screen. L, R eye. The functions utils/rgb2hsl.m and utils/hsl2rgb.m may be helpful to adjust luminance of your chosen colors if needed for visibility
             settings.UI.val.menu.text.style     = 0;
-            settings.cal.pointPos               = [[0.1 0.1]; [0.1 0.9]; [0.5 0.5]; [0.9 0.1]; [0.9 0.9]];
+            settings.cal.pointPos               = Titta.getCalValPoints('calibration');
             settings.cal.pointPosTrackerSpace   = [];                           % if not empty, send these coordinates to the Tobii calibration routines, instead of those in settings.cal.pointPos. Useful if, e.g., you want to mirror the coordinates because participants view the screen through a mirror. If not empty, set settings.val.pointPosTrackerSpace as well
             settings.cal.autoPace               = 2;                            % 0: manually confirm each calibration point. 1: only manually confirm the first point, the rest will be autoaccepted. 2: all calibration points will be auto-accepted
             settings.cal.paceDuration           = 0.8;                          % minimum duration (s) that each point is shown
@@ -1854,7 +1974,7 @@ classdef Titta < handle
             settings.cal.doRecordEyeImages      = false;
             settings.cal.doRecordExtSignal      = false;
             settings.cal.pointNotifyFunction    = [];                           % function that is called upon each calibration point completing
-            settings.val.pointPos               = [[0.5 .2]; [.2 .5];[.8 .5]; [.5 .8]];
+            settings.val.pointPos               = Titta.getCalValPoints('validation');
             settings.val.pointPosTrackerSpace   = [];                           % required if settings.cal.pointPosTrackerSpace is not empty. If not empty, these coordinates reflect where the validation point is in the calibrated eye tracker space
             settings.val.paceDuration           = 0.8;
             settings.val.collectDuration        = 0.5;
@@ -2033,12 +2153,12 @@ classdef Titta < handle
             settings.advcal.drawFunction            = [];
             settings.advcal.doRecordEyeImages       = false;
             settings.advcal.doRecordExtSignal       = false;
-            settings.advcal.cal.pointPos            = [[0.1 0.1]; [0.1 0.9]; [0.5 0.5]; [0.9 0.1]; [0.9 0.9]];
+            settings.advcal.cal.pointPos            = Titta.getCalValPoints('calibration');
             settings.advcal.cal.paceDuration        = 0.8;                      % minimum duration (s) that each point is shown
             settings.advcal.cal.pointNotifyFunction = [];                       % function that is called upon each calibration point completing
             settings.advcal.cal.useExtendedNotify   = false;                    % if true, settings.advcal.cal.pointNotifyFunction is also called to report on other calibration actions (point discarding, compute and apply, loading of stored calibration, mode switch to validation, accept)
             settings.advcal.cal.autoCalibrate       = false;                    % if true, a calibration attempt is automatically done when no more point collections or discards are queued up. If false, you have to do calibration attempts manually by pressing the calibrate button (by default invisible, see settings.UI.button.advcal.calibrate.visible)
-            settings.advcal.val.pointPos            = [[0.5 .2]; [.2 .5];[.8 .5]; [.5 .8]];
+            settings.advcal.val.pointPos            = Titta.getCalValPoints('validation');
             settings.advcal.val.paceDuration        = 0.8;                      % minimum duration (s) that each point is shown
             settings.advcal.val.collectDuration     = 0.5;
             settings.advcal.val.pointNotifyFunction = [];                       % function that is called upon each validation point completing (note that validation doesn't check fixation, purely based on time)
@@ -2095,6 +2215,77 @@ classdef Titta < handle
             systemTime = int64(PTBtime*1000*1000);
         end
         
+        function summary = getValidationSummary(history)
+            % One row per eye and completed validation, in acquisition order.
+            % Accepts either calibrate[Advanced] output or data.calibration.
+            % Angles are in degrees and DataLoss is a fraction. Selected marks
+            % only the latest usable validation of the chosen calibration.
+            if ~iscell(history), history = {history}; end
+            rows = struct('Session',{},'Type',{},'Attempt',{},'Calibration',{},...
+                'Validation',{},'Selected',{},'Skipped',{},'Discarded',{},'Eye',{},...
+                'Timestamp',{},'Points',{},'Accuracy',{},'OffsetX',{},'OffsetY',{},...
+                'RMS',{},'STD',{},'DataLoss',{});
+            for s=1:numel(history)
+                session = history{s};
+                if isempty(session) || ~isfield(session,'attempt'), continue; end
+                advanced = strcmp(session.type,'advanced');
+                skipped = isfield(session,'wasSkipped') && session.wasSkipped;
+                sel = session.selectedCal;
+                selectedRows = [];
+                for i=1:numel(session.attempt)
+                    attempt = session.attempt{i};
+                    if ~isfield(attempt,'val'), continue; end
+                    for j=1:numel(attempt.val)
+                        episode = attempt.val{j};
+                        if isempty(episode), continue; end
+                        discarded = isfield(episode,'wasDiscarded') && episode.wasDiscarded;
+                        if isfield(episode,'wasCancelled') && episode.wasCancelled, continue; end
+                        cal = 1;
+                        selected = ~skipped && ~isempty(sel) && sel(1)==i;
+                        if advanced
+                            cal = episode.whichCal;
+                            selected = selected && numel(sel)>1 && sel(2)==cal;
+                            % A discard can remove the last point. Do not
+                            % fall back to an older, now obsolete snapshot.
+                            if selected, selectedRows = []; end
+                            if ~isfield(episode,'allPoints'), continue; end
+                            v = episode.allPoints;
+                        else
+                            if episode.status~=1, continue; end
+                            v = episode;
+                        end
+                        if ~all(isfield(v,{'acc1D','RMS1D','STD1D','dataLoss'})), continue; end
+                        if strcmp(attempt.eye,'both')
+                            eyes = {'left','right'};
+                        else
+                            eyes = {attempt.eye};
+                        end
+                        timestamp = '';
+                        if isfield(episode,'timestamp'), timestamp = episode.timestamp; end
+                        points = nan;
+                        if isfield(v,'pointPos'), points = size(v.pointPos,1); end
+                        first = numel(rows)+1;
+                        for e=1:numel(eyes)
+                            offset = [nan;nan];
+                            if isfield(v,'acc2D'), offset = v.acc2D(:,e); end
+                            rows(end+1) = struct('Session',s,'Type',session.type,'Attempt',i,...
+                                'Calibration',cal,'Validation',j,'Selected',false,'Skipped',skipped,...
+                                'Discarded',discarded,'Eye',eyes{e},'Timestamp',timestamp,...
+                                'Points',points,'Accuracy',v.acc1D(e),'OffsetX',offset(1),'OffsetY',offset(2),...
+                                'RMS',v.RMS1D(e),'STD',v.STD1D(e),'DataLoss',v.dataLoss(e)); %#ok<AGROW>
+                        end
+                        if selected && ~discarded, selectedRows = first:numel(rows); end
+                    end
+                end
+                for idx=selectedRows, rows(idx).Selected = true; end
+            end
+            if exist('OCTAVE_VERSION','builtin')
+                summary = rows;
+            else
+                summary = struct2table(rows(:),'AsArray',true);
+            end
+        end
+
         function message = getValidationQualityMessage(cal,selectedCal)
             % Get a formatted message about data quality during validation
             %
@@ -2408,6 +2599,7 @@ classdef Titta < handle
                 writeJSON(fullfile(path,[fileBase '_calibration.json']),data.calibration);
                 % other info to json
                 toJson.systemInfo = data.systemInfo;
+                if isfield(data,'softwareInfo'), toJson.softwareInfo = data.softwareInfo; end
                 toJson.geometry = data.geometry;
                 toJson.settings = data.settings;
                 % add resolution info, if available
@@ -2562,8 +2754,16 @@ classdef Titta < handle
             end
         end
         
+        function previous = configureEyeOpenness(obj,include)
+            previous = [];
+            if ~obj.buffer.hasStream('eyeOpenness'), return; end
+            % Fusion advertises eye openness even at 250 Hz, where it cannot deliver it.
+            enabled = include && ~(strcmp(obj.model,'Tobii Pro Fusion') && obj.frequency==250);
+            previous = obj.buffer.setIncludeEyeOpennessInGaze(enabled);
+        end
+
         function guard = calibrationGuard(obj,wpnt,state,mode,controller)
-            streams = {'gaze','eyeImage','externalSignal','timeSync','positioning'};
+            streams = {'gaze','eyeOpenness','eyeImage','externalSignal','timeSync','positioning'};
             active = cellfun(@(s) obj.buffer.hasStream(s) && obj.buffer.isRecording(s),streams);
             saved.streams = streams(active);
             saved.frequency = obj.frequency;
@@ -2572,6 +2772,8 @@ classdef Titta < handle
             obj.pendingResults = {};
             obj.calibrationComplete = false;
             validateattributes(obj.settings.calibrationTimeout,{'numeric'},{'scalar','finite','positive'})
+            % Both calibration interfaces need openness for the head display.
+            saved.mergeOpenness = obj.configureEyeOpenness(true);
             guard = onCleanup(@() obj.restoreCalibration(wpnt,state,mode,controller,saved));
         end
 
@@ -2590,6 +2792,9 @@ classdef Titta < handle
                 cleanupStep(@() obj.changeAndCheckCalibEyeMode());
                 cleanupStep(@() obj.StopRecordAll());
                 cleanupStep(@() setTracker(obj,saved.frequency,saved.trackingMode));
+            end
+            if ~isempty(saved.mergeOpenness)
+                cleanupStep(@() obj.buffer.setIncludeEyeOpennessInGaze(saved.mergeOpenness));
             end
             for idx = 1:numel(saved.streams)
                 cleanupStep(@() obj.buffer.start(saved.streams{idx}));
@@ -4735,17 +4940,12 @@ classdef Titta < handle
             
             % get eye tracker capabilities
             qHasEyeIm               = obj.buffer.hasStream('eyeImage');
-            qHasEyeOpenness         = obj.buffer.hasStream('eyeOpenness') && ~(strcmp(obj.model,'Tobii Pro Fusion') && obj.frequency==250);
             qCanDoMonocularCalib    = obj.hasCap('CanDoMonocularCalibration');
             qHasAutoCal             = ~isempty(controller) && controller.canControl('calibration');
             qHasAutoVal             = ~isempty(controller) && controller.canControl('validation');
             qHasAuto                = qHasAutoCal || qHasAutoVal;
             
             startT                  = obj.sendMessage('START ADVANCED CALIBRATION ROUTINE');
-            if qHasEyeOpenness
-                prevEyeOpennessState    = obj.buffer.setIncludeEyeOpennessInGaze(true);
-                opennessGuard = onCleanup(@() obj.buffer.setIncludeEyeOpennessInGaze(prevEyeOpennessState));
-            end
             obj.buffer.start('gaze');
             obj.buffer.start('positioning');
             if obj.settings.advcal.doRecordEyeImages && qHasEyeIm
@@ -8785,5 +8985,50 @@ function str = to_snake_case(str)
 iUpper = find(isstrprop(str,'upper'));
 for i=fliplr(iUpper)
     str = [str(1:i-1) '_' lower(str(i)) str(i+1:end)];
+end
+end
+
+function data = gazeColumn(data,idx)
+% Gaze fields have one column per sample, including XYZ coordinates.
+for name=fieldnames(data).'
+    value = data.(name{1});
+    if isstruct(value)
+        data.(name{1}) = gazeColumn(value,idx);
+    elseif ~isempty(value)
+        data.(name{1}) = value(:,idx);
+    end
+end
+end
+
+function info = softwareInfo(buffer)
+% Capture the software environment once per saved session. The tracker SDK
+% version is recorded separately in systemInfo, including after SDK fallback.
+info.platform = computer;
+if exist('OCTAVE_VERSION','builtin')
+    info.octaveVersion = version;
+else
+    info.matlabVersion = version;
+    info.matlabRelease = version('-release');
+end
+info.psychtoolboxVersion = '';
+if exist('PsychtoolboxVersion','file')
+    try
+        [~,ptb] = PsychtoolboxVersion;
+        info.psychtoolboxVersion = sprintf('%d.%d.%d',ptb.major,ptb.minor,ptb.point);
+    catch ME
+        warning('Titta:SoftwareInfo','Could not read Psychtoolbox version: %s',ME.message)
+    end
+end
+info.tittaVersion = fileVersion(which('Titta'));
+info.tittaMexVersion = fileVersion(buffer.mexFile);
+end
+
+function id = fileVersion(file)
+% Neither loose .m files nor the MEX binaries have release numbers. Record
+% the file name, modification time and size even for unpacked ZIP installs.
+entry = dir(file);
+id = '';
+if isscalar(entry)
+    id = sprintf('%s (%s, %d bytes)',entry.name,datestr(entry.datenum,31),entry.bytes);
 end
 end

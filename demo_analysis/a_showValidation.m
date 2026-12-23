@@ -2,6 +2,7 @@
 clear variables
 root = fileparts(mfilename('fullpath'));
 originalPath = path;
+addpath(fileparts(fileparts(mfilename('fullpath')))); % Titta.getValidationSummary
 addpath(fullfile(root,'function_library'));
 selectedOnly = true;     % latest usable validation for the selected calibration in each session
 drawCalibration = false; % also export the SDK calibration samples

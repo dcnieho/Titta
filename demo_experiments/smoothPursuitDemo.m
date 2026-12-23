@@ -144,7 +144,7 @@ try
     
     % later:
     EThndl.buffer.start('gaze');
-    WaitSecs(.8);   % wait for eye tracker to start and gaze to be picked up
+    EThndl.waitFor('gaze');   % wait for eye tracker to start and gaze to be picked up
     
     % First draw a fixation point
     Screen('gluDisk',wpnt,fixClrs(1),stim.x(1),stim.y(1),round(winRect(3)/100));

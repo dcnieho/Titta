@@ -155,7 +155,8 @@ try
     hosts_to_connect_to = cellfun(@(x) x{1},connect_to,'UniformOutput',false);
     
     % start the eye tracker
-    EThndl.buffer.start('gaze','','',true); % start eye tracker and wait for gaze to be picked up
+    EThndl.buffer.start('gaze');
+    EThndl.waitFor('gaze');   % wait for eye tracker to start and gaze to be picked up
     
     % create a TittaLSL sender that makes this eye tracker's gaze data stream available on the network
     sender = TittaLSL.Sender(EThndl.address);

@@ -21,6 +21,7 @@ dirs.mat        = fullfile(myDir,'data','mat');
 dirs.out        = fullfile(myDir,'results');
 if ~isfolder(dirs.out), mkdir(dirs.out); end
 originalPath = path;
+addpath(fileparts(fileparts(mfilename('fullpath')))); % Titta.getValidationSummary
 addpath(genpath(dirs.funclib));
 
 

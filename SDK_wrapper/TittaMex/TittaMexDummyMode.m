@@ -12,8 +12,15 @@
 
 classdef TittaMexDummyMode < TittaMex
     properties (Access = protected, Hidden = true)
+        history
+        simulatedRate   = 60;
         isRecordingGaze = false;
         isInCalMode     = false;
+    end
+
+    properties
+        missingIntervals= zeros(0,2);   % [start end) in ms from recording start
+        replayGaze      = [];           % optional saved data.gaze, instead of mouse input
     end
 
     methods
@@ -22,6 +29,7 @@ classdef TittaMexDummyMode < TittaMex
             % construct default base class, none of its properties are
             % relevant when in dummy mode
             this = this@TittaMex(version);
+            this.history = TittaMexDummyBuffer();
 
             % check we overwrite all public methods (for developer, to make
             % sure we override all accessible baseclass calls with no-ops)
@@ -95,7 +103,8 @@ classdef TittaMexDummyMode < TittaMex
         %% Matlab interface
         function init(~,~)
         end
-        function delete(~)
+        function delete(this)
+            if ~isempty(this.history), delete(this.history); end
         end
 
         %% global SDK functions
@@ -103,14 +112,15 @@ classdef TittaMexDummyMode < TittaMex
 
         %% eye-tracker specific getters and setters
         % getters
-        function eyeTracker = getEyeTrackerInfo(~)
-            eyeTracker = [];
+        function eyeTracker = getEyeTrackerInfo(this)
+            eyeTracker = struct('model','Dummy','frequency',this.frequency,'capabilities',{{'CanDoMonocularCalibration'}});
         end
         function displayArea = getDisplayArea(~)
             displayArea = [];
         end
         % setters
-        % properties only, so nothing to override
+        function setDisplayArea(~,~)
+        end
         % modifiers
         function applyResults = applyLicenses(~,~)
             applyResults = [];
@@ -149,157 +159,85 @@ classdef TittaMexDummyMode < TittaMex
 
         %% data streams
         function supported = hasStream(this,stream)
-            if nargin<2
-                error('TittaMex::hasStream: provide stream argument. \nSupported streams are: %s.',this.getAllStreamsString());
-            end
-            supported   = checkValidStream(this,stream);
+            this.cppmethodGlobal('checkStream',char(stream));
+            supported = strcmp(stream,'gaze');
         end
-        function prevEyeOpennessState = setIncludeEyeOpennessInGaze(~,~)
-            prevEyeOpennessState = false;
+        function previous = setIncludeEyeOpennessInGaze(~,~)
+            previous = false;
         end
-        function success = start(this,stream,~,~,~)
-            if nargin<2
-                error('TittaMex::start: provide stream argument. \nSupported streams are: %s.',this.getAllStreamsString());
-            end
-            success = checkValidStream(this,stream);
-            if strcmpi(stream,'gaze')
-                this.isRecordingGaze = true;
-            end
+        function success = start(this,stream,initialBufferSize,~)
+            success = this.hasStream(stream);
+            if ~success || this.isRecordingGaze, return; end
+            if nargin<3 || isempty(initialBufferSize), initialBufferSize = 4096; end
+            this.history.start(this.frequency,initialBufferSize,this.missingIntervals,this.replayGaze,this);
+            this.isRecordingGaze = true;
         end
         function status = isRecording(this,stream)
-            if nargin<2
-                error('TittaMex::isRecording: provide stream argument. \nSupported streams are: %s.',this.getAllStreamsString());
-            end
-            checkValidStream(this,stream);
-            status = false;
-            if strcmpi(stream,'gaze')
-                status = this.isRecordingGaze;
-            end
+            status = this.hasStream(stream) && this.isRecordingGaze;
         end
-        function data = consumeN(this,stream,~,side)
-            if nargin<2
-                error('TittaMex::consumeN: provide stream argument. \nSupported streams are: %s.',this.getAllStreamsString());
-            end
-            checkValidStream(this,stream);
-            if nargin>3
-                stream = checkValidBufferSide(this,side);
-            end
-            data = [];
-            if strcmpi(stream,'gaze')
-                data = getMouseSample(this.isRecordingGaze);
-            end
+        function data = consumeN(this,stream,count,side)
+            if nargin<3 || isempty(count), count = inf; end
+            if nargin<4 || isempty(side), side = 'start'; end
+            data = this.readCount(stream,count,side,true);
         end
-        function data = consumeTimeRange(this,stream,~,~)
-            if nargin<2
-                error('TittaMex::consumeTimeRange: provide stream argument. \nSupported streams are: %s.',this.getAllStreamsString());
-            end
-            checkValidStream(this,stream);
-            data = [];
-            if strcmpi(stream,'gaze')
-                data = getMouseSample(this.isRecordingGaze);
-            end
+        function data = peekN(this,stream,count,side)
+            if nargin<3 || isempty(count), count = 1; end
+            if nargin<4 || isempty(side), side = 'end'; end
+            data = this.readCount(stream,count,side,false);
         end
-        function data = peekN(this,stream,~,side)
-            if nargin<2
-                error('TittaMex::peekN: provide stream argument. \nSupported streams are: %s.',this.getAllStreamsString());
-            end
-            checkValidStream(this,stream);
-            if nargin>3
-                stream = checkValidBufferSide(this,side);
-            end
-            data = [];
-            if strcmpi(stream,'gaze')
-                data = getMouseSample(this.isRecordingGaze);
-            end
+        function data = consumeTimeRange(this,stream,first,last)
+            if nargin<3, first = []; end
+            if nargin<4, last = []; end
+            data = this.readRange(stream,first,last,true);
         end
-        function data = peekTimeRange(this,stream,~,~)
-            if nargin<2
-                error('TittaMex::peekTimeRange: provide stream argument. \nSupported streams are: %s.',this.getAllStreamsString());
-            end
-            checkValidStream(this,stream);
-            data = [];
-            if strcmpi(stream,'gaze')
-                data = getMouseSample(this.isRecordingGaze);
-            end
+        function data = peekTimeRange(this,stream,first,last)
+            if nargin<3, first = []; end
+            if nargin<4, last = []; end
+            data = this.readRange(stream,first,last,false);
         end
         function clear(this,stream)
-            if nargin<2
-                error('TittaMex::clear: provide stream argument. \nSupported streams are: %s.',this.getAllStreamsString());
-            end
-            checkValidStream(this,stream);
+            if this.hasStream(stream), this.history.clearRange([],[]); end
         end
-        function clearTimeRange(this,stream,~,~)
-            if nargin<2
-                error('TittaMex::clearTimeRange: provide stream argument. \nSupported streams are: %s.',this.getAllStreamsString());
-            end
-            checkValidStream(this,stream);
+        function clearTimeRange(this,stream,first,last)
+            if nargin<3, first = []; end
+            if nargin<4, last = []; end
+            if this.hasStream(stream), this.history.clearRange(first,last); end
         end
-        function success = stop(this,stream,~)
-            if nargin<2
-                error('TittaMex::stop: provide stream argument. \nSupported streams are: %s.',this.getAllStreamsString());
-            end
-            success = checkValidStream(this,stream);
-            if strcmpi(stream,'gaze')
+        function success = stop(this,stream,doClearBuffer)
+            success = this.hasStream(stream);
+            if ~success, return; end
+            if this.isRecordingGaze
                 this.isRecordingGaze = false;
+                this.history.stop();
+            end
+            if nargin>2 && doClearBuffer, this.clear(stream); end
+        end
+    end
+
+    methods (Access=protected)
+        function rate = readFrequency(this)
+            rate = this.simulatedRate;
+        end
+        function writeFrequency(this,rate)
+            validateattributes(rate,{'numeric'},{'scalar','finite','real','positive'})
+            assert(~this.isRecordingGaze,'Stop dummy recording before changing its sample rate.')
+            this.simulatedRate = double(rate);
+        end
+    end
+
+    methods (Access=private)
+        function data = readCount(this,stream,count,side,consume)
+            data = [];
+            this.cppmethodGlobal('checkBufferSide',char(side));
+            if this.hasStream(stream)
+                data = this.history.readCount(count,side,consume);
+            end
+        end
+        function data = readRange(this,stream,first,last,consume)
+            data = [];
+            if this.hasStream(stream)
+                data = this.history.readRange(first,last,consume);
             end
         end
     end
-end
-
-
-% helpers
-function str = ensureStringIsChar(str)
-if isa(str,'string')
-    str = char(str);        % seems matlab also has a string type, shows up if user accidentally uses double quotes, convert to char
-end
-end
-
-function isValid = checkValidStream(this,stream)
-isValid = this.cppmethodGlobal('checkStream',ensureStringIsChar(stream));
-end
-function isValid = checkValidBufferSide(this,side)
-isValid = this.cppmethodGlobal('checkBufferSide',ensureStringIsChar(side));
-end
-
-function sample = getMouseSample(isRecording)
-% figure out mouse to screen mapping
-persistent rects;
-if isempty(rects)
-    scrs    = Screen('Screens');
-    for p=length(scrs):-1:1
-        rects(p,:) = Screen('GlobalRect',scrs(p));
-    end
-    if ~isscalar(scrs)
-        rects(1,:) = [];
-    end
-end
-
-if isRecording
-    [mx, my] = GetMouse();
-    if size(rects,1)>1
-        qRect = inRect([mx my].',rects.');
-        rect = rects(qRect,:);
-
-        % translate to local rect
-        mx  = mx-rect(1);
-        my  = my-rect(2);
-        rect= OffsetRect(rect,-rect(1),-rect(2));
-    else
-        rect = rects;
-    end
-    % put into fake SampleStruct
-    ts = int64(GetSecs*1000*1000);
-    gP = struct('onDisplayArea',[mx/rect(3); my/rect(4)],'inUserCoords',zeros(3,1),'valid',true,'available',true);
-    pu = struct('diameter',0,'valid',false,'available',true);   % also good for eye openness, has the same fields
-    gO = struct('inUserCoords',zeros(3,1),'valid',false,'available',true);
-    edat = struct('gazePoint',gP,'pupil',pu,'eyeOpenness',pu,'gazeOrigin',gO);
-    sample = struct('deviceTimeStamp',ts,'systemTimeStamp',ts,'left',edat,'right',edat);
-else
-    % put into fake SampleStruct
-    gP = struct('onDisplayArea',zeros(2,0),'inUserCoords',zeros(3,0),'valid',isRecording,'available',false);
-    pu = struct('diameter',[],'valid',false,'available',false);  % also good for eye openness, has the same fields
-    gO = struct('inUserCoords',zeros(3,0),'inTrackBoxCoords',zeros(3,0),'valid',false,'available',false);
-    edat = struct('gazePoint',gP,'pupil',pu,'eyeOpenness',pu,'gazeOrigin',gO);
-    sample = struct('deviceTimeStamp',[],'systemTimeStamp',[],'left',edat,'right',edat);
-end
 end

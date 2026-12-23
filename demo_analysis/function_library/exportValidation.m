@@ -1,6 +1,11 @@
 function exportValidation(session,prefix,selectedOnly,drawCalibration)
 if isempty(session) || ~isfield(session,'attempt'), return; end
 advanced = strcmp(session.type,'advanced');
+if selectedOnly
+    summary = Titta.getValidationSummary(session);
+    if ~isstruct(summary), summary = table2struct(summary); end
+    selected = [summary([summary.Selected]).Validation];
+end
 attempts = 1:numel(session.attempt);
 if selectedOnly
     if isempty(session.selectedCal) || ~isfinite(session.selectedCal(1)) || session.selectedCal(1)<1, return; end
@@ -13,6 +18,7 @@ for i=attempts
         % Advanced validation updates allPoints after collecting individual
         % points. For the selected calibration keep its last usable snapshot.
         for j=numel(a.val):-1:1
+            if selectedOnly && ~ismember(j,selected), continue; end
             v = a.val{j};
             if isempty(v), continue; end
             if advanced

@@ -69,7 +69,7 @@ classdef TittaDummyMode < Titta
                 % 2. methods from superclass that are not overridden.
                 % filter out those methods that we on purpose do not define
                 % in this subclass, as the superclass methods work fine
-                qNotOverridden = ~ismember({superMethods.Name},{thisMethods.Name}) & ~ismember({superMethods.Name},{'getMessages','sendMessage','collectSessionData','saveData','deInit','setOptions','getOptions','delete'});
+                qNotOverridden = ~ismember({superMethods.Name},{thisMethods.Name}) & ~ismember({superMethods.Name},{'getMessages','waitFor','sendMessage','collectSessionData','saveData','deInit','setOptions','getOptions','delete'});
                 if any(qNotOverridden)
                     fprintf('methods from %s not overridden in %s:\n',superInfo.Name,thisInfo.Name);
                     fprintf('  %s\n',superMethods(qNotOverridden).Name);
@@ -117,6 +117,7 @@ classdef TittaDummyMode < Titta
             out = [];
             % make dummyMode buffer
             obj.buffer = TittaMexDummyMode(2);
+            obj.buffer.frequency = obj.settings.freq;
             % mark as inited
             obj.isInitialized = true;
         end
