@@ -1,4 +1,4 @@
-This folder contains a series of simple readme scripts that demonstrate different functionality of Titta. The recorded data is stored in a `.mat` file, and can be analyzed using the example scripts in the [`demo_analysis`](../demo_analysis) folder of this repository.
+This folder contains a series of simple readme scripts that demonstrate different functionality of Titta. The recorded data is stored in a `.mat` file (optionally also as a portable `.h5` recording with `Titta.saveDataToHDF5`), and can be analyzed using the example scripts in the [`demo_analysis`](../demo_analysis) folder of this repository.
 
 Run [demoDummyGazeReplay](demoDummyGazeReplay.m) to select a saved Titta recording and replay up to five seconds of gaze through the dummy TittaMex buffer. It plots both eyes and requires no connected tracker.
 

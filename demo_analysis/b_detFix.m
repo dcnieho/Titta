@@ -60,9 +60,9 @@ for p=1:nfiles
     data    = readNumericFile(fullfile(dirs.samplesO,files(p).name),7,1);
     
     % load session data
-    sessionFileName = sprintf('%s.mat',files(p).subj);
+    sessionFileName = files(p).subj;
     if ~strcmp(lastRead,sessionFileName)
-        sess = load(fullfile(dirs.mat,sessionFileName),'expt','geometry','settings','systemInfo');
+        sess = loadRecording(fullfile(dirs.mat,sessionFileName),'expt','geometry','settings','systemInfo');
         lastRead = sessionFileName;
     end
     

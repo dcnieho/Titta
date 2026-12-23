@@ -396,10 +396,8 @@ try
         data.trials = trials;
         data.setup  = sv;
         EThndl.saveData(data, fullfile(cd,'antiSac.mat'), true);
-        % if you want to (also) save the data to Apache Parquet and json
-        % files that can easily be read in Python (Apache Parquet files are
-        % supported by Pandas), use:
-        % EThndl.saveDataToParquet(data, fullfile(cd,'antiSac'), true);
+        % To also save a portable HDF5 recording:
+        % EThndl.saveDataToHDF5(data, fullfile(cd,'antiSac'), true);
         % All gaze data columns and messages can be dumped to tsv files
         % using:
         % EThndl.saveGazeDataToTSV(data, fullfile(cd,'antiSac'), true);

@@ -64,9 +64,9 @@ for p=1:nfiles
     msgs    = loadMsgs(fullfile(dirs.msgsO,[files(p).fname '.txt']));
     [times,what,~] = parseMsgs(msgs);
 
-    sessionFileName = sprintf('%s.mat',files(p).subj);
+    sessionFileName = files(p).subj;
     if ~strcmp(lastRead,sessionFileName)
-        sess = load(fullfile(dirs.mat,sessionFileName),'expt');
+        sess = loadRecording(fullfile(dirs.mat,sessionFileName),'expt');
         lastRead = sessionFileName;
         fInfo = [sess.expt.stim.fInfo];
     end

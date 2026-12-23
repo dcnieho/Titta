@@ -5,11 +5,11 @@ originalPath = path;
 addpath(fullfile(root,'function_library'));
 out = fullfile(root,'results');
 if ~isfolder(out), mkdir(out); end
-files = dir(fullfile(root,'data','mat','*.mat'));
+files = sessionFiles(fullfile(root,'data','mat'));
 rows = cell(0,13);
 for k=1:numel(files)
     [~,subject] = fileparts(files(k).name);
-    s = load(fullfile(files(k).folder,files(k).name),'messages','settings','data','systemInfo');
+    s = loadRecording(fullfile(files(k).folder,files(k).name),'messages','settings','data/gaze','systemInfo');
     [times,stim] = parseMsgs(s.messages);
     hz = trialFrequency(s);
     for r=1:numel(stim)

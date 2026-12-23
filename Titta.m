@@ -37,8 +37,9 @@
 %      <a href="matlab: help Titta.getValidationQualityMessage">help Titta.getValidationQualityMessage</a>
 %      <a href="matlab: help Titta.getValidationSummary">help Titta.getValidationSummary</a>
 %      <a href="matlab: help Titta.saveData">help Titta.saveData</a>
-%      <a href="matlab: help Titta.saveDataToParquet">help Titta.saveDataToParquet</a>
+%      <a href="matlab: help Titta.saveDataToHDF5">help Titta.saveDataToHDF5</a>
 %      <a href="matlab: help Titta.saveGazeDataToTSV">help Titta.saveGazeDataToTSV</a>
+%      <a href="matlab: help Titta.loadDataFromHDF5">help Titta.loadDataFromHDF5</a>
 %
 %    For methods:
 %      <a href="matlab: help Titta.setDummyMode">help Titta.setDummyMode</a>
@@ -2427,17 +2428,17 @@ classdef Titta < handle
             %    FILENAME = Titta.getFileName(FILENAME, DOAPPENDVERSION, EXT, IGNORESUFFIX)
             %    ignores suffixes of the provided filename when checking if
             %    files exist. E.g. if 'test' is provided as filename, and
-            %    'test_gaze.parq' exists at the provided path, this will be
+            %    'test_gaze.tsv' exists at the provided path, this will be
             %    considered a hit when the '_gaze' suffix is ignored.
             %    Default: false.
             %
             %    FILENAME = Titta.getFileName(FILENAME, DOAPPENDVERSION, EXT, IGNORESUFFIX, ADDEXT)
             %    add the extension EXT to the end of the output filename.
             %    May be unwanted when generating a base filename, such as
-            %    when storing data to a series of Parquet files. Default:
+            %    when storing data to a series of TSV files. Default:
             %    true.
             %
-            %    See also TITTA.SAVEDATA, TITTA.SAVEDATATOPARQUET
+            %    See also TITTA.SAVEDATA, TITTA.SAVEDATATOHDF5
 
             if nargin<3
                 ext = 'mat';
@@ -2509,7 +2510,7 @@ classdef Titta < handle
             %    Set the optional fourth argument to true to force MAT v7.3.
             %    Oversized variables automatically use v7.3.
             %
-            %    See also TITTA.SAVEDATATOPARQUET, TITTA.COLLECTSESSIONDATA, TITTA.GETFILENAME
+            %    See also TITTA.SAVEDATATOHDF5, TITTA.COLLECTSESSIONDATA, TITTA.GETFILENAME
             
             % get filename and path
             if nargin<3
@@ -2546,81 +2547,37 @@ classdef Titta < handle
             end
         end
         
-        function filenameBase = saveDataToParquet(data, filenameBase, doAppendVersion)
-            % Save all session data to parquet and json files
-            %
-            %    FILENAMEBASE = Titta.saveDataToParquet(DATA, FILENAMEBASE)
-            %    saves the data DATA to a set of Apache Parquet and json
-            %    files starting with FILENAME. DATA is expected to contain
-            %    the fields from Titta.CollectSessionData. Extra user-added
-            %    metadata is ignored, expect information about screen
-            %    resolution if it is provided in either data.resolution or
-            %    data.expt.resolution.
-            %    Data from the various streams is written as tables into
-            %    Parquet files, metadata and calibration info as json
-            %    files. Overwrites existing files. Returns the
-            %    FILENAMEBASE at which the files were saved.
-            %
-            %    FILENAMEBASE = Titta.saveDataToParquet(DATA, FILENAMEBASE, DOAPPENDVERSION)
-            %    allows to automatically append a version number (_1, _2,
-            %    etc) to the specified FILENAMEBASE if the destination
-            %    files already exist. Default: false.
-            %
-            %    See also TITTA.SAVEDATA, TITTA.COLLECTSESSIONDATA, TITTA.GETFILENAME
-            
-            % get filename and path
-            if nargin<3
-                doAppendVersion = false;
+        function filename = saveDataToHDF5(data,filename,doAppendVersion,compression)
+            % Save a session, including experiment fields, to one portable .h5 file.
+            % Titta.saveDataToHDF5(data,filename[,doAppendVersion[,compression]])
+            % Append a number to avoid overwriting an existing file if requested
+            % (default false). Compression is the gzip level, 0-9 (default 1).
+            % See also Titta.loadDataFromHDF5, Titta.collectSessionData, Titta.saveData
+            if nargin<3 || isempty(doAppendVersion), doAppendVersion = false; end
+            if nargin<4 || isempty(compression), compression = 1; end
+            validateattributes(compression,{'numeric'},{'scalar','integer','>=',0,'<=',9})
+            filename = char(filename);
+            if isempty(fileparts(filename)), filename = fullfile(pwd,filename); end
+            filename = Titta.getFileName(filename,doAppendVersion,'h5');
+            if isfield(data,'calibration')
+                data.validationSummary = Titta.getValidationSummary(data.calibration);
             end
-            filenameBase = Titta.getFileName(filenameBase, doAppendVersion, 'parq', true, false);
-            
-            % save
-            try
-                [path,fileBase] = fileparts(filenameBase);
-                % gaze data etc
-                fs = fieldnames(data.data);
-                for f=1:length(fs)
-                    stream = data.data.(fs{f});
-                    if isempty(stream), continue; end
-                    if strcmp(fs{f},'notifications')
-                        fields = {'system_time_stamp','notification','explanation','value_json'};
-                        dat = {[stream.systemTimeStamp],string({stream.notification}), ...
-                            string({stream.explanation}),string(arrayfun(@(s) jsonencode(s.value),stream,'UniformOutput',false))};
-                    else
-                        [fields, dat] = getFields(stream,{},{});
-                    end
-                    writeToParquet(fullfile(path, sprintf('%s_%s.parq',fileBase,fs{f})), dat,fields)
-                end
-                % messages
-                writeToParquet(fullfile(path, [fileBase '_messages.parq']), {cat(1,data.messages{:,1}),data.messages(:,2)}, {'timestamp','message'});
-                % log
-                if ~isempty(data.TobiiLog)
-                    [fields, dat] = getFields(data.TobiiLog, {},{});
-                    writeToParquet(fullfile(path, [fileBase '_log.parq']), dat,fields);
-                end
-                % calibration to json
-                writeJSON(fullfile(path,[fileBase '_calibration.json']),data.calibration);
-                % other info to json
-                toJson.systemInfo = data.systemInfo;
-                if isfield(data,'softwareInfo'), toJson.softwareInfo = data.softwareInfo; end
-                toJson.geometry = data.geometry;
-                toJson.settings = data.settings;
-                % add resolution info, if available
-                if isfield(data,'resolution')
-                    toJson.resolution = data.resolution;
-                elseif isfield(data,'expt') && isfield(data.expt,'resolution')
-                    toJson.resolution = data.expt.resolution;
-                end
-                writeJSON(fullfile(path,[fileBase '_info.json']),toJson);
-            catch ME
-                error('Titta: saveDataToParquet: Error saving data:\n%s',ME.getReport('extended'))
-            end
+            writeTittaHDF5(filename,data,double(compression));
+        end
+
+        function data = loadDataFromHDF5(filename,paths)
+            % Load a session or selected paths, preserving the MATLAB hierarchy.
+            % Example: Titta.loadDataFromHDF5(file,{'data/gaze','validation_summary'})
+            % Paths accept either snake_case or original MATLAB field names.
+            % See also Titta.saveDataToHDF5, h5read
+            if nargin<2, paths = {}; end
+            data = readTittaHDF5(char(filename),paths);
         end
 
         function filenameBase = saveGazeDataToTSV(data, filenameBase, doAppendVersion, messageTruncateMode)
             % Save gaze and message data to tsv files
             %
-            %    FILENAMEBASE = Titta.saveDataToParquet(DATA, FILENAMEBASE)
+            %    FILENAMEBASE = Titta.saveGazeDataToTSV(DATA, FILENAMEBASE)
             %    saves the gaze and messages in DATA to a two tsv files
             %    starting with FILENAME. DATA is expected to contain
             %    the fields from Titta.CollectSessionData, and as such
@@ -2629,12 +2586,12 @@ classdef Titta < handle
             %    replaced with \t. Overwrites existing files. Returns the
             %    FILENAMEBASE at which the files were saved.
             %
-            %    FILENAMEBASE = Titta.saveDataToParquet(DATA, FILENAMEBASE, DOAPPENDVERSION)
+            %    FILENAMEBASE = Titta.saveGazeDataToTSV(DATA, FILENAMEBASE, DOAPPENDVERSION)
             %    allows to automatically append a version number (_1, _2,
             %    etc) to the specified FILENAMEBASE if the destination
             %    files already exist. Default: false.
             %
-            %    FILENAMEBASE = Titta.saveDataToParquet(DATA, FILENAMEBASE, DOAPPENDVERSION, MESSAGETRUNCATEMODE)
+            %    FILENAMEBASE = Titta.saveGazeDataToTSV(DATA, FILENAMEBASE, DOAPPENDVERSION, MESSAGETRUNCATEMODE)
             %    allows to specify what happens with messages that consist
             %    of more than one line. By default (mode: 'truncate') only
             %    the first line of such messages is stored. Mode 'replace'
@@ -8821,22 +8778,7 @@ xyo(2,:,:) = xyo(2,:,:)*(axRect(2)-axRect(4))+axRect(4);    % note that y increa
 end
 
 
-%%% for data saving to Apache Parquet
-function writeJSON(filename,data)
-[fid,msg] = fopen(filename,'wt');
-assert(fid>=0,'Cannot open %s: %s',filename,msg)
-cleanup = onCleanup(@() fclose(fid));
-fprintf(fid,'%s',jsonencode(data));
-end
-
-function writeToParquet(fileName, data,fields)
-if size(data{1},1)<=1
-    data = cellfun(@transpose,data,'uni',false);
-end
-t=table(data{:},'VariableNames',fields);
-parquetwrite(fileName,t);
-end
-
+%%% Flatten columns for TSV export
 function [fields, data] = getFields(dat, fields, data, prefix)
 if nargin<4
     prefix = '';

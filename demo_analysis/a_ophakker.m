@@ -29,7 +29,7 @@ originalPath = path;
 addpath(genpath(dirs.funclib));
 
 %%% cut up the data file into tasks
-[files,nfiles] = FileFromFolder(dirs.mat,[],'mat');
+[files,nfiles] = sessionFiles(dirs.mat);
 
 if 0
     % filter so we only get data that matches the filter. uses regexp
@@ -42,7 +42,7 @@ end
 for p=1:nfiles
     disp(files(p).name)
     % read msgs and data
-    dat     = load(fullfile(dirs.mat,files(p).name));
+    dat     = loadRecording(fullfile(dirs.mat,files(p).name),'expt','messages','data/gaze');
     scrRes  = dat.expt.resolution;
     ts      = dat.data.gaze.systemTimeStamp;
     % the Pro SDK does not guarantee invalid data is nan. Set to nan if

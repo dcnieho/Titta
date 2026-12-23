@@ -1,12 +1,12 @@
 function trials = analysisTrials(root,needFix,needSamples,includeBaseline)
 % Read each session once. Keep repeated presentations separate, keyed by run.
-files = dir(fullfile(root,'data','mat','*.mat'));
+files = sessionFiles(fullfile(root,'data','mat'));
 trials = struct([]);
 for k=1:numel(files)
     [~,subject] = fileparts(files(k).name);
     fields = {'messages','expt','settings','systemInfo','geometry'};
-    if needSamples, fields{end+1} = 'data'; end
-    s = load(fullfile(files(k).folder,files(k).name),fields{:});
+    if needSamples, fields{end+1} = 'data/gaze'; end
+    s = loadRecording(fullfile(files(k).folder,files(k).name),fields{:});
     [times,names] = parseMsgs(s.messages);
     info = [s.expt.stim.fInfo];
     for r=1:numel(names)

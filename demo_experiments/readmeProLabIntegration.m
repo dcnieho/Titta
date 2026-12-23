@@ -282,10 +282,8 @@ try
         dat.ttpl.syncHistory = TalkToProLabInstance.getSyncHistory();
     end
     EThndl.saveData(dat, fullfile(cd,'t'), true);
-    % if you want to (also) save the data to Apache Parquet and json files
-    % that can easily be read in Python (Apache Parquet files are supported
-    % by Pandas), use:
-    % EThndl.saveDataToParquet(dat, fullfile(cd,'t'), true);
+    % To also save a portable HDF5 recording:
+    % EThndl.saveDataToHDF5(dat, fullfile(cd,'t'), true);
     % All gaze data columns and messages can be dumped to tsv files using:
     % EThndl.saveGazeDataToTSV(dat, fullfile(cd,'t'), true);
     

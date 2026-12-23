@@ -26,7 +26,7 @@ addpath(genpath(dirs.funclib));
 
 
 %%% get all trials, parse into subject and stimulus
-[files,nfiles]  = FileFromFolder(dirs.mat,[],'mat');
+[files,nfiles]  = sessionFiles(dirs.mat);
 
 
 fid = fopen(fullfile(dirs.out,'validation_metrics.xls'),'wt');
@@ -36,7 +36,7 @@ for p=1:nfiles
     fprintf('%s\n',files(p).fname);
     
     % load data file
-    C = load(fullfile(dirs.mat,files(p).name),'calibration');
+    C = loadRecording(fullfile(dirs.mat,files(p).name),'calibration');
     acc = nan(1,8);
     if ~isempty(C.calibration)
         acc = validationMetrics(C.calibration{end});

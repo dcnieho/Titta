@@ -2,7 +2,7 @@ function gaze = demoDummyGazeReplay(filename)
 % Replay gaze through the TittaMex dummy buffer without an eye tracker.
 %
 % gaze = demoDummyGazeReplay('session.mat') replays up to five seconds
-% of a recording saved by Titta.saveData() and plots valid gaze points
+% of a MAT or HDF5 recording and plots valid gaze points
 % for both eyes. Omit the filename to select a recording interactively.
 %
 % The returned gaze struct contains all recorded gaze fields. Replay
@@ -25,11 +25,15 @@ function gaze = demoDummyGazeReplay(filename)
 
 gaze = [];
 if nargin<1
-    [file,folder] = uigetfile('*.mat','Select a Titta recording');
+    [file,folder] = uigetfile('*.mat;*.h5','Select a Titta recording');
     if isequal(file,0), return; end
     filename = fullfile(folder,file);
 end
-recording = load(filename,'data');
+if endsWith(filename,'.h5','IgnoreCase',true)
+    recording = Titta.loadDataFromHDF5(filename,'data/gaze');
+else
+    recording = load(filename,'data');
+end
 ts = recording.data.gaze.systemTimeStamp;
 assert(~isempty(ts),'The recording contains no gaze samples.')
 
