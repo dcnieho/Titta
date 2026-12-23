@@ -22,7 +22,7 @@
 %
 %
 % To run this experiment, refer to the README here:
-% https://github.com/dcnieho/Titta/blob/master/wrappers/LSL/demo_experiments/README.md
+% https://github.com/dcnieho/Titta/blob/master/demo_experiments/LSL/README.md
 %
 % Note that a Python version of this demo is available here:
 % https://github.com/marcus-nystrom/Titta/tree/master/playground These
@@ -31,9 +31,10 @@
 
 clear all
 
-% ensure LSL libraries and functions for this demo are on path
-addpath(genpath('function_library'));
-addpath(genpath('liblsl_Matlab'));
+% Locate the demo dependencies relative to this script.
+here = fileparts(mfilename('fullpath'));
+addpath(fullfile(here,'function_library'));
+addpath(genpath(fullfile(here,'liblsl_Matlab')));
 % load LSL
 lslLib = lsl_loadlib();
 fprintf('Using LSL v%d\n',lsl_library_version(lslLib));

@@ -6,5 +6,10 @@ The participants at the client computers then perform a search task (find Wally)
 
 Note that a Python version of this script using the Python version of Titta and the TittaLSL extension [is also available in the form of `read_me_LSL.py` and `read_me_LSL_master.py`](https://github.com/marcus-nystrom/Titta/tree/master/playground). These Python versions are interoperable with the MATLAB version. You can freely mix Python and MATLAB clients and masters.
 
-## Matlab LSL installation instructions
-For the matlab version of this demo to run, you need to have [liblsl-Matlab](https://github.com/labstreaminglayer/liblsl-Matlab) correctly installed. For this, please refer to the installation instructions [here](https://github.com/labstreaminglayer/liblsl-Matlab?tab=readme-ov-file#from-source). A copy of the liblsl-Matlab repository should already be present in the `liblsl_Matlab` subdirectory, if not, please download it and put it there. For me then, the installation was not simple. It required running the master script once, which through its calls to the LSL library caused some essential dlls and programming libraries to get downloaded. After that, the library still had to be compiled. This required, as per their installation instructions, building the mex files. For this a compiler was necessary on the system. If building the mex files fails because of a missing compiler, please install Microsoft Visual Studio Community Edition (free) if on Windows, choosing the C++ workload. On Linux, the GCC compiler should probably do the trick and can be installed using the OS's package manager.
+Each client saves `t.mat` and any screenshots beside [readme.m](readme.m). Run [showGaze.m](../../demo_analysis/LSL/showGaze.m) to replay the recording.
+
+## MATLAB LSL installation
+
+The experiment uses [liblsl-Matlab](https://github.com/labstreaminglayer/liblsl-Matlab) for communication between the clients and the master. From the repository root, initialize the pinned copy with `git submodule update --init -- demo_experiments/LSL/liblsl_Matlab`. If you installed Titta from the MATLAB ZIP, download liblsl-Matlab separately and put it in `demo_experiments/LSL/liblsl_Matlab`.
+
+Follow the [liblsl-Matlab build instructions](https://github.com/labstreaminglayer/liblsl-Matlab#from-source) on each computer. If the first call to `lsl_loadlib` downloads dependencies but fails to load the library, configure a MATLAB C++ compiler and build the MEX files as described there.

@@ -51,7 +51,7 @@ OSX is currently not supported, although the SDK MEX file does build succesfully
 ## How to acquire
 For MATLAB, download the **Titta-MATLAB** ZIP from [Releases](https://github.com/dcnieho/Titta/releases/latest), extract it, and run `addTittaToPath` from the extracted Titta folder. Use the attached distribution ZIP, since GitHub's automatic source archives also contain development files. The ZIP includes the SDK and LSL wrappers for MATLAB on Windows and Linux.
 
-The ZIP includes [MatlabWebSocket](https://github.com/jebej/MatlabWebSocket) for Pro Lab. Install [liblsl-Matlab](https://github.com/labstreaminglayer/liblsl-Matlab) under `wrappers/LSL/demo_experiments/liblsl_Matlab` for the network demos, and [I2MC](https://github.com/royhessels/I2MC) under `demo_analysis/function_library/I2MC` for fixation classification. Install Psychtoolbox separately for experiments and graphics.
+The ZIP includes [MatlabWebSocket](https://github.com/jebej/MatlabWebSocket) for Pro Lab. Install [liblsl-Matlab](https://github.com/labstreaminglayer/liblsl-Matlab) under `demo_experiments/LSL/liblsl_Matlab` for the network demos, and [I2MC](https://github.com/royhessels/I2MC) under `demo_analysis/function_library/I2MC` for fixation classification. Install Psychtoolbox separately for experiments and graphics.
 
 Use `Titta.getVersion()`, `Titta.SDK.getVersion()` and `Titta.LSL.getVersion()` for the MATLAB software versions. The ZIP lists them together with the bundled native libraries in `VERSION.txt`. Maintainers can follow the [release guide](https://github.com/dcnieho/Titta/blob/master/RELEASING.md).
 
@@ -146,7 +146,7 @@ Titta.getDefaults('tracker model name');` Supported eye trackers and their corre
 
 The [anti-saccade demos](demo_experiments/antiSaccade) show practice feedback by default. Change `sv.practiceFeedback` in [antiSaccadeParameters](demo_experiments/antiSaccade/antiSaccadeParameters.m) to disable it or change the response criteria. The feedback scores the first sustained horizontal displacement and is intended for training only.
 
-For networked recordings see [showGaze](wrappers/LSL/demo_analysis/showGaze.m) for synchronized replay and [LSL_latencyTest](wrappers/LSL/tests/LSL_latencyTest.m) for local loopback and remote reception measurements.
+See the [networked experiment](demo_experiments/LSL/README.md), [showGaze](demo_analysis/LSL/showGaze.m) for synchronized replay and [LSL_latencyTest](tests/LSL_latencyTest.m) for local loopback and remote reception measurements.
 
 ### Validation screen
 The validation screens of both `Titta.calibrate()` and [`Titta.calibrateAdvanced()`](#advanced-calibration) report several data quality metrics for the gaze data recorded during validation. These metrics are also converted to text by `Titta.getValidationQualityMessage()` and this text is stored as a timestamped message in the Titta message stream (see `Titta.getMessages()`) as part of the validation procedure. This message as well as the calibration data from which it is generated is stored to file by most of the data saving functions in Titta (see details in the documentation of each function, it depends on the format's capabilities). See [this script](demo_analysis/a_validationAccuracy.m) for an example of extracting the data quality metrics of a validation from the `.mat` files stored by `Titta.saveData()`.

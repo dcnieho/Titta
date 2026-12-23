@@ -22,7 +22,7 @@
 %
 %
 % To run this experiment, refer to the README here:
-% https://github.com/dcnieho/Titta/blob/master/wrappers/LSL/demo_experiments/README.md
+% https://github.com/dcnieho/Titta/blob/master/demo_experiments/LSL/README.md
 %
 % Note that a Python version of this demo is available here:
 % https://github.com/marcus-nystrom/Titta/tree/master/playground These
@@ -46,13 +46,13 @@ drawOwnGaze         = true;             % Draw gaze marker for own gaze (true) o
 filterGaze          = true;
 takeScreenshots     = true;             % Take screenshots every second
 
-% ensure Titta, TittaLSL and the LSL libraries are on path
-home = cd;
-cd ..; cd ..; cd ..;
-addTittaToPath;
-cd(home);
-addpath(genpath('function_library'));
-addpath(genpath('liblsl_Matlab'));
+% Locate the demo dependencies relative to this script.
+here = fileparts(mfilename('fullpath'));
+root = fileparts(fileparts(here));
+addpath(root);
+addTittaToPath(false);
+addpath(fullfile(here,'function_library'));
+addpath(genpath(fullfile(here,'liblsl_Matlab')));
 % load LSL
 lslLib = lsl_loadlib();
 fprintf('Using LSL v%d\n',lsl_library_version(lslLib));
@@ -120,7 +120,7 @@ try
     KbName('UnifyKeyNames');    % for correct operation of the setup/calibration interface, calling this is required
     
     % prep stimuli (get Wally)
-    wallies = Titta.ui.loadStimuliFromFolder(cd,{wallyFaceImgFile,wallyImgFile},wpnt,winRect(3:4));
+    wallies = Titta.ui.loadStimuliFromFolder(here,{wallyFaceImgFile,wallyImgFile},wpnt,winRect(3:4));
     
     % do calibration
     try
@@ -363,13 +363,13 @@ try
         dat.remoteGaze(end+1,:) = {receivers{r,1}, receivers{r,2}.consumeN()};
     end
     % save
-    EThndl.saveData(dat, fullfile(cd,'t'), true);
+    EThndl.saveData(dat, fullfile(here,'t'), true);
     if takeScreenshots
         for iScreenShot=1:length(screenShots)
             if isempty(screenShots{iScreenShot})
                 continue
             end
-            imwrite(screenShots{iScreenShot},fullfile(cd,sprintf('ss_%d.png',iScreenShot)),'png');
+            imwrite(screenShots{iScreenShot},fullfile(here,sprintf('ss_%d.png',iScreenShot)),'png');
         end
     end
 

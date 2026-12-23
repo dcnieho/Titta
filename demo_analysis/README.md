@@ -22,3 +22,7 @@ How to make AOIs:
    4. The name of the file is the name of the AOI. So, e.g., the folder `rabbits.jpg` may contain the files `tail.png` and `ears.png` that denote the tail and ear AOIs for the rabbits.jpg stimulus.
 
 The example AOIs in the folder `AOIs` were drawn on the two images used in the `readme_*.m` demos.
+
+## Networked eye tracking with LSL
+
+Run [showGaze.m](LSL/showGaze.m) to compare the local and remote gaze traces recorded by the [LSL experiment](../demo_experiments/LSL/README.md). The script reads `demo_experiments/LSL/t.mat` directly. Set `file` to replay a different recording or enable `saveVideo` to export trial videos beside the script.

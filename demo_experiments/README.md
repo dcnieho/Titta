@@ -30,3 +30,7 @@ This advanced functionality is demoed in the following readme scripts:
 - `readmeAdvancedCalibration.m`: Version of `readme.m` showing use of the advanced calibration interface implemented with the `Titta.calibrateAdvanced()` function.
 - `readmeAdvancedCalibration_auto.m`: Version of `readmeAdvancedCalibration.m` that shows usage of a calibration controller ([`Titta.calibration.MultiStepController`](../+Titta/+calibration/MultiStepController.m)) to automatedly run a calibration procedure consisting of multiple steps, and provide rewards when subjects look at the calibration points.
 - `readmeAdvancedCalibration_nonhuman_primate.m`: Version of `readmeAdvancedCalibration.m` that shows usage of a calibration controller ([`Titta.calibration.NonHumanPrimateController`](../+Titta/+calibration/NonHumanPrimateController.m)) to automatedly run calibration and validation procedures driven by of gaze-contingent data collection using small videos to capture attention. Before the collection of calibration data starts, subjects are first trained by means of rewards to look at the screen and then at increasingly small videos.
+
+## Networked eye tracking with LSL
+
+Follow the [LSL setup instructions](LSL/README.md). Run [readme_master.m](LSL/readme_master.m) on the coordinating computer and [readme.m](LSL/readme.m) on each client. Each client saves its recording as `LSL/t.mat`. Use [showGaze.m](../demo_analysis/LSL/showGaze.m) to replay the local and remote gaze traces.

@@ -1,12 +1,12 @@
 % Compare local and remote participants in a recording from readme.m.
 clear variables
 here = fileparts(mfilename('fullpath'));
-file = fullfile(here,'..','demo_experiments','t.mat');
+file = fullfile(here,'..','..','demo_experiments','LSL','t.mat');
 showPaths = true;
 saveVideo = false;
 fps = 30;
 originalPath = path;
-addpath(fullfile(here,'..','..','..','demo_analysis','function_library'));
+addpath(fullfile(here,'..','function_library'));
 s = load(file,'remoteGaze','data','expt','messages');
 streams = [{'local',s.data.gaze};s.remoteGaze];
 labels = streams(:,1);

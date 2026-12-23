@@ -16,6 +16,8 @@ When using TittaLSL, please cite the following paper:
 
 In MATLAB, `Titta.LSL.Sender` accepts a connected Titta instance, a connected `Titta.SDK.EyeTracker`, a discovery result, or an address. Passing the instance or discovery result selects its SDK and address together. Use `Titta.LSL.getStreams`, `Titta.LSL.getAllStreamsString`, `Titta.LSL.getLSLVersion` and `Titta.LSL.getTobiiSDKVersion` without creating an instance.
 
+See the [networked MATLAB experiment](../../demo_experiments/LSL/README.md) and its [gaze replay script](../../demo_analysis/LSL/showGaze.m).
+
 ## The `TittaLSL`, `Titta.LSL` and `TittaLSLPy` classes
 The functionality of TittaLSL is divided over two classes, `Sender` for making eye tracker data available on the network (AKA an outlet in Lab Streaming Layer terminology) and `Receiver` for recording from TittaLSL data streams available on the network (AKA an inlet). The below documents the available methods of these classes. The functionality below is exposed under the same names in MATLAB as `Titta.LSL.Sender` and `Titta.LSL.Receiver`, respectively. The same functionality is also available from `TittaLSLPy.Sender` and `TittaLSLPy.Receiver` instances, but in that case all function and property names as well as stream names use `snake_case` names instead of `camelCase`. In C++ all below functions and classes are in the `TittaLSL` namespace. See [here for example C++ code](/wrappers/LSL/cppLSLTest/main.cpp) using the library, and [here for example Python code](/wrappers/LSL/TittaLSLPy/test.py).
 

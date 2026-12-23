@@ -8,8 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from versions import ROOT, read, sync, versions
 
 FILES = {"LICENSE", "readme.md", "HDF5_FORMAT.md", "addTittaToPath.m", "wrappers/LSL/README.md"}
-FOLDERS = {"@Titta", "+Titta", "@TalkToProLab", "+TalkToProLab", "demo_experiments", "demo_analysis",
-           "wrappers/LSL/demo_experiments", "wrappers/LSL/demo_analysis"}
+FOLDERS = {"@Titta", "+Titta", "@TalkToProLab", "+TalkToProLab", "demo_experiments", "demo_analysis"}
 EXCLUDE = {"MatlabWebSocket", "liblsl_Matlab", "I2MC", "data", "results", "stimuli", "+mex"}
 EMPTY = ("demo_analysis/data/mat", "demo_analysis/results/AOImasks", "demo_analysis/stimuli")
 
@@ -87,6 +86,9 @@ def sources(data, preview):
                         "+Titta/+detail/getMexFunction.m", "@TalkToProLab/TalkToProLab.m",
                         "@TalkToProLab/private/stimulusGaps.m", "+TalkToProLab/DummyMode.m",
                         "+TalkToProLab/+detail/SimpleWSClient.m",
+                        "demo_experiments/LSL/readme.m", "demo_experiments/LSL/readme_master.m",
+                        "demo_experiments/LSL/wally_face.jpg", "demo_experiments/LSL/wally_search.png",
+                        "demo_analysis/LSL/showGaze.m",
                         "demo_experiments/assets/colorWheel.gif", "demo_experiments/assets/flower.gif"}
     missing = required - selected.keys()
     if missing:

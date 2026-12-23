@@ -28,6 +28,5 @@ log.mat
 /JSON
 .idea
 
-# Ship the link libraries and project inputs.
+# Ship the link library.
 !/deps/lib/lsl.lib
-!/demo_experiments/wally_search.png
