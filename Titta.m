@@ -777,7 +777,7 @@ classdef Titta < handle
                     end
                     return
                 end
-                WaitSecs('YieldSecs',min(.001,remaining));
+                pause(min(.001,remaining));
             end
         end
 
@@ -1432,16 +1432,13 @@ classdef Titta < handle
             %
             %    See also TITTA.GETMESSAGES, TITTA.GETTIMEASSYSTEMTIME
             
-            % Tobii system timestamp is from same clock as PTB's clock. So
-            % we're good. If an event has a known time (e.g. a screen
-            % flip), provide it as an input argument to this function. This
-            % known time input should be in seconds (as provided by PTB's
-            % functions), and will be converted to microseconds to match
-            % Tobii's timestamps
-            if nargin<3
-                time = obj.getTimeAsSystemTime();
-            else
+            if nargin>=3
                 time = obj.getTimeAsSystemTime(time);
+            elseif ~isempty(obj.buffer)
+                time = obj.buffer.systemTimestamp;
+            else
+                % Messages can also be logged before init.
+                time = Titta.getTimeAsSystemTime();
             end
             obj.msgs.append({time,str});
             if obj.settings.debugMode
@@ -1664,7 +1661,7 @@ classdef Titta < handle
             textFac                     = 1;
             qUsingOldWindowsPTBRenderer = false;
             if ~~exist('PsychtoolboxVersion','file')
-                if IsWin && (~exist('libptbdrawtext_ftgl64.dll','file') || Screen('Preference','TextRenderer')==0)
+                if ispc && (~exist('libptbdrawtext_ftgl64.dll','file') || Screen('Preference','TextRenderer')==0)
                     % seems text gets rendered a little larger with the old
                     % text renderer, make sure we have good default sizes
                     % anyway
@@ -1689,7 +1686,7 @@ classdef Titta < handle
             optionButClr.text   = {[255 116   0],[255 116   0],[255 236 219]};
             
             % platform specific fonts
-            if IsWin
+            if ispc
                 sansFont = 'Segoe UI';
                 monoFont = 'Consolas';
             else
@@ -1750,7 +1747,7 @@ classdef Titta < handle
             settings.UI.setup.menu.text.size        = 24*textFac;
             settings.UI.setup.menu.text.color       = 0;
             settings.UI.setup.menu.text.style       = 0;
-            if streq(computer,'PCWIN') || streq(computer,'PCWIN64') || ~isempty(strfind(computer, 'mingw32'))   % on Windows
+            if ispc
                 settings.UI.cursor.normal           = 0;                        % arrow
                 settings.UI.cursor.clickable        = 2;                        % hand
                 settings.UI.cursor.sizetopleft      = 10;
@@ -1761,7 +1758,7 @@ classdef Titta < handle
                 settings.UI.cursor.sizebottom       = 4;
                 settings.UI.cursor.sizeleft         = 5;
                 settings.UI.cursor.sizeright        = 5;
-            elseif IsLinux
+            elseif isunix && ~ismac
                 settings.UI.cursor.normal           = 2;                        % arrow
                 settings.UI.cursor.clickable        = 58;                       % hand
                 settings.UI.cursor.sizetopleft      = 134;
@@ -1772,7 +1769,7 @@ classdef Titta < handle
                 settings.UI.cursor.sizebottom       = 16;
                 settings.UI.cursor.sizeleft         = 70;
                 settings.UI.cursor.sizeright        = 96;
-            elseif IsOSX
+            elseif ismac
                 settings.UI.cursor.normal           = 0;                        % arrow
                 settings.UI.cursor.clickable        = 10;                       % hand
                 settings.UI.cursor.sizetopleft      = 0;
@@ -2168,15 +2165,14 @@ classdef Titta < handle
         end
         
         function systemTime = getTimeAsSystemTime(PTBtime)
-            % Get the default settings for a given eye tracker
+            % Get Tobii system time or convert a Psychtoolbox timestamp.
             %
-            %    SYSTEMTIME = Titta.getTimeAsSystemTime() provides the
-            %    current Tobii SYSTEMTIME. This time is based on the
-            %    current time provided by GetSecs().
+            %    SYSTEMTIME = Titta.getTimeAsSystemTime() uses GetSecs when
+            %    available, otherwise the SDK clock. No tracker is needed.
             %
             %    SYSTEMTIME = Titta.getTimeAsSystemTime(PTBTIME) maps the
             %    provided PTBTIME to Tobii SYSTEMTIME.
-            % 
+            %
             %    PTBTIME is PsychtoolBox time (e.g. from GetSecs, audio or
             %    video timestamps, PsychHID timestamps, etc). PTB time is
             %    in seconds.
@@ -2188,33 +2184,40 @@ classdef Titta < handle
             %
             %    See also TITTA.SENDMESSAGE
             
-            if IsLinux
-                % on Linux, Tobii Pro SDK on Linux and mono clock on PTB
-                % internally both use CLOCK_MONOTONIC, whereas the clock
-                % used for PTB's GetSecs, Flip timestamps, etc, uses
-                % CLOCK_REALTIME. GetSecs('AllClocks') enables getting time
-                % in both clocks, so we can calculate the offset between
-                % the two clocks and remap PTB time to
-                % CLOCK_MONOTONIC/Tobii Pro SDK system time. The AllClocks
-                % subfunction of GetSecs allows to remap with better
-                % (usually much better) accuracy than 20 microseconds. We
-                % detemine the offset anew every time this function is
-                % called, as REALTIME_CLOCK/PTB time may be affected by NTP
-                % adjustments, and the two clocks may thus drift.
-                [PTBgs,~,~,PTBmono] = GetSecs('AllClocks');
-                if nargin<1
-                    PTBtime = PTBmono;                  % no PTB time specified, just get CLOCK_MONOTONIC timestamp
-                else
-                    PTBtime = PTBtime-PTBgs+PTBmono;    % PTBgs-PTBmono is offset required to remap from PTB time to CLOCK_MONOTONIC/Tobii Pro SDK system time
+            persistent onLinux useGetSecs sdkMex
+            if isempty(onLinux)
+                onLinux = isunix && ~ismac;
+            end
+            if nargin<1
+                % Resolve the clock once, keeping file lookups out of timed loops.
+                if isempty(useGetSecs)
+                    useGetSecs = exist('GetSecs','file')==3;
+                    if ~useGetSecs
+                        if exist('TittaMex_v2','file')==3
+                            sdkMex = @TittaMex_v2;
+                        else
+                            sdkMex = @TittaMex_v1;
+                        end
+                    end
                 end
-            else
-                if nargin<1
+                if ~useGetSecs
+                    systemTime = sdkMex('getSystemTimestamp');
+                    return
+                elseif onLinux
+                    % The SDK uses CLOCK_MONOTONIC, the fourth output.
+                    [~,~,~,PTBtime] = GetSecs('AllClocks');
+                else
                     PTBtime = GetSecs();
                 end
+            elseif onLinux
+                % Explicit Linux PTB timestamps use CLOCK_REALTIME. Refresh
+                % the offset on every conversion to track NTP adjustments.
+                [PTBgs,~,~,PTBmono] = GetSecs('AllClocks');
+                PTBtime = PTBtime-PTBgs+PTBmono;
             end
-            systemTime = int64(PTBtime*1000*1000);
+            systemTime = int64(PTBtime*1e6);
         end
-        
+
         function summary = getValidationSummary(history)
             % One row per eye and completed validation, in acquisition order.
             % Accepts either calibrate[Advanced] output or data.calibration.
@@ -2980,7 +2983,7 @@ classdef Titta < handle
                             obj.buffer.clearTimeRange('eyeImage',eyeStartTime);  % default third argument, clearing from startT until now
                         else
                             % switch on
-                            eyeStartTime = obj.getTimeAsSystemTime();
+                            eyeStartTime = obj.buffer.systemTimestamp;
                             obj.buffer.start('eyeImage');
                         end
                         qShowEyeImage   = ~qShowEyeImage;
@@ -3641,7 +3644,7 @@ classdef Titta < handle
                 return;
             end
             if qShowEyeImage && ~obj.settings.cal.doRecordEyeImages
-                eyeStartTime = obj.getTimeAsSystemTime();
+                eyeStartTime = obj.buffer.systemTimestamp;
                 obj.buffer.start('eyeImage');
             end
             if qHasOperatorScreen
@@ -4413,7 +4416,7 @@ classdef Titta < handle
                         obj.buffer.clearTimeRange('gaze',gazeStartT);
                     else
                         % switch on
-                        gazeStartT = obj.getTimeAsSystemTime();
+                        gazeStartT = obj.buffer.systemTimestamp;
                         obj.buffer.start('gaze');
                     end
                     qShowGaze   = ~qShowGaze;
@@ -5507,7 +5510,7 @@ classdef Titta < handle
                         obj.buffer.clearTimeRange('eyeImage',eyeStartTime);  % default third argument, clearing from startT until now
                     elseif ~obj.settings.advcal.doRecordEyeImages
                         % switch on
-                        eyeStartTime = obj.getTimeAsSystemTime();
+                        eyeStartTime = obj.buffer.systemTimestamp;
                         obj.buffer.start('eyeImage');
                     end
                     qShowEyeImage   = ~qShowEyeImage;
