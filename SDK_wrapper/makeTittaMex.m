@@ -24,10 +24,10 @@ for SDK_version=1:2
         continue
     end
 
-    out_stem = sprintf('TittaMex_v%d',SDK_version);
+    out_stem = sprintf('sdk_v%d',SDK_version);
 
     % prep output location
-    outDir = fullfile(myDir,'TittaMex','mex');
+    outDir = fullfile(fileparts(myDir),'+Titta','+mex');
 
     if isOctave
         if isWin

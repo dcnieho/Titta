@@ -7,19 +7,19 @@ if nargin<2 || isempty(seconds), seconds = 10; end
 if nargin<3 || isempty(sdk), sdk = 2; end
 if nargin<4, outputPrefix = ''; end
 validateattributes(seconds,{'numeric'},{'scalar','finite','positive'})
-clock = TittaMex(sdk);
+clock = Titta.SDK.EyeTracker(sdk);
 loopback = isempty(sourceID);
 if loopback
     trackers = clock.findAllEyeTrackers();
     assert(numel(trackers)==1,'Loopback needs exactly one local eye tracker')
     clock.init(trackers(1).address);
-    sender = TittaLSL.Sender(clock,sdk);
+    sender = Titta.LSL.Sender(clock,sdk);
     sender.create('gaze');
     sourceID = sender.getStreamSourceID('gaze');
     fprintf('Gaze source ID %s\n',sourceID)
     clock.start('gaze');
 end
-rx = TittaLSL.Receiver(sourceID,4096,true,sdk);
+rx = Titta.LSL.Receiver(sourceID,4096,true,sdk);
 info = rx.getInfo();
 hz = info.nominal_srate;
 assert(hz>0,'Expected gaze stream with a nominal sampling rate')

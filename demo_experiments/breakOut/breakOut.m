@@ -200,7 +200,7 @@ try
         samp    = EThndl.buffer.consumeN('gaze');
         % Use the newest sample with gaze from at least one calibrated eye.
         % Average both eyes when available, otherwise steer with the valid eye.
-        pos = gazePixels(samp,[width height],[useLeft useRight],2);
+        pos = Titta.gazePixels(samp,[width height],[useLeft useRight],2);
         if isfinite(pos(1))
             gazeX = pos(1);
             trans   = gazeX-paddlePos;

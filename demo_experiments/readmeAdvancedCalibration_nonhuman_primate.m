@@ -75,7 +75,7 @@ cd(home);
 
 try
     demoState = demoDisplayGuard();
-    eyeColors = cellfun(@color2RGBA,eyeColors,'uni',false);
+    eyeColors = cellfun(@Titta.utils.color2RGBA,eyeColors,'uni',false);
     
     % get setup struct (can edit that of course):
     settings = Titta.getDefaults('Tobii Pro Spectrum');
@@ -238,7 +238,7 @@ try
     while true
         Screen('gluDisk',wpntO,fixClrs(1),winRectO(3)/2,winRectO(4)/2,round(winRectO(3)/100));
         Screen('FrameRect',wpntO,fixRectColor,[fixRect(:,1) fixRect(:,3)],4);
-        drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
+        Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
         rewardTxt = 'off';
         if rewarding
             rewardTxt = 'on';
@@ -275,7 +275,7 @@ try
     while nextFlipT-GetSecs()>2/hz   % arbitrarily decide two frames is enough headway
         Screen('DrawTexture',wpntO,rabbits(1).tex);
         Screen('FrameRect',wpntO,fixRectColor,rabbits(1).scrRect,4);
-        drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
+        Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
         rewardTxt = 'off';
         if rewarding
             rewardTxt = 'on';
@@ -300,7 +300,7 @@ try
     % now update also operator screen, once timing critical bit is done
     % if we still have enough time till next flipT, update operator display
     while nextFlipT-GetSecs()>2/hz   % arbitrarily decide two frames is enough headway
-        drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
+        Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
         Screen('Flip',wpntO);
     end
     
@@ -317,7 +317,7 @@ try
     while true
         Screen('gluDisk',wpntO,fixClrs(1),winRectO(3)/2,winRectO(4)/2,round(winRectO(3)/100));
         Screen('FrameRect',wpntO,fixRectColor,[fixRect(:,1) fixRect(:,3)],4);
-        drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
+        Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
         rewardTxt = 'off';
         if rewarding
             rewardTxt = 'on';
@@ -345,7 +345,7 @@ try
     while nextFlipT-GetSecs()>2/hz   % arbitrarily decide two frames is enough headway
         Screen('DrawTexture',wpntO,rabbits(2).tex);
         Screen('FrameRect',wpntO,fixRectColor,rabbits(2).scrRect,4);
-        drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
+        Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
         rewardTxt = 'off';
         if rewarding
             rewardTxt = 'on';

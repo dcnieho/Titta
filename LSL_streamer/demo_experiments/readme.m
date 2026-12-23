@@ -159,7 +159,7 @@ try
     EThndl.waitFor('gaze');   % wait for eye tracker to start and gaze to be picked up
     
     % create a TittaLSL sender that makes this eye tracker's gaze data stream available on the network
-    sender = TittaLSL.Sender(EThndl.address);
+    sender = Titta.LSL.Sender(EThndl);
     sender.create('gaze');  % NB: by default starts sending immediately
     
     % Start receiving et data with LSL (find started remote streams)
@@ -169,14 +169,14 @@ try
     end
     t0          = GetSecs();
     while true
-        remote_streams = TittaLSL.Receiver.GetStreams("gaze");
+        remote_streams = Titta.LSL.Receiver.GetStreams("gaze");
         for r=1:length(remote_streams)
             scr_h = remote_streams(r).hostname;
             if any(strcmp(scr_h,receivers(:,1))) || ~any(strcmp(scr_h,hosts_to_connect_to))
                 continue
             end
     
-            receiver = TittaLSL.Receiver(remote_streams(r).source_id);
+            receiver = Titta.LSL.Receiver(remote_streams(r).source_id);
             receiver.start();
             receivers(end+1,:) = {scr_h, receiver};
         end
@@ -331,7 +331,7 @@ try
 
     % done, clean up
     for r=1:size(receivers,1)
-        if isa(receivers{r,2},'TittaMex')
+        if isa(receivers{r,2},'Titta.SDK.EyeTracker')
             receivers{r,2}.stop('gaze');
         else
             receivers{r,2}.stop();

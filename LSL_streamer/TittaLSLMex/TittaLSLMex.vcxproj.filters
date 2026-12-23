@@ -65,13 +65,13 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <None Include="+TittaLSL\Receiver.m">
+    <None Include="..\..\+Titta\+LSL\Receiver.m">
       <Filter>m-files</Filter>
     </None>
-    <None Include="+TittaLSL\Sender.m">
+    <None Include="..\..\+Titta\+LSL\Sender.m">
       <Filter>m-files</Filter>
     </None>
-    <None Include="+TittaLSL\+detail\Base.m">
+    <None Include="..\..\+Titta\+LSL\+detail\Base.m">
       <Filter>m-files\+detail</Filter>
     </None>
   </ItemGroup>

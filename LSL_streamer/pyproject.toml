@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "TittaLSLPy"
-version = "2.1.0"
+version = "2.2.0"
 authors = [
     { name = "Diederick C. Niehorster", email = "diederick_c.niehorster@humlab.lu.se" },
 ]
@@ -12,7 +12,7 @@ description = "Interface for streaming and receiving Tobii eye tracker data usin
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.10"
 keywords = ["Tobii", "PsychoPy", "Eye-tracking", "streaming", "remote", "LSL"]
-dependencies = ["numpy", "TittaPy==2.1.0"]
+dependencies = ["numpy", "TittaPy==2.2.0"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Science/Research",

@@ -43,15 +43,15 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <TargetName>$(ProjectName)_v2_d</TargetName>
+    <TargetName>sdk_v2_d</TargetName>
     <TargetExt>.mexw64</TargetExt>
-    <OutDir>$(ProjectDir)\mex</OutDir>
+    <OutDir>$(ProjectDir)..\..\+Titta\+mex\</OutDir>
     <IntDir>build\$(Platform)\$(Configuration)\</IntDir>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-    <TargetName>$(ProjectName)_v2</TargetName>
+    <TargetName>sdk_v2</TargetName>
     <TargetExt>.mexw64</TargetExt>
-    <OutDir>$(ProjectDir)\mex</OutDir>
+    <OutDir>$(ProjectDir)..\..\+Titta\+mex\</OutDir>
     <IntDir>build\$(Platform)\$(Configuration)\</IntDir>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
@@ -94,8 +94,9 @@
     <ClCompile Include="TittaMex.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="TittaMex.m" />
-    <None Include="TittaMexDummyMode.m" />
+    <None Include="..\..\+Titta\+SDK\EyeTracker.m" />
+    <None Include="..\..\+Titta\+SDK\DummyEyeTracker.m" />
+    <None Include="..\..\+Titta\+SDK\+detail\DummyGazeBuffer.m" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\deps\include\cpp_mex_helpers\always_false.h" />

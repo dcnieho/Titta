@@ -137,7 +137,7 @@ classdef VideoCalibrationDisplay < handle
                     rect = CenterRectOnPointd(ts,curPos(1),curPos(2));
                     Screen('DrawTexture',wpnt,obj.tex,[],rect);
                     if obj.doMask && obj.masktex>0
-                        maskClr = obj.getColorForWindow(color2RGBA(obj.bgColor),true);
+                        maskClr = obj.getColorForWindow(Titta.utils.color2RGBA(obj.bgColor),true);
                         Screen('DrawTexture',wpnt,obj.masktex,[],rect,[],[],1,maskClr');
                     end
                 end

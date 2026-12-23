@@ -57,6 +57,7 @@
 #include <cinttypes>
 
 #include "cpp_mex_helpers/include_matlab.h"
+#include "wrapper_version.h"
 
 #include "cpp_mex_helpers/pack_utils.h"
 #include "cpp_mex_helpers/get_field_nested.h"
@@ -132,6 +133,7 @@ namespace {
     {
         // MATLAB interface
         Touch,
+        GetWrapperVersion,
         New,
         Delete,
 
@@ -206,6 +208,7 @@ namespace {
     {
         // MATLAB interface
         { "touch",                          Action::Touch },
+        { "getWrapperVersion",              Action::GetWrapperVersion },
         { "new",                            Action::New },
         { "delete",                         Action::Delete },
 
@@ -333,7 +336,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
         // If action is not "new" or others that don't require a handle, try to locate an existing instance based on input handle
         InstanceMapType::const_iterator instIt;
         InstancePtrType instance;
-        if (action != Action::Touch && action != Action::New &&
+        if (action != Action::Touch && action != Action::GetWrapperVersion && action != Action::New &&
             action != Action::GetSDKVersion && action != Action::GetSystemTimestamp &&
             action != Action::FindAllEyeTrackers && action != Action::GetEyeTrackerFromAddress &&
             action != Action::StartLogging && action != Action::GetLog && action != Action::StopLogging &&
@@ -347,6 +350,9 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
         // execute action
         switch (action)
         {
+        case Action::GetWrapperVersion:
+            plhs_[0] = mxCreateString(TITTA_WRAPPER_VERSION);
+            break;
         case Action::Touch:
             // no-op
             break;

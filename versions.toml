@@ -1,0 +1,19 @@
+# Source of truth for tools/versions.py. See RELEASING.md.
+[titta]
+major = 3
+minor = 0
+matlab_patch = 0
+python_patch = 0
+
+[wrappers]
+major = 2
+minor = 2
+matlab_sdk_patch = 0
+matlab_lsl_patch = 0
+python_patch = 0
+
+# Runtime library versions, independent of the wrapper release numbers.
+[native]
+tobii_v1 = "1.11.0.1"
+tobii_v2 = "2.1.0.1"
+liblsl = "1.17.7"

@@ -5,7 +5,7 @@ cd ..;
 addTittaToPath;
 cd(theDir);
 
-tobii = TittaMex();
+tobii = Titta.SDK.EyeTracker();
 trackers = tobii.findAllEyeTrackers();
 tracker = trackers(1);
 tobii.init(tracker.address)

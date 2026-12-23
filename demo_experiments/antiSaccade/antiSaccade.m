@@ -59,11 +59,11 @@ checkTime(sv.breakT        ,{'scalar'} ,'sv.breakT (the minimum resting time bet
 checkTime(sv.restT         ,{'scalar'} ,'sv.restT (the blank time between trials)',sv.scr.framerate);
 
 % setup colors
-sv.bgclr        = color2RGBA(sv.bgclr);
-sv.fixBackColor = color2RGBA(sv.fixBackColor);
-sv.fixFrontColor= color2RGBA(sv.fixFrontColor);
-sv.targetColor  = color2RGBA(sv.targetColor);
-sv.text.color   = color2RGBA(sv.text.color);
+sv.bgclr        = Titta.utils.color2RGBA(sv.bgclr);
+sv.fixBackColor = Titta.utils.color2RGBA(sv.fixBackColor);
+sv.fixFrontColor= Titta.utils.color2RGBA(sv.fixFrontColor);
+sv.targetColor  = Titta.utils.color2RGBA(sv.targetColor);
+sv.text.color   = Titta.utils.color2RGBA(sv.text.color);
 % insert training blocks
 bIdx = find(strcmp(sv.blockSetup(:,1),'P'));
 if ~isempty(bIdx)

@@ -1,5 +1,5 @@
 function gaze = demoDummyGazeReplay(filename)
-% Replay gaze through the TittaMex dummy buffer without an eye tracker.
+% Replay gaze through the Titta.SDK.EyeTracker dummy buffer without an eye tracker.
 %
 % gaze = demoDummyGazeReplay('session.mat') replays up to five seconds
 % of a MAT or HDF5 recording and plots valid gaze points
@@ -38,7 +38,7 @@ ts = recording.data.gaze.systemTimeStamp;
 assert(~isempty(ts),'The recording contains no gaze samples.')
 
 % With an initialized Titta dummy tracker, use buffer = EThndl.buffer instead.
-buffer = TittaMexDummyMode(2);
+buffer = Titta.SDK.DummyEyeTracker(2);
 buffer.replayGaze = recording.data.gaze;  % set before starting, replaces mouse input
 buffer.start('gaze');
 

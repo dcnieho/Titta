@@ -56,7 +56,9 @@ classdef TalkToProLab < handle
                 IPorFQDN = 'localhost';
             end
             if nargin<3 || isempty(tittaMexInstance)
-                tittaMexInstance = TittaMex(2);
+                localClock = @Titta.SDK.getSystemTimestamp;
+            else
+                localClock = @() tittaMexInstance.systemTimestamp;
             end
             this.isTwoComputerSetup = ~strcmp(IPorFQDN,'localhost');
             
@@ -108,7 +110,7 @@ classdef TalkToProLab < handle
             % ensure response is cleared
             if this.isTwoComputerSetup
                 % we need a synchronizer
-                this.synchronizer = Synchronizer(@tittaMexInstance.systemTimestamp, @()getRemoteTime(this.clientClock, request));
+                this.synchronizer = Synchronizer(localClock, @()getRemoteTime(this.clientClock, request));
                 % warm it up
                 this.synchronizer.doSync();
                 pause(0.2)  % not too little time between the two syncs, so we don't get singular matrix warning troubles
@@ -117,9 +119,9 @@ classdef TalkToProLab < handle
                 % check it works ok
                 [timesRemote, timesLocalAsRemote] = deal(zeros(nTimeStamp,1,'int64'));
                 for p=1:nTimeStamp
-                    t1 = tittaMexInstance.systemTimestamp();
+                    t1 = localClock();
                     timesRemote(p) = getRemoteTime(this.clientClock, request);
-                    t2 = tittaMexInstance.systemTimestamp();
+                    t2 = localClock();
                     timesLocalAsRemote(p) = this.synchronizer.localTimeToRemote((t1+t2)/2);
                 end
                 syncOff = median(abs(timesRemote-timesLocalAsRemote));
@@ -129,15 +131,15 @@ classdef TalkToProLab < handle
                 % ok, for safety
                 [timesLocalReq,timesLocalResp,timesRemote] = deal(zeros(nTimeStamp,1,'int64'));
                 for p=1:nTimeStamp
-                    timesLocalReq(p) = tittaMexInstance.systemTimestamp;
+                    timesLocalReq(p) = localClock();
                     timesRemote(p) = getRemoteTime(this.clientClock, request);
-                    timesLocalResp(p) = tittaMexInstance.systemTimestamp;
+                    timesLocalResp(p) = localClock();
                 end
                 % get best estimate of clock offset (i.e., use sync with lowest
                 % RTT)
                 [~,i] = min(timesLocalResp-timesLocalReq);
                 syncOff = (timesLocalResp(i) + timesLocalReq(i))/2 - timesRemote(i);
-                assert(abs(syncOff)<2500,'TalkToProLab: Sanity check failed: Clock offset between TittaMex and Tobii Pro Lab is more than 2.5 ms: either the two are not using the same clock (unsupported)')
+                assert(abs(syncOff)<2500,'TalkToProLab: Sanity check failed: Clock offset between the Tobii SDK and Tobii Pro Lab is more than 2.5 ms: either the two are not using the same clock (unsupported)')
             end
             
             % get info about opened project
@@ -492,7 +494,7 @@ classdef TalkToProLab < handle
                 if isnumeric(background)    % else we assume its a hexadecimal string already
                     % turn into RGBA so that user can provide also single gray
                     % value, etc
-                    background = round(color2RGBA(background));
+                    background = round(Titta.utils.color2RGBA(background));
                     background = reshape(dec2hex(background(1:3),2).',1,[]);
                 end
                 request.background = background;
@@ -569,7 +571,7 @@ classdef TalkToProLab < handle
 
         function resetEvents(this)
             this.localBoundaries = containers.Map('KeyType','double','ValueType','int64');
-            this.stimTimeStamps = simpleVec(int64([0 0 0 0]),1024);
+            this.stimTimeStamps = Titta.utils.simpleVec(int64([0 0 0 0]),1024);
             this.boundaries = containers.Map('KeyType','int64','ValueType','int64');
             this.queuedEvents = {};
             this.nextEvent = 1;
@@ -682,7 +684,7 @@ function AOI = formatAOIForRequest(aoiName, aoiColor, vertices, verticesMode, ta
     if isnumeric(aoiColor)    % else we assume its a hexadecimal string already
         % turn into RGBA so that user can provide also single gray
         % value, etc
-        aoiColor = round(color2RGBA(aoiColor));
+        aoiColor = round(Titta.utils.color2RGBA(aoiColor));
         aoiColor = reshape(dec2hex(aoiColor(1:3),2).',1,[]);
     end
     AOI.color = aoiColor;

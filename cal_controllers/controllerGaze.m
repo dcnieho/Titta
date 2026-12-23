@@ -20,6 +20,6 @@ if ~isempty(gaze) && ~isempty(gaze.systemTimeStamp)
         time = latest;
     end
 end
-[pos,left,right] = gazePixels(gaze,res,[true true],method,minValid);
+[pos,left,right] = Titta.gazePixels(gaze,res,[true true],method,minValid);
 onScreen = all(pos>0 & pos<res(:));
 end

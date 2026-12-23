@@ -24,7 +24,7 @@ def get_extension_def(sdk_version):
     return Extension(
         'TittaPy_v%d' % sdk_version,
         ['src/Titta.cpp','src/types.cpp','src/utils.cpp','TittaPy/TittaPy.cpp'] + nanobind_sources,
-        depends=['TittaPy/titta_python_helpers.h'],
+        depends=['pyproject.toml', 'TittaPy/titta_python_helpers.h'],
         include_dirs=nanobind_include_dirs + [
             '.',
             'deps/include',
@@ -59,9 +59,9 @@ class BuildExt(build_ext):
     if isOSX:
         c_opts['unix'].append('-mmacosx-version-min=11')
         # set rpath so that delocate can find .dylib
-        l_opts['unix'].extend(['-L./TittaMex/mex/', '-Wl,-rpath,''./SDK_wrapper/TittaMex/mex/''','-dead_strip'])
+        l_opts['unix'].extend(['-L../+Titta/+mex/', '-Wl,-rpath,''./+Titta/+mex/''','-dead_strip'])
     else:
-        l_opts['unix'].extend(['-L./TittaMex/mex/', '-Wl,--gc-sections'])
+        l_opts['unix'].extend(['-L../+Titta/+mex/', '-Wl,--gc-sections'])
 
     def build_extensions(self):
         ct = self.compiler.compiler_type

@@ -1,0 +1,57 @@
+function smoke_matlab(folder)
+% Test the extracted archive without a tracker or Psychtoolbox.
+old = pwd;
+oldPath = path;
+cleanup = onCleanup(@() restore(old,oldPath));
+cd(folder)
+restoredefaultpath
+addTittaToPath(false)
+ws = fullfile(pwd,'talkToProLab','MatlabWebSocket');
+assert(strcmp(which('WebSocketClient'),fullfile(ws,'src','WebSocketClient.m')))
+assert(~isempty(meta.class.fromName('SimpleWSClient')))
+assert(isscalar(dir(fullfile(ws,'jar','matlab-websocket-*.jar'))))
+assert(isfile(fullfile(ws,'LICENSE')))
+info = fileread('VERSION.txt');
+checkVersion(info,'Titta MATLAB',Titta.getVersion())
+checkVersion(info,'MATLAB SDK wrapper',Titta.SDK.getVersion())
+checkVersion(info,'MATLAB LSL wrapper',Titta.LSL.getVersion())
+assert(isequal(Titta.SDK.getAvailableSDKs(),[2 1]))
+for sdk = [2 1]
+    tracker = Titta.SDK.EyeTracker(sdk);
+    checkVersion(info,sprintf('Tobii Pro SDK v%d',sdk),tracker.SDKVersion)
+    assert(strcmp(tracker.SDKVersion,Titta.LSL.getTobiiSDKVersion(sdk)))
+    assert(isnumeric(tracker.systemTimestamp))
+    if ispc
+        assert(~strcmp(tracker.wrapperVersion,'unknown'))
+        lsl = Titta.detail.getMexFunction('LSL',sdk);
+        assert(~isempty(lsl('getWrapperVersion')))
+    end
+end
+assert(Titta.LSL.getLSLVersion()>0)
+assert(~isempty(meta.class.fromName('Titta.ui.ETHead')))
+realTracker = Titta('Tobii Pro Spectrum');
+converted = realTracker.setDummyMode();
+assert(isa(converted,'Titta.DummyMode') && isa(converted,'Titta'))
+et = Titta.DummyMode('Tobii Pro Spectrum');
+et.init();
+session = et.collectSessionData();
+assert(strcmp(session.softwareInfo.tittaVersion,Titta.getVersion()))
+assert(strcmp(session.softwareInfo.tittaSDKVersion,Titta.SDK.getVersion()))
+assert(strcmp(session.softwareInfo.tittaLSLVersion,Titta.LSL.getVersion()))
+assert(strcmp(session.softwareInfo.tittaMexVersion,et.buffer.wrapperVersion))
+d = struct('softwareInfo',session.softwareInfo);
+file = Titta.saveDataToHDF5(d,tempname);
+remove = onCleanup(@() delete(file));
+loaded = Titta.loadDataFromHDF5(file);
+assert(isequal(loaded.softwareInfo,d.softwareInfo))
+disp('MATLAB distribution checks passed')
+end
+
+function checkVersion(info,name,value)
+assert(contains(info,sprintf('%-24s%s',name,value)),'Unexpected %s version %s',name,value)
+end
+
+function restore(folder,oldPath)
+cd(folder)
+path(oldPath)
+end

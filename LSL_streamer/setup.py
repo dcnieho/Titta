@@ -24,7 +24,7 @@ def get_extension_def(sdk_version):
     return Extension(
         'TittaLSLPy_v%d' % sdk_version,
         ['../SDK_wrapper/src/Titta.cpp','../SDK_wrapper/src/types.cpp','../SDK_wrapper/src/utils.cpp','src/TittaLSL.cpp','TittaLSLPy/TittaLSLPy.cpp'] + nanobind_sources,
-        depends=['../SDK_wrapper/TittaPy/titta_python_helpers.h', 'TittaLSL/binary.h', 'TittaLSL/eye_image.h', 'TittaLSL/notification.h', 'TittaLSL/TittaLSL.h'],
+        depends=['pyproject.toml', '../SDK_wrapper/TittaPy/titta_python_helpers.h', 'TittaLSL/binary.h', 'TittaLSL/eye_image.h', 'TittaLSL/notification.h', 'TittaLSL/TittaLSL.h'],
         include_dirs=nanobind_include_dirs + [
             '.',
             'deps/include',
@@ -62,9 +62,9 @@ class BuildExt(build_ext):
     if isOSX:
         c_opts['unix'].append('-mmacosx-version-min=11')
         # set rpath so that delocate can find .dylib
-        l_opts['unix'].extend(['-L./TittaLSLMex/+TittaLSL/+detail/', '-Wl,-rpath,''./LSL_streamer/TittaLSLMex/+TittaLSL/+detail/''','-dead_strip'])
+        l_opts['unix'].extend(['-L../+Titta/+mex/', '-Wl,-rpath,''./+Titta/+mex/''','-dead_strip'])
     else:
-        l_opts['unix'].extend(['-L./TittaLSLMex/+TittaLSL/+detail/', '-Wl,--gc-sections'])
+        l_opts['unix'].extend(['-L../+Titta/+mex/', '-Wl,--gc-sections'])
 
     def build_extensions(self):
         ct = self.compiler.compiler_type

@@ -1,0 +1,96 @@
+name: Release Titta Python
+on:
+  workflow_dispatch:
+  push:
+    tags: ['titta-python-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python tools/versions.py check
+      - if: github.event_name == 'push'
+        run: python tools/versions.py check --tag "$GITHUB_REF_NAME"
+      - name: Require the Python port
+        run: test -f python/pyproject.toml
+
+  build:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install build twine
+          python -m build --outdir dist python
+          python -m twine check --strict dist/*
+          python -m pip install dist/*.whl
+          python -m pip check
+          python -c "import titta"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-titta
+          path: dist/*
+          if-no-files-found: error
+
+  verify:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - run: python -c "from pathlib import Path; import tomllib; v=tomllib.loads(Path('python/pyproject.toml').read_text())['project']['version']; assert Path(f'dist/titta-{v}.tar.gz').exists() and len(list(Path('dist').glob(f'titta-{v}-*.whl')))==1"
+
+  publish:
+    needs: verify
+    if: github.event_name == 'push'
+    environment: pypi-titta
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - run: python tools/pypi_files.py titta
+      - name: Publish titta
+        if: hashFiles('pending/titta/*') != ''
+        uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          packages-dir: pending/titta/
+      - run: python tools/pypi_files.py titta --wait
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

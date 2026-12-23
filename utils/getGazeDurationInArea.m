@@ -13,7 +13,7 @@ if isempty(tobiiEndT), tobiiEndT = EThndl.buffer.systemTimestamp; end
 gaze = EThndl.buffer.peekTimeRange('gaze',state.cursor,tobiiEndT);
 if ~isempty(gaze) && ~isempty(gaze.systemTimeStamp)
     % Combine the valid eyes and convert to pixels before testing the polygon.
-    pos = gazePixels(gaze,winRes);
+    pos = Titta.gazePixels(gaze,winRes);
     inside = inpolygon(pos(1,:),pos(2,:),poly(1,:),poly(2,:));
     for i=1:numel(inside)
         t = gaze.systemTimeStamp(i);

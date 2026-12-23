@@ -4,7 +4,7 @@
 [![image](https://img.shields.io/pypi/pyversions/TittaPy.svg)](https://pypi.org/project/TittaPy/)
 [![DOI](https://zenodo.org/badge/DOI/10.3758/s13428-020-01358-8.svg)](https://doi.org/10.3758/s13428-020-01358-8)
 
-Usage instructions for using the Titta class (through its TittaMex and TittaPy interfaces) are found in [the Titta documentation](https://github.com/dcnieho/Titta/blob/master/readme.md#titta-tittamex-tittapy-classes).
+Usage instructions for using the Titta class (through its Titta.SDK.EyeTracker and TittaPy interfaces) are found in [the Titta documentation](https://github.com/dcnieho/Titta/blob/master/readme.md#titta-tittasdkeyetracker-tittapy-classes).
 
 ## Building the mex files
 Run `makeTittaMex.m` to build the mex file. You have to do this first if you want to use Titta from Octave, mex files for Octave are no longer bundled with Titta. However, it should be as simple as running that function once, since everything needed is contained in this repository. Mex files for MATLAB (Windows and Linux) are provided in this repository.
@@ -33,7 +33,7 @@ To update the Tobii Pro C SDK used to build Titta against, you need to manually 
 2. And before you do so, for Linux, the soname for `tobii_research.so.2.x.x` needs to be changed to `tobii_research.so.2` as it is not interchangable with `tobii_research.so.1` and we need to ensure the right version is loaded (N.B. version 1 is static, you'll never have to update `tobii_research.so.1.11.0`). To do so, issue: `patchelf --set-soname libtobii_research.so.2 libtobii_research.so.2.x.x`, where `libtobii_research.so.2.x.x` is the file to modify.
 3. The \*.h include files are placed in `\SDK_wrapper\deps\include\SDKv2` (you don't need to touch `\SDKv1`, it won't be updated).
 4. The Windows `tobii_research_v2.lib` link library generated in step 1 is placed in `\SDK_wrapper\deps\lib`.
-5. The \*.dll and \*.so files are placed in the respective output directories, `\SDK_wrapper\TittaMex\64\Windows` and `\SDK_wrapper\TittaMex\64\Linux`, respectively. For Linux, create symbolic links of `tobii_research.so.2.x.x` to `tobii_research.so.2` and `tobii_research.so`.
+5. Put the runtime DLLs, shared objects and dylibs in `+Titta/+mex` at the repository root, alongside `sdk_v1` and `sdk_v2`. Preserve the relative major-version and unversioned symlinks for Linux and macOS. The LSL binaries share these libraries.
 
 ### [PsychoPy](https://www.psychopy.org/) and [nanobind](https://github.com/wjakob/nanobind)
 The Python wrapper is built as a native extension. The following steps configure Visual Studio to use the same Python environment and nanobind headers as the packaging build:

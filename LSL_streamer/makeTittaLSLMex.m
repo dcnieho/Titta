@@ -24,10 +24,10 @@ for SDK_version=1:2
         continue
     end
 
-    out_stem = sprintf('TittaLSLMex_v%d',SDK_version);
+    out_stem = sprintf('lsl_sdk_v%d',SDK_version);
 
     % prep output location
-    outDir = fullfile(myDir,'TittaLSLMex','+TittaLSL','+detail');
+    outDir = fullfile(fileparts(myDir),'+Titta','+mex');
 
 
     if isOctave
@@ -104,7 +104,12 @@ for SDK_version=1:2
         cd(myDir);
         if isLinux
             % PTB does it, so we use their code to do this too
+            % The development directories are not on the runtime path.
+            originalPath = path;
+            restorePath = onCleanup(@() path(originalPath));
+            addpath(fullfile(myDir,'..','SDK_wrapper'));
             striplibsfrommexfile(outFile);
+            clear restorePath
         end
     else
         % prep input file
@@ -114,7 +119,7 @@ for SDK_version=1:2
         inpArgs = {'-R2017b'    % needed on R2019a and later to make sure we build a lib that runs on MATLABs as old as at least R2015b
             '-v'
             '-outdir'
-            fullfile(myDir,'TittaLSLMex','+TittaLSL','+detail')
+            outDir
             sprintf('-DTOBII_SDK_MAJOR_VERSION=%d',SDK_version)
             '-DBUILD_FROM_SCRIPT'
             sprintf('-I"%s"',fullfile(myDir,'deps','include'))
@@ -137,14 +142,14 @@ for SDK_version=1:2
             inpArgs = [inpArgs {
                 'CXXFLAGS="$CXXFLAGS -std=c++2a -ffunction-sections -fdata-sections -flto -fvisibility=hidden -O3"'
                 'LDFLAGS="$LDFLAGS -Wl,-rpath,''$ORIGIN'' -Wl,--gc-sections -flto"'
-                sprintf('-L%s',fullfile(myDir,'TittaLSLMex','+TittaLSL','+detail'))
+                sprintf('-L%s',outDir)
                 sprintf('-l:libtobii_research.so.%d',SDK_version)
                 '-llsl'}.'];
         elseif isOSX
             inpArgs = [inpArgs {
                 'CXXFLAGS="\$CXXFLAGS -std=c++2a -ffunction-sections -fdata-sections -flto -fvisibility=hidden -mmacosx-version-min=''11'' -O3"'
                 'LDFLAGS="\$LDFLAGS -Wl,-rpath,''@loader_path'' -dead_strip -flto -mmacosx-version-min=''11''"'
-                sprintf('-L%s',fullfile(myDir,'TittaLSLMex','+TittaLSL','+detail'))
+                sprintf('-L%s',outDir)
                 sprintf('-l:libtobii_research.%d',SDK_version)
                 '-llsl'}.'];
         end

@@ -1,4 +1,5 @@
-function addTittaToPath()
+function addTittaToPath(persist)
+% Use addTittaToPath(false) for the current session only.
 % adds titta to path, ignoring at least some of the unneeded folders
 mpath           = path;
 mpath           = strsplit(mpath, pathsep);
@@ -15,10 +16,12 @@ end
 opaths          = genpath(opath);
 opaths          = strsplit(opaths,pathsep);
 sep             = regexptranslate('escape',filesep);
-pathExceptions  = [sep '\.git|' sep '\.github|' sep '\.venv|' sep 'deps|' sep 'demos|' sep '\.vs|' sep 'build|' sep 'TittaPy|' sep 'TittaLSLPy|' sep 'cppLSLTest|' sep 'demo_analysis|' sep 'demo_experiments'];
+pathExceptions  = [sep '\.git|' sep '\.github|' sep '\.venv|' sep 'deps|' sep 'demos|' sep '\.vs|' sep 'build|' sep 'tools|' sep 'dist|' sep 'python|' sep 'SDK_wrapper|' sep 'LSL_streamer|' sep 'demo_analysis|' sep 'demo_experiments'];
 
-qAdd            = cellfun(@isempty,regexpi(opaths,pathExceptions)); % true where regexp _didn't_ match
+% Only filter subdirectories of this installation, not its parent folders.
+relativePaths   = regexprep(opaths,['^' opathesc],'');
+qAdd            = ~cellfun(@isempty,opaths) & cellfun(@isempty,regexpi(relativePaths,pathExceptions)); % true where regexp _didn't_ match
 addpath(opaths{qAdd});
 
-savepath;
+if nargin<1 || persist, savepath; end
 disp('--->>> Added Titta to the path...')

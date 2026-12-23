@@ -12,3 +12,5 @@ octave-workspace
 *.egg-info
 .venv*
 .vs/
+/dist/
+__pycache__/

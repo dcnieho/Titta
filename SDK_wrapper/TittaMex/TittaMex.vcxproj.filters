@@ -62,10 +62,13 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <None Include="TittaMex.m">
+    <None Include="..\..\+Titta\+SDK\EyeTracker.m">
       <Filter>m-files</Filter>
     </None>
-    <None Include="TittaMexDummyMode.m">
+    <None Include="..\..\+Titta\+SDK\DummyEyeTracker.m">
+      <Filter>m-files</Filter>
+    </None>
+    <None Include="..\..\+Titta\+SDK\+detail\DummyGazeBuffer.m">
       <Filter>m-files</Filter>
     </None>
   </ItemGroup>

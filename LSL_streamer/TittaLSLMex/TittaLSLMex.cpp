@@ -56,6 +56,7 @@
 #include <cinttypes>
 
 #include "cpp_mex_helpers/include_matlab.h"
+#include "wrapper_version.h"
 
 #include "cpp_mex_helpers/pack_utils.h"
 #include "cpp_mex_helpers/get_field_nested.h"
@@ -159,6 +160,7 @@ namespace {
     {
         //// wrapper actions
         Touch,
+        GetWrapperVersion,
         New,
         Delete,
 
@@ -201,6 +203,7 @@ namespace {
     {
         //// wrapper actions
         { "touch",                          Action::Touch },
+        { "getWrapperVersion",              Action::GetWrapperVersion },
         { "new",                            Action::New },
         { "delete",                         Action::Delete },
 
@@ -308,7 +311,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
         // for static class members, set the type only
         instanceMap_type::const_iterator instIt;
         auto type = ExportedType::Unknown;
-        if (action == Action::Touch || action == Action::New || action == Action::GetTobiiSDKVersion || action == Action::GetLSLVersion || action == Action::GetAllStreamsString)
+        if (action == Action::Touch || action == Action::GetWrapperVersion || action == Action::New || action == Action::GetTobiiSDKVersion || action == Action::GetLSLVersion || action == Action::GetAllStreamsString)
         {
             // no handle needed
         }
@@ -347,6 +350,9 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
         // execute action
         switch (action)
         {
+        case Action::GetWrapperVersion:
+            plhs_[0] = mxCreateString(TITTA_WRAPPER_VERSION);
+            break;
         case Action::Touch:
             // no-op
             break;

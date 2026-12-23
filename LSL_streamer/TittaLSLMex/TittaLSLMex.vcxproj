@@ -34,9 +34,9 @@
     <ClInclude Include="..\..\SDK_wrapper\deps\include\tobii_elem_count.h" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="+TittaLSL\+detail\Base.m" />
-    <None Include="+TittaLSL\Receiver.m" />
-    <None Include="+TittaLSL\Sender.m" />
+    <None Include="..\..\+Titta\+LSL\+detail\Base.m" />
+    <None Include="..\..\+Titta\+LSL\Receiver.m" />
+    <None Include="..\..\+Titta\+LSL\Sender.m" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="TittaLSLMex.cpp" />
@@ -75,15 +75,15 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <OutDir>$(ProjectDir)+TittaLSL\+detail</OutDir>
+    <OutDir>$(ProjectDir)..\..\+Titta\+mex\</OutDir>
     <IntDir>build\$(Platform)\$(Configuration)\</IntDir>
-    <TargetName>$(ProjectName)_v2_d</TargetName>
+    <TargetName>lsl_sdk_v2_d</TargetName>
     <TargetExt>.mexw64</TargetExt>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-    <OutDir>$(ProjectDir)+TittaLSL\+detail</OutDir>
+    <OutDir>$(ProjectDir)..\..\+Titta\+mex\</OutDir>
     <IntDir>build\$(Platform)\$(Configuration)\</IntDir>
-    <TargetName>$(ProjectName)_v2</TargetName>
+    <TargetName>lsl_sdk_v2</TargetName>
     <TargetExt>.mexw64</TargetExt>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">

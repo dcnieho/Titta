@@ -1,0 +1,157 @@
+name: Release Python wrappers
+on:
+  workflow_dispatch:
+  push:
+    tags: ['wrappers-python-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python tools/versions.py check
+      - if: github.event_name == 'push'
+        run: python tools/versions.py check --tag "$GITHUB_REF_NAME"
+
+  build_wheels:
+    needs: validate
+    env:
+      CIBW_ARCHS_MACOS: native
+    name: Wheels on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15-intel, macos-latest, windows-latest]
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        submodules: true
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.12'
+
+    - name: Build TittaPy (cibuildwheel)
+      uses: pypa/cibuildwheel@v4.4.0
+      with:
+        package-dir: SDK_wrapper
+      env:
+        CIBW_BUILD: cp*-manylinux_x86_64 cp*-macosx_x86_64 cp*-macosx_arm64 cp*-win_amd64
+        CIBW_SKIP: cp*t-*
+
+        CIBW_BEFORE_BUILD_WINDOWS: "pip install delvewheel"
+        CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: "delvewheel repair -w {dest_dir} --add-path .\\+Titta\\+mex {wheel}"
+
+        CIBW_BEFORE_ALL_LINUX: dnf install -y avahi-libs && cp ./+Titta/+mex/libtobii_research.so.1 /usr/lib && cp ./+Titta/+mex/libtobii_research.so.2 /usr/lib && ldconfig -n -v /usr/lib
+        CIBW_MANYLINUX_X86_64_IMAGE: quay.io/pypa/manylinux_2_34_x86_64
+        CIBW_BEFORE_BUILD_LINUX: "pip install auditwheel-symbols"
+        CIBW_REPAIR_WHEEL_COMMAND_LINUX: "auditwheel-symbols --manylinux 2_34 {wheel}; echo '---'; auditwheel show {wheel}; echo '---'; auditwheel repair -w {dest_dir} {wheel}"
+
+        CIBW_BEFORE_BUILD_MACOS: uname -a
+        MACOSX_DEPLOYMENT_TARGET: 14
+
+    - name: Build TittaLSLPy (cibuildwheel)
+      uses: pypa/cibuildwheel@v4.4.0
+      with:
+        package-dir: LSL_streamer
+      env:
+        CIBW_BUILD: cp*-manylinux_x86_64 cp*-macosx_x86_64 cp*-macosx_arm64 cp*-win_amd64
+        CIBW_SKIP: cp*t-*
+
+        CIBW_BEFORE_BUILD_WINDOWS: "pip install delvewheel"
+        CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: "delvewheel repair -w {dest_dir} --add-path .\\+Titta\\+mex {wheel}"
+
+        CIBW_BEFORE_ALL_LINUX: dnf install -y avahi-libs && cp ./+Titta/+mex/libtobii_research.so.1 /usr/lib && cp ./+Titta/+mex/libtobii_research.so.2 /usr/lib && cp ./+Titta/+mex/liblsl.so /usr/lib && ldconfig -n -v /usr/lib
+        CIBW_MANYLINUX_X86_64_IMAGE: quay.io/pypa/manylinux_2_34_x86_64
+        CIBW_BEFORE_BUILD_LINUX: "pip install auditwheel-symbols"
+        CIBW_REPAIR_WHEEL_COMMAND_LINUX: "auditwheel-symbols --manylinux 2_34 {wheel}; echo '---'; auditwheel show {wheel}; echo '---'; auditwheel repair -w {dest_dir} {wheel}"
+
+        CIBW_BEFORE_BUILD_MACOS: uname -a
+        MACOSX_DEPLOYMENT_TARGET: 14
+
+    - name: Install a matching wheel pair on this runner
+      shell: bash
+      run: |
+        python -m pip install packaging numpy
+        python -m pip install --no-index --find-links wheelhouse TittaLSLPy
+        python tools/verify_wheels.py wheelhouse --installed
+
+    - name: Verify clean directory
+      run: git diff --exit-code
+      shell: bash
+
+    - name: Upload wheels
+      uses: actions/upload-artifact@v7
+      with:
+        name: dist-${{ matrix.os }}
+        path: wheelhouse/*.whl
+        if-no-files-found: error
+
+  verify:
+    needs: build_wheels
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - run: |
+          python -m pip install packaging
+          python tools/verify_wheels.py dist --complete
+
+  publish:
+    needs: verify
+    if: github.event_name == 'push'
+    environment: pypi-wrappers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - run: python tools/pypi_files.py tittapy
+      - run: python tools/pypi_files.py tittalslpy
+      - name: Publish tittapy
+        if: hashFiles('pending/tittapy/*') != ''
+        uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          packages-dir: pending/tittapy/
+      - run: python tools/pypi_files.py tittapy --wait
+      - name: Publish tittalslpy
+        if: hashFiles('pending/tittalslpy/*') != ''
+        uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          packages-dir: pending/tittalslpy/
+      - run: python tools/pypi_files.py tittalslpy --wait
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -232,7 +232,7 @@ if runInDummyMode
     [rx, ry]    = deal([]);
     t           = [];
 else
-        [~,leftPos,rightPos] = gazePixels(ETdat,dat.expt.resolution);
+        [~,leftPos,rightPos] = Titta.gazePixels(ETdat,dat.expt.resolution);
         left.x = leftPos(1,:); left.y = leftPos(2,:);
         right.x = rightPos(1,:); right.y = rightPos(2,:);
     
