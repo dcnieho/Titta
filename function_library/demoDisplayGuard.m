@@ -4,13 +4,14 @@ function guard = demoDisplayGuard()
 priority = Priority();
 prefs = {'Verbosity','SyncTestSettings','TextAlphaBlending','TextAntiAliasing','TextRenderer'};
 values = cellfun(@(p) Screen('Preference',p),prefs,'UniformOutput',false);
-guard = onCleanup(@restore);
-    function restore()
-        sca
-        ListenChar(0);
-        Priority(priority);
-        for k=1:numel(prefs)
-            Screen('Preference',prefs{k},values{k});
-        end
-    end
+guard = onCleanup(@() restore(priority,prefs,values));
+end
+
+function restore(priority,prefs,values)
+sca
+ListenChar(0);
+Priority(priority);
+for k=1:numel(prefs)
+    Screen('Preference',prefs{k},values{k});
+end
 end

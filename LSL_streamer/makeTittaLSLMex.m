@@ -106,10 +106,15 @@ for SDK_version=1:2
             % PTB does it, so we use their code to do this too
             % The development directories are not on the runtime path.
             originalPath = path;
-            restorePath = onCleanup(@() path(originalPath));
-            addpath(fullfile(myDir,'..','SDK_wrapper'));
-            striplibsfrommexfile(outFile);
-            clear restorePath
+            % This script's variables survive errors, so restore the path explicitly.
+            try
+                addpath(fullfile(myDir,'..','SDK_wrapper'));
+                striplibsfrommexfile(outFile);
+            catch err
+                path(originalPath);
+                rethrow(err)
+            end
+            path(originalPath);
         end
     else
         % prep input file

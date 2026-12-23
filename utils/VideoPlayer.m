@@ -245,7 +245,7 @@ classdef VideoPlayer < handle
             op = Priority(0);
             restorePriority = onCleanup(@() Priority(op));
             movie = Screen('OpenMovie', obj.wpnt, fullfile(PsychtoolboxRoot,'PsychDemos/MovieDemos/DualDiscs.mov'));
-            Priority(op);
+            Screen('CloseMovie',movie);
         end
 
         function [vpnt,vdur,id] = openNextVid(obj, async, id)

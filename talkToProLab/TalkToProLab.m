@@ -291,33 +291,8 @@ classdef TalkToProLab < handle
                     error('TalkToProLab: uploadMedia: cannot deduce mime type from unknown extension ''%s''',ext);
             end
             
-            % open file and get filesize
-            [fid,msg] = fopen(fileNameOrArray,'rb');
-            assert(fid>=0,'Cannot open %s: %s',fileNameOrArray,msg)
-            fileGuard = onCleanup(@() fclose(fid));
-            assert(fseek(fid,0,'eof')==0,'Could not determine media size')
-            sz = ftell(fid);
-            assert(sz>0 && fseek(fid,0,'bof')==0,'Media file is empty or not seekable')
-            % inform pro lab of what we're up to
-            request = struct('operation','UploadMedia',...
-                'mime_type' , mimeType,...
-                'media_name', name,...
-                'media_size', sz...
-                );
-            this.clientProject.send(request);
-            % Wait for Pro Lab to accept the upload before sending binary chunks.
-            waitForResponse(this.clientProject,'UploadMedia');
-            sent = 0;
-            while sent<sz
-                chunk = fread(fid,min(65536,sz-sent),'*uint8');
-                if isempty(chunk)
-                    this.clientProject.close();
-                    error('TalkToProLab:Upload','Read only %d of %d bytes from %s',sent,sz,fileNameOrArray)
-                end
-                this.clientProject.send(chunk);
-                sent = sent+numel(chunk);
-            end
-            clear fileGuard
+            % Close the file before the temporary image can be deleted, even on error.
+            sendMediaFile(this.clientProject,fileNameOrArray,name,mimeType);
             % The second response confirms receipt of the complete file and supplies its media ID.
             resp        = waitForResponse(this.clientProject,'UploadMedia');
             mediaID     = resp.media_id;
@@ -739,6 +714,35 @@ key_frames.vertices  = repmat(struct('x',0,'y',0),1,nVert);
 vertices = num2cell(vertices);
 [key_frames.vertices.x] = vertices{1,:};
 [key_frames.vertices.y] = vertices{2,:};
+end
+
+function sendMediaFile(client,file,name,mimeType)
+% open file and get filesize
+[fid,msg] = fopen(file,'rb');
+assert(fid>=0,'Cannot open %s: %s',file,msg)
+fileGuard = onCleanup(@() fclose(fid));
+assert(fseek(fid,0,'eof')==0,'Could not determine media size')
+sz = ftell(fid);
+assert(sz>0 && fseek(fid,0,'bof')==0,'Media file is empty or not seekable')
+% inform pro lab of what we're up to
+request = struct('operation','UploadMedia',...
+    'mime_type' , mimeType,...
+    'media_name', name,...
+    'media_size', sz...
+    );
+client.send(request);
+% Wait for Pro Lab to accept the upload before sending binary chunks.
+waitForResponse(client,'UploadMedia');
+sent = 0;
+while sent<sz
+    chunk = fread(fid,min(65536,sz-sent),'*uint8');
+    if isempty(chunk)
+        client.close();
+        error('TalkToProLab:Upload','Read only %d of %d bytes from %s',sent,sz,file)
+    end
+    client.send(chunk);
+    sent = sent+numel(chunk);
+end
 end
 
 function removeTemporary(file)
