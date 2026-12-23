@@ -1,7 +1,9 @@
 #pragma once
-#include <stdexcept>
-#include <string>
+#include <cstddef>
+#include <cstdio>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <tobii_research.h>
 #include <tobii_research_eyetracker.h>
 #include <tobii_research_streams.h>

@@ -1,6 +1,14 @@
 #pragma once
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
+#include <iterator>
+#include <type_traits>
+#include <vector>
+#include "Titta/Titta.h"
+#include "Titta/utils.h"
+#include "cpp_mex_helpers/mex_type_utils.h"
 
 namespace mxTypes
 {

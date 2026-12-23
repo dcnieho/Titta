@@ -2,9 +2,11 @@
 
 #include <Titta/Titta.h>
 
-#include <iostream>
 #include <chrono>
+#include <iostream>
+#include <string>
 #include <thread>
+#include <vector>
 
 
 void DoExitWithMsg(std::string errMsg_);

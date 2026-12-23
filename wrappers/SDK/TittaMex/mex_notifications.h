@@ -1,4 +1,9 @@
 #pragma once
+#include <cstddef>
+#include <type_traits>
+#include <vector>
+#include "Titta/Titta.h"
+#include "Titta/utils.h"
 #include "mex_type_conversions.h"
 
 namespace mxTypes

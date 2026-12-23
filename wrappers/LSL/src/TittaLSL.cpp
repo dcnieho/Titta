@@ -2,12 +2,25 @@
 #include "TittaLSL/eye_image.h"
 #include "TittaLSL/notification.h"
 #include "Titta/sample_buffer.h"
-#include <cmath>
-#include <vector>
 #include <algorithm>
-#include <string_view>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <iterator>
+#include <limits>
+#include <memory>
+#include <mutex>
 #include <numeric>
-#include <ranges>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
 
 #include "Titta/utils.h"
 

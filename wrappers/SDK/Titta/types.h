@@ -1,16 +1,16 @@
 #pragma once
-#include <stdexcept>
-#include <utility>
-#include <exception>
-#include <string>
-#include <memory>
 #include <array>
-#include <vector>
-#include <cstring>
-#include <optional>
-#include <mutex>
-#include <shared_mutex>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
 #include <limits>
+#include <mutex>
+#include <optional>
+#include <shared_mutex>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include <tobii_research_streams.h>
 #include <tobii_research_calibration.h>

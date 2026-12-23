@@ -2,18 +2,17 @@
 #include "Titta/Titta.h"
 #include "Titta/utils.h"
 
-#include <iostream>
-#include <string>
-#include <memory>
-#include <variant>
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
-#include <cstdio>
 #include <stdexcept>
-#include <cinttypes>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
 
 #include <nanobind/nanobind.h>
-#include <nanobind/ndarray.h>
-#include <nanobind/stl/array.h>
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/variant.h>
@@ -209,15 +208,7 @@ py::list StructVectorToList(const std::vector<TobiiTypes::eyeTracker>& data_)
 
 
 // start module scope
-#define PASTER(x,y) x ## _v ## y
-#define EVALUATOR(x,y) PASTER(x,y)
-#define MAKE_MODULE_NAME(base) EVALUATOR(base, TOBII_SDK_MAJOR_VERSION)
-#ifdef NDEBUG
-#   define MODULE_NAME MAKE_MODULE_NAME(TittaPy)
-#else
-#   define MODULE_NAME MAKE_MODULE_NAME(TittaPy)##_d
-#endif
-NB_MODULE(MODULE_NAME, m)
+NB_MODULE(TITTA_PY_MODULE(TittaPy), m)
 {
     // capabilities
     py::enum_<TobiiResearchCapabilities>(m, "capability")

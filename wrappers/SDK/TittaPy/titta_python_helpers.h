@@ -1,26 +1,36 @@
 #pragma once
 
-#include <cstddef>
 #include <array>
-#include <nanobind/stl/array.h>
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <memory>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
-#include <vector>
 #include <variant>
-#include <optional>
+#include <vector>
 
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
+#include <nanobind/stl/array.h>
 
 #include "Titta/Titta.h"
-#include "Titta/utils.h"
 #include "cpp_mex_helpers/get_field_nested.h"
 #include "cpp_mex_helpers/mem_var_trait.h"
+#include "cpp_mex_helpers/pack_utils.h"
 #include "tobii_elem_count.h"
+
+// Expand the SDK version before pasting it into the extension name.
+#ifdef NDEBUG
+#   define TITTA_PY_NAME_IMPL(base, version) base ## _v ## version
+#else
+#   define TITTA_PY_NAME_IMPL(base, version) base ## _v ## version ## _d
+#endif
+#define TITTA_PY_NAME(base, version) TITTA_PY_NAME_IMPL(base, version)
+#define TITTA_PY_MODULE(base) TITTA_PY_NAME(base, TOBII_SDK_MAJOR_VERSION)
 
 namespace titta_python
 {

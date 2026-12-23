@@ -3,7 +3,11 @@
 #include "Titta/Titta.h"
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstdint>
 #include <cstring>
+#include <iterator>
+#include <stdexcept>
 
 namespace TittaLSL::notifications
 {

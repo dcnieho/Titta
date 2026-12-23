@@ -1,4 +1,7 @@
 #pragma once
+#include <iterator>
+#include <tobii_research_eyetracker.h>
+#include "cpp_mex_helpers/mex_type_utils.h"
 
 namespace mxTypes
 {

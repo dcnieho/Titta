@@ -1,14 +1,17 @@
 #pragma once
-#include <vector>
-#include <deque>
 #include <array>
-#include <string>
-#include <optional>
 #include <atomic>
-#include <variant>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
 #include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
 #include <thread>
 #include <type_traits>
+#include <variant>
+#include <vector>
 #include <tobii_research.h>
 #include <tobii_research_streams.h>
 #pragma comment(lib, "lsl.lib")

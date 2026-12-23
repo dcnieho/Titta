@@ -1,6 +1,11 @@
 #include "Titta/types.h"
 
 #include "Titta/utils.h"
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace TobiiTypes
 {

@@ -48,13 +48,19 @@
 // the MEX-file's lock count.  Each time a C++ instance is deleted mexUnlock is
 // called, removing one lock from the lock count.
 
-#include <vector>
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <iterator>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <string>
-#include <atomic>
-#include <cstring>
-#include <cinttypes>
+#include <type_traits>
+#include <utility>
+#include <vector>
 
 #include "cpp_mex_helpers/include_matlab.h"
 #include "wrapper_version.h"
@@ -92,7 +98,7 @@ namespace mxTypes
     mxArray* TobiiFieldToMatlab(const Cont& data_, bool rowVectors_, Fs... fields);
 
     mxArray* ToMatlab(TobiiResearchSDKVersion                           data_);
-    mxArray* ToMatlab(TobiiTypes::eyeTracker data_, mwIndex idx_ = 0, mwSize size_ = 1, mxArray* storage_ = nullptr);
+    mxArray* ToMatlab(TobiiTypes::eyeTracker data_, mwIndex idx_ = 0, mwSize rows_ = 1, mwSize cols_ = 1, mxArray* storage_ = nullptr);
     mxArray* ToMatlab(TobiiResearchCapabilities                         data_);
 
     mxArray* ToMatlab(TobiiResearchLicenseValidationResult              data_);
@@ -112,7 +118,7 @@ namespace mxTypes
     mxArray* ToMatlab(TobiiTypes::CalibrationAction                     data_);
     mxArray* ToMatlab(TobiiTypes::CalibrationResult                     data_);
     mxArray* ToMatlab(TobiiResearchCalibrationStatus                    data_);
-    mxArray* ToMatlab(TobiiTypes::CalibrationPoint data_, mwIndex idx_ = 0, mwSize size_ = 1, mxArray* storage_ = nullptr);
+    mxArray* ToMatlab(TobiiTypes::CalibrationPoint data_, mwIndex idx_ = 0, mwSize rows_ = 1, mwSize cols_ = 1, mxArray* storage_ = nullptr);
     mxArray* ToMatlab(TobiiResearchNormalizedPoint2D                    data_);
     mxArray* ToMatlab(std::vector<TobiiResearchCalibrationSample>       data_);
     mxArray* FieldToMatlab(std::vector<TobiiResearchCalibrationSample>  data_, bool rowVector_, TobiiResearchCalibrationEyeData TobiiResearchCalibrationSample::* field_);
@@ -1070,13 +1076,13 @@ namespace mxTypes
     {
         return ToMatlab(string_format("%d.%d.%d.%d", data_.major, data_.minor, data_.revision, data_.build));
     }
-    mxArray* ToMatlab(TobiiTypes::eyeTracker data_, mwIndex idx_/*=0*/, mwSize size_/*=1*/, mxArray* storage_/*=nullptr*/)
+    mxArray* ToMatlab(TobiiTypes::eyeTracker data_, mwIndex idx_/*=0*/, mwSize rows_/*=1*/, mwSize cols_/*=1*/, mxArray* storage_/*=nullptr*/)
     {
         if (idx_ == 0)
         {
             const char* fieldNames[] = { "deviceName","serialNumber","model","firmwareVersion","runtimeVersion","address","frequency","trackingMode","capabilities","supportedFrequencies","supportedModes" };
-            storage_ = mxCreateStructMatrix(size_, 1, static_cast<int>(std::size(fieldNames)), fieldNames);
-            if (size_ == 0)
+            storage_ = mxCreateStructMatrix(rows_, cols_, static_cast<int>(std::size(fieldNames)), fieldNames);
+            if (rows_ == 0 || cols_ == 0)
                 return storage_;
         }
 
@@ -1481,13 +1487,13 @@ namespace mxTypes
         }
         return ToMatlab(str);
     }
-    mxArray* ToMatlab(TobiiTypes::CalibrationPoint data_, mwIndex idx_/*=0*/, mwSize size_/*=1*/, mxArray* storage_/*=nullptr*/)
+    mxArray* ToMatlab(TobiiTypes::CalibrationPoint data_, mwIndex idx_/*=0*/, mwSize rows_/*=1*/, mwSize cols_/*=1*/, mxArray* storage_/*=nullptr*/)
     {
         if (idx_ == 0)
         {
             const char* fieldNames[] = { "position","samples" };
-            storage_ = mxCreateStructMatrix(size_, 1, static_cast<int>(std::size(fieldNames)), fieldNames);
-            if (size_ == 0)
+            storage_ = mxCreateStructMatrix(rows_, cols_, static_cast<int>(std::size(fieldNames)), fieldNames);
+            if (rows_ == 0 || cols_ == 0)
                 return storage_;
         }
 

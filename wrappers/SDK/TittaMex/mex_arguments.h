@@ -1,9 +1,14 @@
 #pragma once
 #include "cpp_mex_helpers/include_matlab.h"
 #include "Titta/Titta.h"
+#include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <type_traits>
+#include <utility>
 
 namespace titta_mex
 {

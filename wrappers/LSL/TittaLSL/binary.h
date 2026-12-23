@@ -1,6 +1,7 @@
 #pragma once
 #include "lsl_cpp.h"
 #include <bit>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <type_traits>

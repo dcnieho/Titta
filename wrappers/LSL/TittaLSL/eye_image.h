@@ -1,8 +1,11 @@
 #pragma once
 #include "Titta/Titta.h"
 #include "binary.h"
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <limits>
+#include <stdexcept>
 #include <type_traits>
 #include <vector>
 

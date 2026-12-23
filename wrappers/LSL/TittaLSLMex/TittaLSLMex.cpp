@@ -48,16 +48,24 @@
 // the MEX-file's lock count.  Each time a C++ instance is deleted mexUnlock is
 // called, removing one lock from the lock count.
 
-#include <vector>
+#include <algorithm>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <iterator>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <string>
-#include <atomic>
-#include <cinttypes>
+#include <type_traits>
+#include <utility>
+#include <vector>
 
 #include "cpp_mex_helpers/include_matlab.h"
 #include "wrapper_version.h"
 
+#include "cpp_mex_helpers/always_false.h"
 #include "cpp_mex_helpers/pack_utils.h"
 #include "cpp_mex_helpers/get_field_nested.h"
 #include "cpp_mex_helpers/mem_var_trait.h"
@@ -93,8 +101,8 @@ namespace mxTypes
     mxArray* TobiiFieldToMatlab(const Cont& data_, bool rowVectors_, Fs... fields);
 
     mxArray* ToMatlab(TobiiResearchSDKVersion                                   data_);
-    mxArray* ToMatlab(TobiiTypes::eyeTracker data_, mwIndex idx_ = 0, mwSize size_ = 1, mxArray* storage_ = nullptr);
-    mxArray* ToMatlab(lsl::stream_info       data_, mwIndex idx_ = 0, mwSize size_ = 1, mxArray* storage_ = nullptr);
+    mxArray* ToMatlab(TobiiTypes::eyeTracker data_, mwIndex idx_ = 0, mwSize rows_ = 1, mwSize cols_ = 1, mxArray* storage_ = nullptr);
+    mxArray* ToMatlab(lsl::stream_info       data_, mwIndex idx_ = 0, mwSize rows_ = 1, mwSize cols_ = 1, mxArray* storage_ = nullptr);
     mxArray* ToMatlab(TobiiResearchCapabilities                                 data_);
     mxArray* ToMatlab(lsl::channel_format_t                                     data_);
     mxArray* ToMatlab(Titta::Stream                                             data_);
@@ -124,8 +132,6 @@ namespace {
         { "Receiver",   ExportedType::Receiver },
     };
 
-    template <class...> constexpr std::false_type always_false_t{};
-    template <auto...> constexpr std::false_type always_false_nt{};
     template <ExportedType T> struct ExportedTypesEnumToClassType { static_assert(always_false_nt<T>, "ExportedTypesEnumToClassType not implemented for this enum value"); };
     template <>                struct ExportedTypesEnumToClassType<ExportedType::Sender>   { using type = TittaLSL::Sender; };
     template <>                struct ExportedTypesEnumToClassType<ExportedType::Receiver> { using type = TittaLSL::Receiver; };
@@ -818,13 +824,13 @@ namespace mxTypes
         return ToMatlab(out);
     }
 
-    mxArray* ToMatlab(TobiiTypes::eyeTracker data_, mwIndex idx_/*=0*/, mwSize size_/*=1*/, mxArray* storage_/*=nullptr*/)
+    mxArray* ToMatlab(TobiiTypes::eyeTracker data_, mwIndex idx_/*=0*/, mwSize rows_/*=1*/, mwSize cols_/*=1*/, mxArray* storage_/*=nullptr*/)
     {
         if (idx_ == 0)
         {
             const char* fieldNames[] = { "deviceName","serialNumber","model","firmwareVersion","runtimeVersion","address","frequency","trackingMode","capabilities","supportedFrequencies","supportedModes" };
-            storage_ = mxCreateStructMatrix(size_, 1, static_cast<int>(std::size(fieldNames)), fieldNames);
-            if (size_ == 0)
+            storage_ = mxCreateStructMatrix(rows_, cols_, static_cast<int>(std::size(fieldNames)), fieldNames);
+            if (rows_ == 0 || cols_ == 0)
                 return storage_;
         }
 
@@ -843,13 +849,13 @@ namespace mxTypes
         return storage_;
     }
 
-    mxArray* ToMatlab(lsl::stream_info data_, mwIndex idx_/*=0*/, mwSize size_/*=1*/, mxArray* storage_/*=nullptr*/)
+    mxArray* ToMatlab(lsl::stream_info data_, mwIndex idx_/*=0*/, mwSize rows_/*=1*/, mwSize cols_/*=1*/, mxArray* storage_/*=nullptr*/)
     {
         if (idx_ == 0)
         {
             const char* fieldNames[] = { "name","type","channel_count","nominal_srate","channel_format","source_id","version","created_at","uid","session_id","hostname","xml","channel_bytes","sample_bytes" };
-            storage_ = mxCreateStructMatrix(size_, 1, static_cast<int>(std::size(fieldNames)), fieldNames);
-            if (size_ == 0)
+            storage_ = mxCreateStructMatrix(rows_, cols_, static_cast<int>(std::size(fieldNames)), fieldNames);
+            if (rows_ == 0 || cols_ == 0)
                 return storage_;
         }
 
@@ -864,9 +870,9 @@ namespace mxTypes
         mxSetFieldByNumber(storage_, idx_, 8, ToMatlab(data_.uid()));
         mxSetFieldByNumber(storage_, idx_, 9, ToMatlab(data_.session_id()));
         mxSetFieldByNumber(storage_, idx_, 10, ToMatlab(data_.hostname()));
-        mxSetFieldByNumber(storage_, idx_, 11, ToMatlab(data_.channel_bytes()));
-        mxSetFieldByNumber(storage_, idx_, 12, ToMatlab(data_.sample_bytes()));
-        mxSetFieldByNumber(storage_, idx_, 13, ToMatlab(data_.as_xml()));
+        mxSetFieldByNumber(storage_, idx_, 11, ToMatlab(data_.as_xml()));
+        mxSetFieldByNumber(storage_, idx_, 12, ToMatlab(data_.channel_bytes()));
+        mxSetFieldByNumber(storage_, idx_, 13, ToMatlab(data_.sample_bytes()));
 
         return storage_;
     }

@@ -1,14 +1,19 @@
 #define _CRT_SECURE_NO_WARNINGS // for uWS.h
-#include <iostream>
-#include <fstream>
-#include <locale>
-#include <map>
-#include <string>
-#include <sstream>
+#include <algorithm>
 #include <atomic>
 #include <cmath>
-#include <optional>
+#include <cstddef>
 #include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <iterator>
+#include <locale>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
 
 #include <uWS/uWS.h>
 #include <nlohmann/json.hpp>

@@ -1,5 +1,6 @@
 #pragma once
-#include "Titta/types.h"
+#include <cstdint>
+#include "Titta/Titta.h"
 
 namespace LSLTypes
 {

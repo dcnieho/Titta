@@ -1,4 +1,6 @@
 #pragma once
+#include <cstddef>
+#include <tuple>
 
 template<class F>
 struct function_traits;

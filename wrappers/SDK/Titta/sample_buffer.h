@@ -1,8 +1,13 @@
 #pragma once
 #include "Titta.h"
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
 #include <iterator>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 namespace titta_buffer
 {

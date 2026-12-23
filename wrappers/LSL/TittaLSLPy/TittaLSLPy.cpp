@@ -3,18 +3,14 @@
 #include "Titta/utils.h"
 #include "TittaLSL/TittaLSL.h"
 
-#include <iostream>
-#include <string>
-#include <memory>
-#include <variant>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
-#include <cstdio>
-#include <stdexcept>
-#include <cinttypes>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include <nanobind/nanobind.h>
-#include <nanobind/ndarray.h>
-#include <nanobind/stl/array.h>
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/variant.h>
@@ -145,20 +141,10 @@ py::list StructVectorToList(std::vector<lsl::stream_info>&& data_)
 // start module scope
 #define TEXTIFY(A) #A
 #define STR(A) TEXTIFY(A)
-#define PASTER(x,y) x ## _v ## y
-#define EVALUATOR(x,y) PASTER(x,y)
-#define MAKE_MODULE_NAME(base) EVALUATOR(base, TOBII_SDK_MAJOR_VERSION)
-#ifdef NDEBUG
-#   define MODULE_NAME        MAKE_MODULE_NAME(TittaLSLPy)
-#   define IMPORT_MODULE_NAME MAKE_MODULE_NAME(TittaPy)
-#else
-#   define MODULE_NAME        MAKE_MODULE_NAME(TittaLSLPy)##_d
-#   define IMPORT_MODULE_NAME MAKE_MODULE_NAME(TittaPy)   ##_d
-#endif
-NB_MODULE(MODULE_NAME, m)
+NB_MODULE(TITTA_PY_MODULE(TittaLSLPy), m)
 {
     // Import TittaPy, as it defines some of the enums and other data types we use here.
-    py::module_::import_(STR(IMPORT_MODULE_NAME));
+    py::module_::import_(STR(TITTA_PY_MODULE(TittaPy)));
 
     py::enum_<lsl::channel_format_t>(m, "channel_format")
         .value("float32", lsl::cf_float32)
