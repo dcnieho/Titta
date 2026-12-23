@@ -32,7 +32,7 @@ addTittaToPath;
 cd(home);
 
 try
-    demoState = demoDisplayGuard();
+    demoState = Titta.ui.displayGuard();
     % get setup struct (can edit that of course):
     settings = Titta.getDefaults('Tobii Pro Spectrum');
     % request some debug output to command window, can skip for normal use
@@ -47,7 +47,7 @@ try
     % 2. calibration display
     if useAnimatedCalibration
         % custom calibration drawer
-        calViz                      = AnimatedCalibrationDisplay();
+        calViz                      = Titta.calibration.AnimatedDisplay();
         settings.cal.drawFunction   = @calViz.doDraw;
         calViz.bgColor              = bgClr;
         calViz.fixBackColor         = fixClrs(1);
@@ -88,7 +88,7 @@ try
     Screen('Preference', 'SyncTestSettings', 0.002);    % the systems are a little noisy, give the test a little more leeway
     Priority(1);
     [wpnt,winRect] = PsychImaging('OpenWindow', scr, bgClr, [], [], [], [], 4);
-    hz = screenRefreshRate(wpnt);
+    hz = Titta.ui.screenRefreshRate(wpnt);
     Screen('BlendFunction', wpnt, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('Preference', 'TextAlphaBlending', 1);
     Screen('Preference', 'TextAntiAliasing', 2);
@@ -131,7 +131,7 @@ try
     
     % prep stimuli (get rabbits) - preload these before the trials to
     % ensure good timing
-    rabbits = loadStimuliFromFolder(fullfile(PsychtoolboxRoot,'PsychDemos'),{'konijntjes1024x768.jpg','konijntjes1024x768blur.jpg'},wpnt,winRect(3:4));
+    rabbits = Titta.ui.loadStimuliFromFolder(fullfile(PsychtoolboxRoot,'PsychDemos'),{'konijntjes1024x768.jpg','konijntjes1024x768blur.jpg'},wpnt,winRect(3:4));
     
     % later:
     EThndl.buffer.start('gaze');

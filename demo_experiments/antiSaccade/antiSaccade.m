@@ -116,7 +116,7 @@ end
 
 %% run
 try 
-    demoState = demoDisplayGuard();
+    demoState = Titta.ui.displayGuard();
     % init
     EThndl          = Titta(sv.ET.settings);
     if sv.ET.useDummyMode

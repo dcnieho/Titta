@@ -119,7 +119,7 @@ function out = calibrate(obj,wpnt,flag,previousCalibs)
     %                  beginning
     %      backspace - redo the current calibration/validation
     %                  point. When using the
-    %                  AnimatedCalibrationDisplay class
+    %                  Titta.calibration.AnimatedDisplay class
     %                  (settings.cal.drawFunction), this causes the
     %                  currently displayed point to blink.
     %      spacebar  - accept current calibration/validation point.

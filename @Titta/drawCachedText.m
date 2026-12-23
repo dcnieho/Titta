@@ -14,7 +14,7 @@ function drawCachedText(obj,cache,rect)
                 cache(p).px = cache(p).px+cx;
                 cache(p).py = cache(p).py+cy;
             end
-            DrawFormattedText2GDI(cache(p));
+            Titta.ui.DrawFormattedText2GDI(cache(p));
         end
     end
 end

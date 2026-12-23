@@ -57,7 +57,7 @@ addTittaToPath;
 cd(home);
 
 try
-    demoState = demoDisplayGuard();
+    demoState = Titta.ui.displayGuard();
     eyeColors = cellfun(@Titta.utils.color2RGBA,eyeColors,'uni',false);
 
     % get setup struct (can edit that of course):
@@ -84,7 +84,7 @@ try
     settings.cal.bgColor            = bgClr;
     if useAnimatedCalibration
         % custom calibration drawer
-        calViz                      = AnimatedCalibrationDisplay();
+        calViz                      = Titta.calibration.AnimatedDisplay();
         settings.cal.drawFunction   = @calViz.doDraw;
         calViz.bgColor              = bgClr;
         calViz.fixBackColor         = fixClrs(1);
@@ -132,7 +132,7 @@ try
     else
         [wpntO,winRectO] = PsychImaging('OpenWindow', scrOperator, bgClr, [], [], [], [], 4);
     end
-    hz = screenRefreshRate(wpntP);
+    hz = Titta.ui.screenRefreshRate(wpntP);
     Screen('BlendFunction', wpntP, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('BlendFunction', wpntO, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('Preference', 'TextAlphaBlending', 1);
@@ -176,7 +176,7 @@ try
     
     % prep stimuli (get rabbits) - preload these before the trials to
     % ensure good timing
-    rabbits = loadStimuliFromFolder(fullfile(PsychtoolboxRoot,'PsychDemos'),{'konijntjes1024x768.jpg','konijntjes1024x768blur.jpg'},wpntP,winRectP(3:4));
+    rabbits = Titta.ui.loadStimuliFromFolder(fullfile(PsychtoolboxRoot,'PsychDemos'),{'konijntjes1024x768.jpg','konijntjes1024x768blur.jpg'},wpntP,winRectP(3:4));
     
     % later:
     EThndl.buffer.start('gaze');

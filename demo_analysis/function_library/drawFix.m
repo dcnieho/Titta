@@ -212,7 +212,7 @@ for p=1:size(actions,1)
                     % grow visible by one sample so that connecting
                     % lines for samples just outside t lims are
                     % visible, just like they are in the xt plots
-                    [on,off] = bool2bounds(qData);
+                    [on,off] = Titta.utils.bool2bounds(qData);
                     on = max(1,on-1); off = min(off+1,length(dat.x));
                     % set plot data to new time limits
                     hndls(l).XData = dat.x(on:off).';

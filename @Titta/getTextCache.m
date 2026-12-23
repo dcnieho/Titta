@@ -10,7 +10,7 @@ function [cache,txtbounds] = getTextCache(obj,wpnt,text,rect,varargin)
     end
 
     if obj.usingFTGLTextRenderer
-        text = double(text);     % this seems to solve encoding issues with, e.g., degrees symbol. Doesn't work with DrawFormattedText2GDI below though, so just fix it for the vast majority of users sadly...
+        text = double(text);     % this seems to solve encoding issues with, e.g., degrees symbol. Doesn't work with Titta.ui.DrawFormattedText2GDI below though, so just fix it for the vast majority of users sadly...
         for p=1:2:length(varargin)
             inputs.(varargin{p}) = varargin{p+1};
         end
@@ -28,6 +28,6 @@ function [cache,txtbounds] = getTextCache(obj,wpnt,text,rect,varargin)
         if nargin>3 && ~isempty(rect)
             inputs.sy = inputs.sy + obj.settings.UI.button.textVOff;
         end
-        [~,~,txtbounds,cache] = DrawFormattedText2GDI(wpnt,text,inputs.sx,inputs.xalign,inputs.sy,inputs.yalign,inputs.xlayout,inputs.baseColor,[],inputs.vSpacing,[],[],true);
+        [~,~,txtbounds,cache] = Titta.ui.DrawFormattedText2GDI(wpnt,text,inputs.sx,inputs.xalign,inputs.sy,inputs.yalign,inputs.xlayout,inputs.baseColor,[],inputs.vSpacing,[],[],true);
     end
 end

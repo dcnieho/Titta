@@ -34,10 +34,10 @@ function val = processValData(obj,val,duration)
     [l,r] = deal([]);
     for f={'acc2D','acc1D','RMS1D','STD1D','dataLoss'}
         if obj.calibrateLeftEye
-            l = mynanmean([lefts.(f{1})],2);
+            l = Titta.detail.mynanmean([lefts.(f{1})],2);
         end
         if obj.calibrateRightEye
-            r = mynanmean([rights.(f{1})],2);
+            r = Titta.detail.mynanmean([rights.(f{1})],2);
         end
         val.(f{1}) = [l r];
     end

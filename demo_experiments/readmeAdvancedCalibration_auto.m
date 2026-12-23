@@ -65,7 +65,7 @@ addTittaToPath;
 cd(home);
 
 try
-    demoState = demoDisplayGuard();
+    demoState = Titta.ui.displayGuard();
     eyeColors = cellfun(@Titta.utils.color2RGBA,eyeColors,'uni',false);
     
     % get setup struct (can edit that of course):
@@ -87,7 +87,7 @@ try
     % with center point
     settings.advcal.cal.pointPos = [settings.advcal.cal.pointPos; .5, .1; .5, .9];
     % calibration display: custom calibration drawer
-    calViz                      = MultiTargetCalibrationDisplay();
+    calViz                      = Titta.calibration.MultiTargetDisplay();
     settings.advcal.drawFunction= @calViz.doDraw;
     calViz.bgColor              = bgClr;
     calViz.fixBackColor         = fixClrs(1);
@@ -95,7 +95,7 @@ try
     % calibration logic: custom controller
     rewardProvider = DemoRewardProvider();
     rewardProvider.dutyCycle = 170; % ms
-    calController = MultiStepCalController([],calViz,[],rewardProvider);
+    calController = Titta.calibration.MultiStepController([],calViz,[],rewardProvider);
     % hook up our controller with the state notifications provided by
     % Titta.calibrateAdvanced (request extended notification) so that the
     % calibration controller can keep track of whats going on and issue
@@ -145,7 +145,7 @@ try
     else
         [wpntO,winRectO] = PsychImaging('OpenWindow', scrOperator, bgClr, [], [], [], [], 4);
     end
-    hz = screenRefreshRate(wpntP);
+    hz = Titta.ui.screenRefreshRate(wpntP);
     Screen('BlendFunction', wpntP, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('BlendFunction', wpntO, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('Preference', 'TextAlphaBlending', 1);
@@ -173,7 +173,7 @@ try
     
     % prep stimuli (get rabbits) - preload these before the trials to
     % ensure good timing
-    rabbits = loadStimuliFromFolder(fullfile(PsychtoolboxRoot,'PsychDemos'),{'konijntjes1024x768.jpg','konijntjes1024x768blur.jpg'},wpntP,winRectP(3:4));
+    rabbits = Titta.ui.loadStimuliFromFolder(fullfile(PsychtoolboxRoot,'PsychDemos'),{'konijntjes1024x768.jpg','konijntjes1024x768blur.jpg'},wpntP,winRectP(3:4));
     
     
     % later:

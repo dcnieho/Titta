@@ -6,6 +6,16 @@ cleanup = onCleanup(@() restore(old,oldPath));
 cd(folder)
 restoredefaultpath
 addTittaToPath(false)
+assert(nargin(@Titta.ui.loadStimuliFromFolder)==5 && nargin(@Titta.ui.loadStimulus)==4)
+assert(isequal(Titta.utils.bool2bounds([true false true]),[1 3]))
+assert(Titta.detail.mynanmean([1 nan 3])==2)
+assert(~isempty(meta.class.fromName('TalkToProLab.detail.Synchronizer')))
+assert(~isempty(meta.class.fromName('Titta.ui.VideoPlayer')))
+assert(~isempty(meta.class.fromName('Titta.utils.JuicePumper')))
+Titta.calibration.AnimatedDisplay();
+Titta.calibration.ImageDisplay();
+Titta.calibration.MultiStepController([],Titta.calibration.MultiTargetDisplay());
+Titta.calibration.NonHumanPrimateController([],Titta.calibration.VideoDisplay());
 ws = fullfile(pwd,'+TalkToProLab','MatlabWebSocket');
 assert(strcmp(which('WebSocketClient'),fullfile(ws,'src','WebSocketClient.m')))
 assert(~isempty(meta.class.fromName('TalkToProLab.detail.SimpleWSClient')))

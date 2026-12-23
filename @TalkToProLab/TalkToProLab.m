@@ -110,7 +110,7 @@ classdef TalkToProLab < handle
             % ensure response is cleared
             if this.isTwoComputerSetup
                 % we need a synchronizer
-                this.synchronizer = Synchronizer(localClock, @()getRemoteTime(this.clientClock, request));
+                this.synchronizer = TalkToProLab.detail.Synchronizer(localClock, @()getRemoteTime(this.clientClock, request));
                 % warm it up
                 this.synchronizer.doSync();
                 pause(0.2)  % not too little time between the two syncs, so we don't get singular matrix warning troubles

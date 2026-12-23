@@ -48,7 +48,7 @@ sv.ET.useDummyMode          = false;
 sv.ET.settings              = Titta.getDefaults('Tobii Pro Spectrum');
 sv.ET.settings.cal.bgColor  = sv.bgclr;
 % custom calibration drawer
-calViz                      = AnimatedCalibrationDisplay();
+calViz                      = Titta.calibration.AnimatedDisplay();
 calViz.bgColor              = sv.bgclr;
 sv.ET.settings.cal.drawFunction = @calViz.doDraw;
 

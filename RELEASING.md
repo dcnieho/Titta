@@ -39,8 +39,8 @@ Run the version bump **before** compiling. For native code or interface changes,
 
 ```matlab
 root = pwd;
-run(fullfile(root,'SDK_wrapper','makeTittaMex.m'))
-run(fullfile(root,'LSL_streamer','makeTittaLSLMex.m'))
+run(fullfile(root,'wrappers','SDK','makeTittaMex.m'))
+run(fullfile(root,'wrappers','LSL','makeTittaLSLMex.m'))
 ```
 
 Commit the required release binaries in `+Titta/+mex`. The MATLAB release workflow packages the checked-in binaries. It does not rebuild them. A MATLAB-only change can retain an earlier binary. The generated header records the wrapper version at compile time. Never relabel an old binary to match a MATLAB patch.

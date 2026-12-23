@@ -7,10 +7,9 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from versions import ROOT, read, sync, versions
 
-FILES = {"LICENSE", "readme.md", "HDF5_FORMAT.md", "addTittaToPath.m", "LSL_streamer/README.md"}
-FOLDERS = {"@Titta", "+Titta", "cal_controllers", "cal_displays", "function_library",
-           "utils", "@TalkToProLab", "+TalkToProLab", "demo_experiments", "demo_analysis",
-           "LSL_streamer/demo_experiments", "LSL_streamer/demo_analysis"}
+FILES = {"LICENSE", "readme.md", "HDF5_FORMAT.md", "addTittaToPath.m", "wrappers/LSL/README.md"}
+FOLDERS = {"@Titta", "+Titta", "@TalkToProLab", "+TalkToProLab", "demo_experiments", "demo_analysis",
+           "wrappers/LSL/demo_experiments", "wrappers/LSL/demo_analysis"}
 EXCLUDE = {"MatlabWebSocket", "liblsl_Matlab", "I2MC", "data", "results", "stimuli", "+mex"}
 EMPTY = ("demo_analysis/data/mat", "demo_analysis/results/AOImasks", "demo_analysis/stimuli")
 
@@ -55,7 +54,7 @@ def sources(data, preview):
         if name not in FILES:
             if not any(name.startswith(d + "/") for d in FOLDERS):
                 continue
-            if EXCLUDE.intersection(p.parts) or p.name == "VideoPlayerTest.m":
+            if EXCLUDE.intersection(p.parts):
                 continue
             if p.suffix not in {".m", ".md", ".gif", ".png", ".jpg"}:
                 continue
@@ -87,7 +86,8 @@ def sources(data, preview):
                         "+Titta/+LSL/Sender.m", "+Titta/+LSL/Receiver.m",
                         "+Titta/+detail/getMexFunction.m", "@TalkToProLab/TalkToProLab.m",
                         "@TalkToProLab/private/stimulusGaps.m", "+TalkToProLab/DummyMode.m",
-                        "+TalkToProLab/+detail/SimpleWSClient.m"}
+                        "+TalkToProLab/+detail/SimpleWSClient.m",
+                        "demo_experiments/assets/colorWheel.gif", "demo_experiments/assets/flower.gif"}
     missing = required - selected.keys()
     if missing:
         raise ValueError(f"Missing MATLAB files: {sorted(missing)}")

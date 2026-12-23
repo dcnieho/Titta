@@ -782,7 +782,7 @@ for f=1:length(fields)
         % deal with data points flanked by missing on both sides. we need
         % to make these into very short lines so that they are still
         % visible on the plot
-        [don,doff] = bool2bounds(~isnan(xyo(2,:,q)));
+        [don,doff] = Titta.utils.bool2bounds(~isnan(xyo(2,:,q)));
         if any(doff-don+1<=2)
             % since we double up data for plotting, an isolated point
             % flanked by missing on both sides will show up as data length

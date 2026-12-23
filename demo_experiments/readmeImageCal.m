@@ -28,7 +28,7 @@ bgClr                   = 127;
 useAnimatedCalibration  = true;
 doBimonocularCalibration= false;
 scr                     = max(Screen('Screens'));
-imageFolder             = fullfile(fileparts(mfilename("fullpath")),'..','cal_displays');
+imageFolder             = fullfile(fileparts(mfilename("fullpath")),'assets');
 images                  = cellfun(@(x) fullfile(imageFolder,x),{'colorWheel.gif','flower.gif'},'uni',false);
 imageFrameDurations     = [repmat(.05,1,30) repmat(.15,1,22)]; % s  (30 frames in first file, 22 frames in second file, and they require different playback speeds, hence this)
 imageScaleFac           = 1;
@@ -45,7 +45,7 @@ addTittaToPath;
 cd(home);
 
 try
-    demoState = demoDisplayGuard();
+    demoState = Titta.ui.displayGuard();
     % get setup struct (can edit that of course):
     settings = Titta.getDefaults('Tobii Pro Spectrum');
     % request some debug output to command window, can skip for normal use
@@ -59,7 +59,7 @@ try
     settings.UI.setup.fixFrontColor = fixClrs(2);
     % 2. calibration display
     % custom calibration drawer
-    calViz                           = ImageCalibrationDisplay();
+    calViz                           = Titta.calibration.ImageDisplay();
     calViz.setImages([],images,imageFrameDurations,imageScaleFac);
     calViz.bgColor                   = bgClr;
     % calViz.restartAnimForEachPoint   = false;
@@ -95,7 +95,7 @@ try
     Screen('Preference', 'SyncTestSettings', 0.002);    % the systems are a little noisy, give the test a little more leeway
     Priority(1);
     [wpnt,winRect] = PsychImaging('OpenWindow', scr, bgClr, [], [], [], [], 4);
-    hz = screenRefreshRate(wpnt);
+    hz = Titta.ui.screenRefreshRate(wpnt);
     Screen('BlendFunction', wpnt, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('Preference', 'TextAlphaBlending', 1);
     Screen('Preference', 'TextAntiAliasing', 2);
@@ -138,7 +138,7 @@ try
     
     % prep stimuli (get rabbits) - preload these before the trials to
     % ensure good timing
-    rabbits = loadStimuliFromFolder(fullfile(PsychtoolboxRoot,'PsychDemos'),{'konijntjes1024x768.jpg','konijntjes1024x768blur.jpg'},wpnt,winRect(3:4));
+    rabbits = Titta.ui.loadStimuliFromFolder(fullfile(PsychtoolboxRoot,'PsychDemos'),{'konijntjes1024x768.jpg','konijntjes1024x768blur.jpg'},wpnt,winRect(3:4));
     
     % later:
     EThndl.buffer.start('gaze');

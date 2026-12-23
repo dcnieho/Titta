@@ -27,7 +27,7 @@ function [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalA
     % timing is done in ticks (display refreshes) instead of time.
     % If multiple screens, get fs of participant screen as that
     % should determine tick rate (observer screen runs unsynced)
-    fs = screenRefreshRate(wpnt(1));
+    fs = Titta.ui.screenRefreshRate(wpnt(1));
 
     % start recording eye images if not already started
     eyeStartTime        = [];

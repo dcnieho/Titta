@@ -28,13 +28,13 @@ addTittaToPath;
 cd(home);
 
 try
-    demoState = demoDisplayGuard();
+    demoState = Titta.ui.displayGuard();
     % get setup struct (can edit that of course):
     settings = Titta.getDefaults('Tobii Pro Spectrum');
     % request some debug output to command window, can skip for normal use
     settings.debugMode      = true;
     % calibration display - use custom calibration drawer
-    calViz                      = AnimatedCalibrationDisplay();
+    calViz                      = Titta.calibration.AnimatedDisplay();
     settings.cal.drawFunction   = @calViz.doDraw;
     
     % init
@@ -44,7 +44,7 @@ try
     % open PTB screen
     Priority(1);
     [wpnt,winRect] = Screen('OpenWindow', scr, 127, [], [], [], [], 4);
-    hz = screenRefreshRate(wpnt);
+    hz = Titta.ui.screenRefreshRate(wpnt);
     KbName('UnifyKeyNames');    % for correct operation of the setup/calibration interface, calling this is required
     
     % do calibration (info about validation accuracy will be stored in eye
@@ -56,7 +56,7 @@ try
     
     % prep stimuli (get rabbits) - preload these before the trials to
     % ensure good timing
-    rabbits = loadStimuliFromFolder(fullfile(PsychtoolboxRoot,'PsychDemos'),{'konijntjes1024x768.jpg','konijntjes1024x768blur.jpg'},wpnt,winRect(3:4));
+    rabbits = Titta.ui.loadStimuliFromFolder(fullfile(PsychtoolboxRoot,'PsychDemos'),{'konijntjes1024x768.jpg','konijntjes1024x768blur.jpg'},wpnt,winRect(3:4));
     
     % later:
     EThndl.buffer.start('gaze');

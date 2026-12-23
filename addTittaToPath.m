@@ -16,7 +16,7 @@ end
 opaths          = genpath(opath);
 opaths          = strsplit(opaths,pathsep);
 sep             = regexptranslate('escape',filesep);
-pathExceptions  = [sep '\.git|' sep '\.github|' sep '\.venv|' sep 'deps|' sep 'demos|' sep '\.vs|' sep 'build|' sep 'tools|' sep 'dist|' sep 'python|' sep 'SDK_wrapper|' sep 'LSL_streamer|' sep 'demo_analysis|' sep 'demo_experiments'];
+pathExceptions  = [sep '\.git|' sep '\.github|' sep '\.venv|' sep 'deps|' sep 'demos|' sep '\.vs|' sep 'build|' sep 'tools|' sep 'dist|' sep 'python|' sep 'wrappers|' sep 'demo_analysis|' sep 'demo_experiments'];
 
 % Only filter subdirectories of this installation, not its parent folders.
 relativePaths   = regexprep(opaths,['^' opathesc],'');

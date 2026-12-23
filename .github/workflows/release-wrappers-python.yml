@@ -41,7 +41,7 @@ jobs:
     - name: Build TittaPy (cibuildwheel)
       uses: pypa/cibuildwheel@v4.4.0
       with:
-        package-dir: SDK_wrapper
+        package-dir: wrappers/SDK
       env:
         CIBW_BUILD: cp*-manylinux_x86_64 cp*-macosx_x86_64 cp*-macosx_arm64 cp*-win_amd64
         CIBW_SKIP: cp*t-*
@@ -60,7 +60,7 @@ jobs:
     - name: Build TittaLSLPy (cibuildwheel)
       uses: pypa/cibuildwheel@v4.4.0
       with:
-        package-dir: LSL_streamer
+        package-dir: wrappers/LSL
       env:
         CIBW_BUILD: cp*-manylinux_x86_64 cp*-macosx_x86_64 cp*-macosx_arm64 cp*-win_amd64
         CIBW_SKIP: cp*t-*

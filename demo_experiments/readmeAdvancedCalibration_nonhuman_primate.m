@@ -74,7 +74,7 @@ addTittaToPath;
 cd(home);
 
 try
-    demoState = demoDisplayGuard();
+    demoState = Titta.ui.displayGuard();
     eyeColors = cellfun(@Titta.utils.color2RGBA,eyeColors,'uni',false);
     
     % get setup struct (can edit that of course):
@@ -102,14 +102,14 @@ try
     settings.advcal.cal.pointPos = [settings.advcal.cal.pointPos; .65, .35; .35, .65];
     settings.advcal.val.pointPos = [.2 1/3; .4 1/3; .6 1/3; .8 1/3; .2 2/3; .4 2/3; .6 2/3; .8 2/3];
     % calibration display: custom calibration drawer
-    calViz                      = VideoCalibrationDisplay();
+    calViz                      = Titta.calibration.VideoDisplay();
     settings.advcal.drawFunction= @calViz.doDraw;
     calViz.bgColor              = bgClr;
     calViz.doMask               = true;     % set to true to draw calibration/validation video stimuli with a circular mask
     % calibration logic: custom controller
     rewardProvider = DemoRewardProvider();
     rewardProvider.dutyCycle = 170; % ms
-    calController = NonHumanPrimateCalController([],calViz,[],rewardProvider);
+    calController = Titta.calibration.NonHumanPrimateController([],calViz,[],rewardProvider);
     % hook up our controller with the state notifications provided by
     % Titta.calibrateAdvanced (request extended notification) so that the
     % calibration controller can keep track of whats going on and issue
@@ -174,7 +174,7 @@ try
     else
         [wpntO,winRectO] = PsychImaging('OpenWindow', scrOperator, bgClr/255, [], [], [], [], 4);
     end
-    hz = screenRefreshRate(wpntP);
+    hz = Titta.ui.screenRefreshRate(wpntP);
     Screen('BlendFunction', wpntP, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('BlendFunction', wpntO, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('Preference', 'TextAlphaBlending', 1);
@@ -190,7 +190,7 @@ try
 
     vids = FileFromFolder(videoFolder, [], videoExt);
     vids = arrayfun(@(x) fullfile(x.folder,x.name), vids, 'uni', false);
-    vp = VideoPlayer(wpntP,vids);
+    vp = Titta.ui.VideoPlayer(wpntP,vids);
     calViz.setVideoPlayer(vp);
 
     
@@ -207,7 +207,7 @@ try
     
     % prep stimuli (get rabbits) - preload these before the trials to
     % ensure good timing
-    rabbits = loadStimuliFromFolder(fullfile(PsychtoolboxRoot,'PsychDemos'),{'konijntjes1024x768.jpg','konijntjes1024x768blur.jpg'},wpntP,winRectP(3:4));
+    rabbits = Titta.ui.loadStimuliFromFolder(fullfile(PsychtoolboxRoot,'PsychDemos'),{'konijntjes1024x768.jpg','konijntjes1024x768blur.jpg'},wpntP,winRectP(3:4));
     % prep gaze areas for gaze-contingent stimulus showing and for reward
     % when looking at the stimulus
     fixRect = bsxfun(@plus,[-fixMargin fixMargin fixMargin -fixMargin -fixMargin; -fixMargin -fixMargin fixMargin fixMargin -fixMargin],[winRectP(3); winRectP(4)]/2);
@@ -247,7 +247,7 @@ try
         Screen('Flip',wpntO);
         
         % check if fixation point fixated
-        [dur,currentlyInArea,dwell] = getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),fixRect,true,dwell);
+        [dur,currentlyInArea,dwell] = Titta.utils.getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),fixRect,true,dwell);
         if currentlyInArea && dur>fixMinDur
             break;
         end
@@ -284,7 +284,7 @@ try
         Screen('Flip',wpntO);
 
         % provide reward
-        [~,currentlyInArea,dwell] = getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),rabbits(1).scrPoly,true,dwell);
+        [~,currentlyInArea,dwell] = Titta.utils.getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),rabbits(1).scrPoly,true,dwell);
         rewarding = provideRewardHelper(rewardProvider,currentlyInArea,forceRewardButton);
     end
     
@@ -326,7 +326,7 @@ try
         Screen('Flip',wpntO);
         
         % check if fixation point fixated
-        [dur,currentlyInArea,dwell] = getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),fixRect,true,dwell);
+        [dur,currentlyInArea,dwell] = Titta.utils.getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),fixRect,true,dwell);
         if currentlyInArea && dur>fixMinDur
             break;
         end
@@ -354,7 +354,7 @@ try
         Screen('Flip',wpntO);
 
         % provide reward
-        [~,currentlyInArea,dwell] = getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),rabbits(2).scrPoly,true,dwell);
+        [~,currentlyInArea,dwell] = Titta.utils.getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),rabbits(2).scrPoly,true,dwell);
         rewarding = provideRewardHelper(rewardProvider,currentlyInArea,forceRewardButton);
     end
     
@@ -391,3 +391,18 @@ catch me
     rethrow(me)
 end
 clear demoState
+
+function rewarding = provideRewardHelper(rewardProvider,currentlyInArea,forceRewardButton)
+rewarding = false;
+if isempty(rewardProvider), return; end
+if ~isempty(forceRewardButton)
+    [~,~,keys] = KbCheck();
+    rewarding = any(KbMapKey(forceRewardButton,keys));
+end
+rewarding = currentlyInArea || rewarding;
+if rewarding
+    rewardProvider.start();
+else
+    rewardProvider.stop();
+end
+rewardProvider.tick();

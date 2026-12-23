@@ -253,9 +253,9 @@ classdef ETHead < handle
                 % have the position guide to go on
                 % this is not perfectly jump-proof when one eye is lost. So
                 % be it
-                avgXtb  = 1-mynanmean([leftGuidePos(1) rightGuidePos(1)]);
-                avgYtb  =   mynanmean([leftGuidePos(2) rightGuidePos(2)]);
-                avgZtb  =   mynanmean([leftGuidePos(3) rightGuidePos(3)]);
+                avgXtb  = 1-Titta.detail.mynanmean([leftGuidePos(1) rightGuidePos(1)]);
+                avgYtb  =   Titta.detail.mynanmean([leftGuidePos(2) rightGuidePos(2)]);
+                avgZtb  =   Titta.detail.mynanmean([leftGuidePos(3) rightGuidePos(3)]);
                 fac     = avgZtb+.5;    % make 1 the ideal position, less than 1 too close, more too far
                 dGain   = this.distGainGP;
                 if this.showYaw
@@ -399,7 +399,7 @@ classdef ETHead < handle
                 end
                 Screen('Preference', 'SyncTestSettings', 0.002);    % the systems are a little noisy, give the test a little more leeway
                 [wpnt,winRect] = PsychImaging('OpenWindow', scr, 127, [], [], [], [], 4);
-                hz=screenRefreshRate(wpnt);
+                hz=Titta.ui.screenRefreshRate(wpnt);
                 Priority(1);
                 Screen('BlendFunction', wpnt, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
                 Screen('Preference', 'TextAlphaBlending', 1);

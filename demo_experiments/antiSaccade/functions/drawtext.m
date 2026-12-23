@@ -26,6 +26,6 @@ else
     else
         xlayout = 'left';
     end
-    DrawFormattedText2GDI(w,text,'center','center','center','center',xlayout,textSetup.color,textSetup.wrapAt,textSetup.vSpacing);
+    Titta.ui.DrawFormattedText2GDI(w,text,'center','center','center','center',xlayout,textSetup.color,textSetup.wrapAt,textSetup.vSpacing);
 end
 swaptime = Screen('Flip',w,flipWhen);

@@ -26,7 +26,7 @@ def main():
         parser.error("Commit tracked changes before releasing.")
     if git("ls-files", "--others", "--exclude-standard", "--", "tools", "+Titta", "@Titta",
            "+TalkToProLab", "@TalkToProLab",
-           "versions.toml", ".github", "python", "SDK_wrapper", "LSL_streamer"):
+           "versions.toml", ".github", "python", "wrappers"):
         parser.error("Untracked release inputs found. Check git status.")
     previous = git("tag", "--list", f"{args.target}-v*", "--sort=-version:refname").splitlines()
     if previous:

@@ -35,7 +35,7 @@ settings            = Titta.getDefaults('Tobii Pro Spectrum');
 settings.cal.bgColor= bgclr;
 settings.UI.button.val.continue.string = 'start game (<i>spacebar<i>)';
 % custom calibration drawer
-calViz              = AnimatedCalibrationDisplay();
+calViz              = Titta.calibration.AnimatedDisplay();
 settings.cal.drawFunction = @calViz.doDraw;
 
 % setup world
@@ -106,7 +106,7 @@ ballVel = ([cosd(randAng) -sind(randAng); sind(randAng) cosd(randAng)]*ballVel.'
 % operations each frame
 
 try 
-    demoState = demoDisplayGuard();
+    demoState = Titta.ui.displayGuard();
     % init
     EThndl          = Titta(settings);
     if qUseDummyMode
@@ -123,7 +123,7 @@ try
     Screen('Preference', 'SyncTestSettings', 0.002);    % the systems are a little noisy, give the test a little more leeway
     Priority(1);
     wpnt = PsychImaging('OpenWindow', scr, bgclr, [], [], [], [], 4);
-    fRate = screenRefreshRate(wpnt);
+    fRate = Titta.ui.screenRefreshRate(wpnt);
     ball = boBall(ballPos,ballRadius,ballVel,1/fRate);
     ball.drag = -ballAccel;
     Screen('BlendFunction', wpnt, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

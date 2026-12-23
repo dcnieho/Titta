@@ -15,13 +15,13 @@ Please cite:
 When using the advanced calibration interface ([`Titta.calibrateAdvanced()`](#advanced-calibration)), please also cite the following paper:
 [Niehorster, D.C., Whitham, W., Lake, B.R., Schapiro, S.J., Andolina, I.M. & Yorzinski, J.L. (2024). Enhancing eye tracking for nonhuman primates and other subjects unable to follow instructions: Adaptive calibration and validation of Tobii eye trackers with the Titta toolbox. Behavior Research Methods. doi: 10.3758/s13428-024-02540-y](https://doi.org/10.3758/s13428-024-02540-y)
 
-When using [TittaLSL](/LSL_streamer) for building networked eye-tracking experiments, please also cite the following paper:
+When using [TittaLSL](/wrappers/LSL) for building networked eye-tracking experiments, please also cite the following paper:
 [Niehorster, D.C., Nyström, M. (2025). TittaLSL: A toolbox for creating networked eye-tracking experiments in Python and MATLAB with Tobii eye trackers. Behavior Research Methods. doi: 10.3758/s13428-025-02714-2](https://doi.org/10.3758/s13428-025-02714-2)
 
 For questions, bug reports or to check for updates, please visit
 www.github.com/dcnieho/Titta.
 
-Titta is licensed under the MIT license. Note that the `tobii_research*.h` header files located in this repository at `SDK_wrapper/deps/include/` carry a different license, please refer to [the Tobii License Agreement](SDK_wrapper/deps/Tobii_Pro_SDLA_for_Research_Use.pdf) for more information.
+Titta is licensed under the MIT license. Note that the `tobii_research*.h` header files located in this repository at `wrappers/SDK/deps/include/` carry a different license, please refer to [the Tobii License Agreement](wrappers/SDK/deps/Tobii_Pro_SDLA_for_Research_Use.pdf) for more information.
 
 [`demo_experiments/readmeMinimal.m`](/demo_experiments/readmeMinimal.m) shows a minimal example of using the toolbox's functionality, and the [demo_experiments](/demo_experiments) folder contains various other examples. For documentation of the various data fields in the `.mat` file produced by the demos, see [the Tobii SDK documentation](https://developer.tobiipro.com/commonconcepts.html). Example fixation detection and AOI analysis code [is also included](/demo_analysis). A video demoing the [advanced calibration interface](#advanced-calibration) and its automatic operation mode where user code controls the calibration logic is available here: [https://www.youtube.com/watch?v=THui9tIrM2s](https://www.youtube.com/watch?v=THui9tIrM2s).
 
@@ -37,21 +37,21 @@ Currently the toolbox is only supported on Windows 10/11 (Windows 7 may continue
 Only 64-bit MATLAB and GNU Octave are supported. 32-bit MATLAB support was previously available for Windows, but has been discontinued when the Tobii SDK dropped support for 32-bit platforms. The last version of Titta supporting 32-bit Matlab is [available here](https://github.com/dcnieho/Titta/releases/tag/last_32bit_version).
 
 ### Octave
-Use with Octave requires building the mex files once before fix use, they are not distributed in this repository. Please see the instructions at [MEX wrapper](/SDK_wrapper) subdirectory.
+Use with Octave requires building the mex files once before fix use, they are not distributed in this repository. Please see the instructions at [MEX wrapper](/wrappers/SDK) subdirectory.
 
 ### Windows
 Using the newest Psychtoolbox version is recommended for use with both Matlab and GNU Octave. For use with Matlab, at minimum [PsychToolbox version 3.0.16 "Crowning achievement", released on 2020-05-10](https://github.com/Psychtoolbox-3/Psychtoolbox-3/releases/tag/PTB_Beta-2020-05-10_V3.0.16) is required. Titta has been tested on MATLAB version R2022b. To use Titta with GNU Octave at minimum Octave version 7.3 is required, which also entails at minimum [PsychToolbox version 3.0.19, "Virtuality", released on 2023-02-17](https://github.com/Psychtoolbox-3/Psychtoolbox-3/releases/tag/3.0.19.0). The main Titta class, Titta.SDK.EyeTracker and the readme demos have been tested to work on Octave. The breakOut demo does not work due to incomplete classdef support in Octave.
 
 ### Linux
-Using version [Psychtoolbox 3.0.18.7 release "Experimental Taylor expansion" SP2, released on 2022-04-20](https://github.com/Psychtoolbox-3/Psychtoolbox-3/releases/tag/3.0.18.7) or later is recommended, but at minimum [PsychToolbox version 3.0.16 "Crowning achievement", released on 2020-05-10](https://github.com/Psychtoolbox-3/Psychtoolbox-3/releases/tag/PTB_Beta-2020-05-10_V3.0.16) is required. Titta has been tested on MATLAB version R2022a. GNU Octave support has been tested with Octave versions 6.4 and 7.3. Titta for Linux is currently built on Ubuntu 22.04, which means it doesn not work out of the box on other Ubuntu releases. See [the SDK wrapper readme](/SDK_wrapper/README.md) for more information how to make it work on your platform.
+Using version [Psychtoolbox 3.0.18.7 release "Experimental Taylor expansion" SP2, released on 2022-04-20](https://github.com/Psychtoolbox-3/Psychtoolbox-3/releases/tag/3.0.18.7) or later is recommended, but at minimum [PsychToolbox version 3.0.16 "Crowning achievement", released on 2020-05-10](https://github.com/Psychtoolbox-3/Psychtoolbox-3/releases/tag/PTB_Beta-2020-05-10_V3.0.16) is required. Titta has been tested on MATLAB version R2022a. GNU Octave support has been tested with Octave versions 6.4 and 7.3. Titta for Linux is currently built on Ubuntu 22.04, which means it doesn not work out of the box on other Ubuntu releases. See [the SDK wrapper readme](/wrappers/SDK/README.md) for more information how to make it work on your platform.
 
 ### Mac OSX
-OSX is currently not supported, although the SDK MEX file does build succesfully on OSX with the [`makeTittaMex.m`](SDK_wrapper/makeTittaMex.m) script.
+OSX is currently not supported, although the SDK MEX file does build succesfully on OSX with the [`makeTittaMex.m`](wrappers/SDK/makeTittaMex.m) script.
 
 ## How to acquire
 For MATLAB, download the **Titta-MATLAB** ZIP from [Releases](https://github.com/dcnieho/Titta/releases/latest), extract it, and run `addTittaToPath` from the extracted Titta folder. Use the attached distribution ZIP, since GitHub's automatic source archives also contain development files. The ZIP includes the SDK and LSL wrappers for MATLAB on Windows and Linux.
 
-The ZIP includes [MatlabWebSocket](https://github.com/jebej/MatlabWebSocket) for Pro Lab. Install [liblsl-Matlab](https://github.com/labstreaminglayer/liblsl-Matlab) under `LSL_streamer/demo_experiments/liblsl_Matlab` for the network demos, and [I2MC](https://github.com/royhessels/I2MC) under `demo_analysis/function_library/I2MC` for fixation classification. Install Psychtoolbox separately for experiments and graphics.
+The ZIP includes [MatlabWebSocket](https://github.com/jebej/MatlabWebSocket) for Pro Lab. Install [liblsl-Matlab](https://github.com/labstreaminglayer/liblsl-Matlab) under `wrappers/LSL/demo_experiments/liblsl_Matlab` for the network demos, and [I2MC](https://github.com/royhessels/I2MC) under `demo_analysis/function_library/I2MC` for fixation classification. Install Psychtoolbox separately for experiments and graphics.
 
 Use `Titta.getVersion()`, `Titta.SDK.getVersion()` and `Titta.LSL.getVersion()` for the MATLAB software versions. The ZIP lists them together with the bundled native libraries in `VERSION.txt`. Maintainers can follow the [release guide](https://github.com/dcnieho/Titta/blob/master/RELEASING.md).
 
@@ -78,7 +78,9 @@ For development, use `git` to download the repository. Alternatively you can dow
       `<tittaRootDir>/+TalkToProLab/MatlabWebSocket`).
 1. When running on Windows, ensure you have the latest version of the [Microsoft Visual C++ Redistributable for Visual Studio 2015, 2017, 2019 and 2022](https://support.microsoft.com/en-us/help/2977003/the-latest-supported-visual-c-downloads) installed. This is the most likely cause of errors like "The specified module could not be found" when loading the SDK MEX file.
 
-Run `addTittaToPath` from the repository root after installing or updating to the class-folder layout. If you manage the MATLAB path manually, include the repository root even when using only the MEX wrappers. MATLAB resolves the `Titta` class and the `Titta.SDK`, `Titta.LSL`, `Titta.utils` and `Titta.ui` namespaces from that root. Leave the `@Titta`, `+Titta` and `private` folders themselves off the path.
+Run `addTittaToPath` from the repository root after installing or updating to the class-folder layout. If you manage the MATLAB path manually, include the repository root even when using only the MEX wrappers. MATLAB resolves the `Titta` class and the `Titta.calibration`, `Titta.SDK`, `Titta.LSL`, `Titta.utils` and `Titta.ui` namespaces from that root. Leave the `@Titta`, `+Titta` and `private` folders themselves off the path.
+
+In scripts that own all open Psychtoolbox windows, use `guard = Titta.ui.displayGuard();` before opening the display. Call `clear guard` on both success and failure to close the windows and restore display preferences.
 
 ## Contents
 The toolbox consists of multiple parts:
@@ -144,7 +146,7 @@ Titta.getDefaults('tracker model name');` Supported eye trackers and their corre
 
 The [anti-saccade demos](demo_experiments/antiSaccade) show practice feedback by default. Change `sv.practiceFeedback` in [antiSaccadeParameters](demo_experiments/antiSaccade/antiSaccadeParameters.m) to disable it or change the response criteria. The feedback scores the first sustained horizontal displacement and is intended for training only.
 
-For networked recordings see [showGaze](LSL_streamer/demo_analysis/showGaze.m) for synchronized replay and [LSL_latencyTest](LSL_streamer/tests/LSL_latencyTest.m) for local loopback and remote reception measurements.
+For networked recordings see [showGaze](wrappers/LSL/demo_analysis/showGaze.m) for synchronized replay and [LSL_latencyTest](wrappers/LSL/tests/LSL_latencyTest.m) for local loopback and remote reception measurements.
 
 ### Validation screen
 The validation screens of both `Titta.calibrate()` and [`Titta.calibrateAdvanced()`](#advanced-calibration) report several data quality metrics for the gaze data recorded during validation. These metrics are also converted to text by `Titta.getValidationQualityMessage()` and this text is stored as a timestamped message in the Titta message stream (see `Titta.getMessages()`) as part of the validation procedure. This message as well as the calibration data from which it is generated is stored to file by most of the data saving functions in Titta (see details in the documentation of each function, it depends on the format's capabilities). See [this script](demo_analysis/a_validationAccuracy.m) for an example of extracting the data quality metrics of a validation from the `.mat` files stored by `Titta.saveData()`.
@@ -165,7 +167,7 @@ The two supplied controllers support offline replay. Instantiate a controller wi
 - `frame.gaze` holds the same window of samples as `buffer.peekN('gaze',...)`. `frame.time` is the current system timestamp in microseconds. `frame.keys` is a cell array of pressed key names.
 - Pass controller events through `receiveUpdate` in order, or use `frame.update` for one cell array of callback arguments before a decision.
 - For primate training supply `frame.random` in [0,1] and for randomized validation supply `frame.order` with the target permutation. These are generated by the live adapter.
-- `MultiStepCalController.calAfterEachStep` selects whether to compute after each step or only after collecting the last step. See [the replay tests](tests/matlabRegression.m).
+- `Titta.calibration.MultiStepController.calAfterEachStep` selects whether to compute after each step or only after collecting the last step. See [the replay tests](tests/matlabRegression.m).
 Titta's default calibration/validation routine `Titta.calibrate()` performs a calibration and validation flow in a fully automated fashion based on the number and positions of calibration and validation targets configured by the user. While this routine generally works well with healthy human adult participants, the lack of adaptability in the calibration procedure makes achieving calibration much more difficult in participants that are unable or unwilling to follow verbal instructions, such as infants, children with autism spectrum disorder, and nonhuman animals. We have therefore additionally provided `Titta.calibrateAdvanced()`, a flexible and adaptive interface for calibrating and validating eye trackers. `Titta.calibrateAdvanced()` presents a control panel that provides the experimenter with full control over when to show and collect gaze data for specific calibration points, whether and when to re-collect gaze data for calibration points, and which of the collected calibration points to use to compute the calibration. This functionality is shown in the [`demo_experiments/readmeAdvancedCalibration.m`](/demo_experiments/readmeAdvancedCalibration.m) script.
 
 Instead of the user manually performing the calibration or validation, such as indicating when and for which calibration or validation points to (re-)collect data, the operation of the `Titta.calibrateAdvanced()` interface can also be controlled by an automated calibration controller class. Such a class interoperates with a programming interface in `Titta.calibrateAdvanced()` that has been developed to enable automated operation of the interface. A calibration controller class receives information from `Titta.calibrateAdvanced()` about the current state of the interface and can perform functions such as, for instance, monitoring the gaze data provided by the eye tracker in real time and launching the collection of calibration data once the gaze is close enough to a given location on the screen, and then performing calibration once enough data has been collected. This functionality is shown in the [`demo_experiments/readmeAdvancedCalibration_auto.m`](/demo_experiments/readmeAdvancedCalibration_auto.m) script.
@@ -268,7 +270,7 @@ Which of the below options are available depends on the eye tracker model. The `
 |`settings.cal.fixFrontSize`|Size (pixels) of small circle in fixation cross.|
 |`settings.cal.fixBackColor`|Color (RGB, 0-255) of large circle in fixation cross.|
 |`settings.cal.fixFrontColor`|Color (RGB, 0-255) of small circle in fixation cross.|
-|`settings.cal.drawFunction`|Function to be called to draw calibration screen. See the `AnimatedCalibrationDisplay` class packaged with Titta for an example.|
+|`settings.cal.drawFunction`|Function to be called to draw calibration screen. See the `Titta.calibration.AnimatedDisplay` class packaged with Titta for an example.|
 |`settings.cal.doRecordEyeImages`|If true, eye images are recorded during calibration and validation, if supported by the eye tracker.|
 |`settings.cal.doRecordExtSignal`|If true, external signals are recorded during calibration and validation, if supported by the eye tracker.|
 |`settings.cal.pointNotifyFunction`|If provided, this callback is called for each calibration point when collecting data for the point completes (either successfully or failed).|

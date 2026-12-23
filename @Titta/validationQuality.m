@@ -5,7 +5,7 @@ offsets(:,invalid) = nan;
 
 % 1. Accuracy
 out.offs     = offsets;
-out.acc2D    = mynanmean(offsets,2);
+out.acc2D    = Titta.detail.mynanmean(offsets,2);
 out.acc1D    = hypot(out.acc2D(1),out.acc2D(2));
 
 % 2. RMS sample-to-sample displacement
@@ -14,7 +14,7 @@ out.acc1D    = hypot(out.acc2D(1),out.acc2D(2));
 delta        = diff(offsets,1,2);
 gaps         = double(diff(timestamps));
 delta(:,gaps<=0 | gaps>1.5e6/hz) = nan;
-out.RMS2D    = sqrt(mynanmean(delta.^2,2));
+out.RMS2D    = sqrt(Titta.detail.mynanmean(delta.^2,2));
 out.RMS1D    = hypot(out.RMS2D(1),out.RMS2D(2));
 
 % 3. Standard deviation
