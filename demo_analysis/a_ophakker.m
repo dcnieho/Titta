@@ -77,7 +77,7 @@ for p=1:nfiles
         % data
         fmt = ['%ld\t' repmat('%.2f\t',1,length(header)-3) repmat('%.4f\t',1,2)];
         fmt(end) = 'n';
-        qSel = ts>=timest.fix(q) & ts<=timest.end(q);
+        qSel = ts>=timest.fix(q) & ts<timest.end(q);
         data = [num2cell(ts(qSel)); num2cell(samp(:,qSel))];
         fprintf(fid,fmt,data{:});
         fclose(fid);

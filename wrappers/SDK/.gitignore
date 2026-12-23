@@ -28,4 +28,3 @@ dist/
 # Ship the link libraries and project inputs.
 !/deps/lib/tobii_research_v1.lib
 !/deps/lib/tobii_research_v2.lib
-!/Titta_websocket/vcpkg.json

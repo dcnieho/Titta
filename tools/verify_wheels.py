@@ -13,8 +13,35 @@ from packaging.utils import canonicalize_name, parse_wheel_filename
 from versions import read, versions
 
 
+def check_extensions(wheel, name, tags, expected):
+    package = "TittaPy" if name == "tittapy" else "TittaLSLPy"
+    arm_mac = all(t.platform.startswith("macosx") and t.platform.endswith("arm64") for t in tags)
+    for sdk in ([2] if arm_mac else [1, 2]):
+        prefix = f"{package}_v{sdk}."
+        matches = [p for p in wheel.namelist()
+                   if Path(p).name.startswith(prefix) and p.endswith((".pyd", ".so"))]
+        if len(matches) != 1:
+            raise ValueError(f"{wheel.filename}: expected one {prefix} extension")
+        binary = wheel.read(matches[0])
+        if b"__version__" not in binary or b"\0" + expected.encode() + b"\0" not in binary:
+            raise ValueError(f"{matches[0]} does not contain wrapper version {expected}")
+
+
+def check_matrix(tags):
+    required = {f"cp3{minor}" for minor in range(10, 15)}
+    required.update(t.interpreter for t in tags if t.interpreter.startswith("cp"))
+    for prefix, arch in (("win", "amd64"), ("manylinux", "x86_64"),
+                         ("macosx", "x86_64"), ("macosx", "arm64")):
+        found = {t.interpreter for t in tags if t.platform.startswith(prefix)
+                 and t.platform.endswith(arch) and t.abi == t.interpreter}
+        missing = required - found
+        if missing:
+            raise ValueError(f"Missing {prefix} {arch} wheels for {sorted(missing)}")
+
+
 def inspect_wheels(folder, complete):
-    expected = versions(read())["wrappers-python"]
+    data = read()
+    expected = versions(data)["wrappers-python"]
     targets = {"tittapy": set(), "tittalslpy": set()}
     for path in folder.glob("*.whl"):
         name, number, _, tags = parse_wheel_filename(path.name)
@@ -22,6 +49,14 @@ def inspect_wheels(folder, complete):
             raise ValueError(f"Unexpected filename: {path}")
         with ZipFile(path) as wheel:
             meta, = [n for n in wheel.namelist() if n.endswith(".dist-info/METADATA")]
+            check_extensions(wheel, name, tags, expected)
+            if complete and name == "tittalslpy":
+                # Only repaired release wheels bundle liblsl. Its numeric
+                # API reports major/minor, so check the patch tag here.
+                tag = f"refs/tags/v{data['native']['liblsl']}/".encode()
+                if not any(tag in wheel.read(p) for p in wheel.namelist()
+                           if Path(p).name.lower().startswith(("lsl", "liblsl"))):
+                    raise ValueError(f"{path} lacks the expected liblsl release")
             info = BytesParser().parsebytes(wheel.read(meta))
         if canonicalize_name(info["Name"]) != name or info["Version"] != expected:
             raise ValueError(f"Incorrect metadata: {path}")
@@ -37,10 +72,7 @@ def inspect_wheels(folder, complete):
     if not tags or tags != targets["tittalslpy"]:
         raise ValueError(f"Missing wheel pairs: {tags ^ targets['tittalslpy']}")
     if complete:
-        for prefix, arch in (("win", "amd64"), ("manylinux", "x86_64"),
-                             ("macosx", "x86_64"), ("macosx", "arm64")):
-            if not any(t.platform.startswith(prefix) and t.platform.endswith(arch) for t in tags):
-                raise ValueError(f"No {prefix} {arch} wheels")
+        check_matrix(tags)
     print(f"Matched {len(tags)} wrapper targets for {expected}")
 
 

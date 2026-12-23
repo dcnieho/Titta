@@ -20,6 +20,8 @@ if ~isempty(gaze) && ~isempty(gaze.systemTimeStamp)
         time = latest;
     end
 end
-[pos,left,right] = Titta.gazePixels(gaze,res,[true true],method,minValid);
+eyes = [true true]; % Offline replay may not supply calibration metadata.
+if isfield(frame,'eyes'), eyes = frame.eyes; end
+[pos,left,right] = Titta.gazePixels(gaze,res,eyes,method,minValid);
 onScreen = all(pos>0 & pos<res(:));
 end

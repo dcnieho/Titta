@@ -50,6 +50,7 @@ function sendStimulusEvent(this,mediaID,mediaPosition,startTimeStamp,endTimeStam
         this.submit(request,int64([st et]));
     else
         % Filler timestamps are already in Pro Lab time.
-        this.transmit(request,int64([st et]),false);
+        times = int64([st et]);
+        this.transmit(request,times,times);
     end
 end

@@ -13,7 +13,11 @@ function [head,refPos] = setupHead(obj,wpnt,objField,refSz,scrRes,fac,isParticip
             uiSettings = obj.settings.UI.advcal;
         end
     end
-    head                    = Titta.ui.ETHead(wpnt,obj.geom.trackBox.halfWidth,obj.geom.trackBox.halfHeight);
+    if isfield(obj.geom,'trackBox')
+        head = Titta.ui.ETHead(wpnt,obj.geom.trackBox.halfWidth,obj.geom.trackBox.halfHeight);
+    else
+        head = Titta.ui.ETHead(wpnt);
+    end
     head.refSz              = refSz;
     head.rectWH             = scrRes*fac;
     head.headCircleFillClr  = uiSettings.headCircleFillClr;

@@ -8,6 +8,8 @@ Note that a Python version of this script using the Python version of Titta and 
 
 Each client saves `t.mat` and any screenshots beside [readme.m](readme.m). Run [showGaze.m](../../demo_analysis/LSL/showGaze.m) to replay the recording.
 
+Press Escape to cancel a connection or message wait. Each wait defaults to 300 seconds. Adjust the timeout in both scripts for longer calibration or setup sessions.
+
 ## MATLAB LSL installation
 
 The experiment uses [liblsl-Matlab](https://github.com/labstreaminglayer/liblsl-Matlab) for communication between the clients and the master. From the repository root, initialize the pinned copy with `git submodule update --init -- demo_experiments/LSL/liblsl_Matlab`. If you installed Titta from the MATLAB ZIP, download liblsl-Matlab separately and put it in `demo_experiments/LSL/liblsl_Matlab`.

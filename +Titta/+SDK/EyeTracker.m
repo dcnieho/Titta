@@ -73,7 +73,7 @@ classdef EyeTracker < handle
         function this = EyeTracker(version,debugMode)
             % Select a Tobii SDK major version, or connect to a discovery result.
             if nargin<1, version = []; end
-            if nargin>=2 && ~isempty(debugMode), this.debugMode = logical(debugMode); end
+            if nargin>=2 && ~isempty(debugMode), this.debugMode = debugMode; end
             if isstruct(version)
                 this.init(version);
             else
@@ -149,7 +149,7 @@ classdef EyeTracker < handle
         function streams = getAllStreamsString(this,quoteChar,snakeCase)
             if nargin>2
                 if isempty(quoteChar), quoteChar = ''; end
-                streams = this.cppmethodGlobal('getAllStreamsString',Titta.utils.ensureStringIsChar(quoteChar),logical(snakeCase));
+                streams = this.cppmethodGlobal('getAllStreamsString',Titta.utils.ensureStringIsChar(quoteChar),snakeCase);
             elseif nargin>1
                 streams = this.cppmethodGlobal('getAllStreamsString',Titta.utils.ensureStringIsChar(quoteChar));
             else
@@ -236,6 +236,17 @@ classdef EyeTracker < handle
                 trackingMode = this.cppmethod('getTrackingMode');
             end
         end
+        function active = isLogging(this)
+            active = this.cppmethodGlobal('isLogging');
+        end
+        function asGif = eyeImagesAsGif(this)
+            asGif = this.cppmethod('eyeImagesAsGif');
+        end
+        function box = getTrackBox(this)
+            % Only the v1 SDK reports track box coordinates.
+            box = this.cppmethod('getTrackBox');
+        end
+
         function displayArea = getDisplayArea(this)
             displayArea = this.cppmethod('getDisplayArea');
         end
@@ -344,7 +355,7 @@ classdef EyeTracker < handle
             end
             stream = Titta.utils.ensureStringIsChar(stream);
             if nargin>3 && ~isempty(asGif)
-                success = this.cppmethod('start',stream,uint64(initialBufferSize),logical(asGif));
+                success = this.cppmethod('start',stream,uint64(initialBufferSize),asGif);
             elseif nargin>2 && ~isempty(initialBufferSize)
                 success = this.cppmethod('start',stream,uint64(initialBufferSize));
             else
@@ -450,7 +461,7 @@ classdef EyeTracker < handle
             end
             stream = Titta.utils.ensureStringIsChar(stream);
             if nargin>2 && ~isempty(doClearBuffer)
-                success = this.cppmethod('stop',stream,logical(doClearBuffer));
+                success = this.cppmethod('stop',stream,doClearBuffer);
             else
                 success = this.cppmethod('stop',stream);
             end

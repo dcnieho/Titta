@@ -188,7 +188,7 @@ try
 
     calController.scrRes = winRectP(3:4);
 
-    vids = FileFromFolder(videoFolder, [], videoExt);
+    vids = dir(fullfile(videoFolder,['*.' videoExt]));
     vids = arrayfun(@(x) fullfile(x.folder,x.name), vids, 'uni', false);
     vp = Titta.ui.VideoPlayer(wpntP,vids);
     calViz.setVideoPlayer(vp);
@@ -406,3 +406,4 @@ else
     rewardProvider.stop();
 end
 rewardProvider.tick();
+end

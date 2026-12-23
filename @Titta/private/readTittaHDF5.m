@@ -95,12 +95,25 @@ switch kind
         else
             v = cell(1,numel(lengths));
             space = H5D.get_space(bytes);
-            for k=1:numel(v)
-                n = lengths(k);
-                if n==0, v{k} = zeros(1,0,'uint8'); continue; end
-                mem = H5S.create_simple(1,n,[]);
-                H5S.select_hyperslab(space,'H5S_SELECT_SET',offsets(k),[],n,[]);
-                v{k} = reshape(H5D.read(bytes,'H5ML_DEFAULT',mem,space,'H5P_DEFAULT'),1,[]);
+            % Read consecutive frames in blocks of about 8 MiB, as in the writer.
+            first = 1;
+            while first<=numel(v)
+                last = first;
+                while last<numel(v) && offsets(last+2)-offsets(first)<=8388608
+                    last = last+1;
+                end
+                start = offsets(first);
+                n = offsets(last+1)-start;
+                block = uint8([]);
+                if n>0
+                    mem = H5S.create_simple(1,n,[]);
+                    H5S.select_hyperslab(space,'H5S_SELECT_SET',start,[],n,[]);
+                    block = H5D.read(bytes,'H5ML_DEFAULT',mem,space,'H5P_DEFAULT');
+                end
+                for k=first:last
+                    v{k} = reshape(block(offsets(k)-start+1:offsets(k+1)-start),1,[]);
+                end
+                first = last+1;
             end
         end
     case {'char','cellstr','string','string_missing'}

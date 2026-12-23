@@ -384,9 +384,7 @@ try
     % stopping
     EThndl.buffer.stop('gaze');
     if ~sv.proLab.doDryRun
-        TalkToProLabInstance.sendStimulusEvent(blankID,[0 0 sv.scr.rect],data.trials(p).targetOffsetT,GetSecs);  % last event must have an end time
-        TalkToProLabInstance.stopRecording();
-        TalkToProLabInstance.flushEvents(); % send the final block after recording stops
+        endT = GetSecs;
     end
     
     % save data to mat file
@@ -404,6 +402,9 @@ try
     end
     % finalize recording in Pro Lab (NB: must go into lab and confirm)
     if ~sv.proLab.doDryRun
+        TalkToProLabInstance.sendStimulusEvent(blankID,[0 0 sv.scr.rect],data.trials(p).targetOffsetT,endT);  % last event must have an end time
+        TalkToProLabInstance.stopRecording();
+        TalkToProLabInstance.flushEvents(); % send the final block after recording stops
         TalkToProLabInstance.finalizeRecording();
     end
     

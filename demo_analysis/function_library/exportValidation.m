@@ -70,7 +70,7 @@ for e=1:2
     if ~isCal && isfield(v,'acc1D')
         idx = min(e,numel(v.acc1D));
         label = sprintf('%s   accuracy %.2f deg   RMS %.2f deg   SD %.2f deg   loss %.1f%%',...
-            side,v.acc1D(idx),v.RMS1D(idx),v.STD1D(idx),100*v.dataLoss(idx));
+            side,v.acc1D(idx),v.RMS1D(idx),v.STD1D(idx),v.dataLoss(idx));
     end
     summary{end+1} = label; %#ok<AGROW>
     for p=1:size(targets,1)

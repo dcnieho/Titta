@@ -5,6 +5,7 @@
 #include <cstring>
 #include <iterator>
 #include <type_traits>
+#include <utility>
 #include <vector>
 #include "Titta/Titta.h"
 #include "Titta/utils.h"
@@ -22,7 +23,7 @@ namespace mxTypes
     }
 
     template<class T>
-    mxArray* eyeImagesToMatlab(const std::vector<T>& data_)
+    mxArray* eyeImagesToMatlab(std::vector<T>&& data_)
     {
         if (data_.empty())
             return mxCreateDoubleMatrix(0, 0, mxREAL);
@@ -39,23 +40,27 @@ namespace mxTypes
         auto* out = same
             ? mxCreateUninitNumericMatrix(first.data_size, data_.size(), mxUINT8_CLASS, mxREAL)
             : mxCreateCellMatrix(1, data_.size());
-        for (size_t i = 0; i < data_.size(); ++i)
+        // Metadata is already in MATLAB. Release each frame's pixel buffer
+        // after copying it, keeping the original column or cell index.
+        while (!data_.empty())
         {
-            const auto& frame = imageData(data_[i]);
+            const auto i = data_.size() - 1;
+            const auto& frame = imageData(data_.back());
             auto* target = same ? out : mxCreateUninitNumericMatrix(1, frame.data_size, mxUINT8_CLASS, mxREAL);
             if (frame.data_size)
             {
                 auto* storage = static_cast<uint8_t*>(mxGetData(target));
-                std::memcpy(storage + (same ? i * first.data_size : 0), frame.data(), frame.data_size);
+                std::memcpy(storage + (same ? i * frame.data_size : 0), frame.data(), frame.data_size);
             }
             if (!same)
                 mxSetCell(out, i, target);
+            data_.pop_back();
         }
         return out;
     }
 
     template<class T, class... Fields>
-    mxArray* imagesToMatlab(const std::vector<T>& data_, Fields... fields)
+    mxArray* imagesToMatlab(std::vector<T>& data_, Fields... fields)
     {
         constexpr int base = sizeof...(Fields) ? 2 : 0;
         const bool allGif = std::all_of(data_.begin(), data_.end(), [](const auto& item) { return imageData(item).is_gif; });
@@ -95,7 +100,7 @@ namespace mxTypes
         mxSetFieldByNumber(out, 0, base + 5 + off, FieldToMatlab(data_, true, fields..., &Titta::eyeImage::type, [](auto in_) {return TobiiResearchEyeImageToString(in_);}));
         mxSetFieldByNumber(out, 0, base + 6 + off, FieldToMatlab(data_, true, fields..., &Titta::eyeImage::camera_id, 0.));       // 0. causes values to be stored as double
         mxSetFieldByNumber(out, 0, base + 7 + off, FieldToMatlab(data_, true, fields..., &Titta::eyeImage::is_gif));
-        mxSetFieldByNumber(out, 0, base + 8 + off, eyeImagesToMatlab(data_));
+        mxSetFieldByNumber(out, 0, base + 8 + off, eyeImagesToMatlab(std::move(data_)));
 
         return out;
     }

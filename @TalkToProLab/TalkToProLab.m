@@ -106,7 +106,7 @@ classdef TalkToProLab < handle
 
             % check sync between local clock and the Pro Lab clock
             nTimeStamp = 40;
-            request = matlab.internal.webservices.toJSON(struct('operation','GetTimestamp'));   % save conversion-to-JSON overhead so below requests are fired asap
+            request = jsonencode(struct('operation','GetTimestamp'));   % save conversion-to-JSON overhead so below requests are fired asap
             % ensure response is cleared
             if this.isTwoComputerSetup
                 % we need a synchronizer
@@ -188,7 +188,9 @@ classdef TalkToProLab < handle
         t = localBoundary(this,ptb)
         resetEvents(this)
         submit(this,request,times)
-        transmit(this,request,times,convert)
+        remote = remoteTimes(this,times)
+        [ts,gaps] = flushPending(this,final)
+        transmit(this,request,times,remote)
     end
 
     methods (Static)
@@ -199,7 +201,7 @@ end
 %%% helpers
 function remoteT = getRemoteTime(clientClock, request)
 if nargin<2
-    request = matlab.internal.webservices.toJSON(struct('operation','GetTimestamp'));
+    request = jsonencode(struct('operation','GetTimestamp'));
 end
 clientClock.send(request);
 resp = waitForResponse(clientClock,'GetTimestamp');

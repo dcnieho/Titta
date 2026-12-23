@@ -177,7 +177,7 @@ NB_MODULE(TITTA_PY_MODULE(TittaLSLPy), m)
                     );
             })
 
-        .def("get_eye_tracker", [](TittaLSL::Sender& instance_) { return titta_python::eyeTrackerToDict(instance_.getEyeTracker()); })
+        .def("get_eye_tracker", [](TittaLSL::Sender& instance_) { return titta_python::eyeTrackerToDict(titta_python::withoutGIL([&] { return instance_.getEyeTracker(); })); })
         .def("get_stream_source_id", [](const TittaLSL::Sender& instance_, std::string stream_) -> std::string { return instance_.getStreamSourceID(std::move(stream_), true); },
             "stream"_a)
         .def("get_stream_source_id", py::overload_cast<Titta::Stream>(&TittaLSL::Sender::getStreamSourceID, py::const_),
@@ -185,9 +185,9 @@ NB_MODULE(TITTA_PY_MODULE(TittaLSLPy), m)
 
         // outlets
         .def("create", [](TittaLSL::Sender& instance_, std::string stream_, std::optional<bool> doStartSending_, std::optional<bool> asGif_) { return instance_.create(std::move(stream_), doStartSending_, asGif_, true); },
-            "stream"_a, py::arg("do_start_sending") = std::nullopt, py::arg("as_gif") = std::nullopt)
+            "stream"_a, py::arg("do_start_sending") = std::nullopt, py::arg("as_gif") = std::nullopt, py::call_guard<py::gil_scoped_release>())
         .def("create", py::overload_cast<Titta::Stream, std::optional<bool>, std::optional<bool>>(&TittaLSL::Sender::create),
-            "stream"_a, py::arg("do_start_sending") = std::nullopt, py::arg("as_gif") = std::nullopt)
+            "stream"_a, py::arg("do_start_sending") = std::nullopt, py::arg("as_gif") = std::nullopt, py::call_guard<py::gil_scoped_release>())
 
         .def("has_stream", [](const TittaLSL::Sender& instance_, std::string stream_) -> bool { return instance_.hasStream(std::move(stream_), true); },
             "stream"_a)
@@ -195,9 +195,9 @@ NB_MODULE(TITTA_PY_MODULE(TittaLSLPy), m)
             "stream"_a)
 
         .def("start", [](TittaLSL::Sender& instance_, std::string stream_) { instance_.start(std::move(stream_), true); },
-            "stream"_a)
+            "stream"_a, py::call_guard<py::gil_scoped_release>())
         .def("start", py::overload_cast<Titta::Stream>(&TittaLSL::Sender::start),
-            "stream"_a)
+            "stream"_a, py::call_guard<py::gil_scoped_release>())
 
         .def("is_streaming", [](const TittaLSL::Sender& instance_, std::string stream_) -> bool { return instance_.isStreaming(std::move(stream_), true); },
             "stream"_a)
@@ -205,17 +205,17 @@ NB_MODULE(TITTA_PY_MODULE(TittaLSLPy), m)
             "stream"_a)
 
         .def("set_include_eye_openness_in_gaze", &TittaLSL::Sender::setIncludeEyeOpennessInGaze,
-            "include"_a)
+            "include"_a, py::call_guard<py::gil_scoped_release>())
 
         .def("stop", [](TittaLSL::Sender& instance_, std::string stream_) { instance_.stop(std::move(stream_), true); },
-            "stream"_a)
+            "stream"_a, py::call_guard<py::gil_scoped_release>())
         .def("stop", py::overload_cast<Titta::Stream>(&TittaLSL::Sender::stop),
-            "stream"_a)
+            "stream"_a, py::call_guard<py::gil_scoped_release>())
 
         .def("destroy", [](TittaLSL::Sender& instance_, std::string stream_) { instance_.destroy(std::move(stream_), true); },
-            "stream"_a)
+            "stream"_a, py::call_guard<py::gil_scoped_release>())
         .def("destroy", py::overload_cast<Titta::Stream>(&TittaLSL::Sender::destroy),
-            "stream"_a)
+            "stream"_a, py::call_guard<py::gil_scoped_release>())
     ;
 
         // inlets
@@ -246,25 +246,25 @@ NB_MODULE(TITTA_PY_MODULE(TittaLSLPy), m)
         .def("is_recording", py::overload_cast<>(&TittaLSL::Receiver::isRecording, py::const_))
 
         .def("consume_N", [](TittaLSL::Receiver& instance, std::optional<size_t> count, const titta_python::Side& side) {
-            return titta_python::dispatch<TittaLSL::Receiver, false>(instance.getType(), [&]<class T>() {
+            return titta_buffer::dispatch<TittaLSL::Receiver, false>(instance.getType(), [&]<class T>() {
                 return StructVectorToDict(instance.consumeN<T>(count, titta_python::bufferSide(side)));
             });
         },
             py::arg("N_samples") = std::nullopt, py::arg("side") = std::nullopt)
         .def("consume_time_range", [](TittaLSL::Receiver& instance, std::optional<int64_t> start, std::optional<int64_t> end, std::optional<bool> local) {
-            return titta_python::dispatch<TittaLSL::Receiver, true>(instance.getType(), [&]<class T>() {
+            return titta_buffer::dispatch<TittaLSL::Receiver, true>(instance.getType(), [&]<class T>() {
                 return StructVectorToDict(instance.consumeTimeRange<T>(start, end, local));
             });
         },
             py::arg("time_start") = std::nullopt, py::arg("time_end") = std::nullopt, py::arg("time_is_local_time") = std::nullopt)
         .def("peek_N", [](TittaLSL::Receiver& instance, std::optional<size_t> count, const titta_python::Side& side) {
-            return titta_python::dispatch<TittaLSL::Receiver, false>(instance.getType(), [&]<class T>() {
+            return titta_buffer::dispatch<TittaLSL::Receiver, false>(instance.getType(), [&]<class T>() {
                 return StructVectorToDict(instance.peekN<T>(count, titta_python::bufferSide(side)));
             });
         },
             py::arg("N_samples") = std::nullopt, py::arg("side") = std::nullopt)
         .def("peek_time_range", [](TittaLSL::Receiver& instance, std::optional<int64_t> start, std::optional<int64_t> end, std::optional<bool> local) {
-            return titta_python::dispatch<TittaLSL::Receiver, true>(instance.getType(), [&]<class T>() {
+            return titta_buffer::dispatch<TittaLSL::Receiver, true>(instance.getType(), [&]<class T>() {
                 return StructVectorToDict(instance.peekTimeRange<T>(start, end, local));
             });
         },

@@ -17,6 +17,12 @@ def main():
     sync(data)
     if args.target == "titta-python" and not (ROOT / "python/pyproject.toml").is_file():
         parser.error("The main Python port is not in this checkout yet.")
+    if args.target == "titta-matlab":
+        from package_matlab import sources
+        try:
+            sources(data, preview=False)
+        except ValueError as exc:
+            parser.error(str(exc))
     tag = f"{args.target}-v{versions(data)[args.target]}"
     print(f"{tag} at {git('rev-parse', 'HEAD')}")
     if not args.push:
@@ -24,9 +30,10 @@ def main():
         return
     if git("status", "--porcelain", "--untracked-files=no"):
         parser.error("Commit tracked changes before releasing.")
+    demos = ["demo_experiments", "demo_analysis"] if args.target == "titta-matlab" else []
     if git("ls-files", "--others", "--exclude-standard", "--", "tools", "+Titta", "@Titta",
            "+TalkToProLab", "@TalkToProLab",
-           "versions.toml", ".github", "python", "wrappers"):
+           "versions.toml", ".github", "python", "wrappers", *demos):
         parser.error("Untracked release inputs found. Check git status.")
     previous = git("tag", "--list", f"{args.target}-v*", "--sort=-version:refname").splitlines()
     if previous:

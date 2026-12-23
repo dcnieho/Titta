@@ -23,5 +23,5 @@ out.STD1D    = hypot(out.STD2D(1),out.STD2D(2));
 
 % 4. Data loss
 % Count both invalid and missing samples against the expected sample count.
-out.dataLoss = 1-min(1,nnz(~invalid)/expected);
+out.dataLoss = 100*(1-min(1,nnz(~invalid)/expected));
 end

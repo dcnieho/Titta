@@ -18,6 +18,7 @@
 #include <nanobind/stl/array.h>
 
 #include "Titta/Titta.h"
+#include "Titta/stream_dispatch.h"
 #include "cpp_mex_helpers/get_field_nested.h"
 #include "cpp_mex_helpers/mem_var_trait.h"
 #include "cpp_mex_helpers/pack_utils.h"
@@ -72,33 +73,6 @@ inline std::optional<Titta::BufferSide> bufferSide(const Side& side)
     if (auto* name = std::get_if<std::string>(&*side))
         return Titta::stringToBufferSide(*name);
     return std::get<Titta::BufferSide>(*side);
-}
-
-template <class Source, bool TimeRange, class F>
-nanobind::dict dispatch(Titta::Stream stream, F operation)
-{
-    switch (stream)
-    {
-    case Titta::Stream::Gaze:
-    case Titta::Stream::EyeOpenness:
-        return operation.template operator()<typename Source::gaze>();
-    case Titta::Stream::ExtSignal:
-        return operation.template operator()<typename Source::extSignal>();
-    case Titta::Stream::TimeSync:
-        return operation.template operator()<typename Source::timeSync>();
-    case Titta::Stream::Positioning:
-        if constexpr (TimeRange)
-            throw std::invalid_argument("Time ranges are not supported for positioning");
-        else
-            return operation.template operator()<typename Source::positioning>();
-    case Titta::Stream::EyeImage:
-        return operation.template operator()<typename Source::eyeImage>();
-    case Titta::Stream::Notification:
-        return operation.template operator()<typename Source::notification>();
-    default:
-        break;
-    }
-    throw std::invalid_argument("Unsupported sample stream");
 }
 
 template <bool UseArray, typename V, typename... Fs>

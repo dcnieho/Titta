@@ -1,15 +1,16 @@
 function txt = getAverageDataQualityText(eye,eyeColors,avgQuality)
+eyes = Titta.eyeMask(eye);
 degChar = char(176);
 [strl,strr,strsep] = deal('');
 if ~isempty(avgQuality)
-    if ismember(eye,{'both','left'})
-        strl = sprintf(' <color=%s>Left eye<color>:  %.2f%s   %.2f%s   %.2f%s  %3.0f%%',clr2hex(eyeColors{1}),avgQuality.acc1D( 1 ),degChar,avgQuality.STD1D( 1 ),degChar,avgQuality.RMS1D( 1 ),degChar,avgQuality.dataLoss( 1 )*100);
+    if eyes(1)
+        strl = sprintf(' <color=%s>Left eye<color>:  %.2f%s   %.2f%s   %.2f%s  %3.0f%%',clr2hex(eyeColors{1}),avgQuality.acc1D( 1 ),degChar,avgQuality.STD1D( 1 ),degChar,avgQuality.RMS1D( 1 ),degChar,avgQuality.dataLoss( 1 ));
     end
-    if ismember(eye,{'both','right'})
-        idx = 1+strcmp(eye,'both');
-        strr = sprintf('<color=%s>Right eye<color>:  %.2f%s   %.2f%s   %.2f%s  %3.0f%%',clr2hex(eyeColors{2}),avgQuality.acc1D(idx),degChar,avgQuality.STD1D(idx),degChar,avgQuality.RMS1D(idx),degChar,avgQuality.dataLoss(idx)*100);
+    if eyes(2)
+        idx = nnz(eyes);
+        strr = sprintf('<color=%s>Right eye<color>:  %.2f%s   %.2f%s   %.2f%s  %3.0f%%',clr2hex(eyeColors{2}),avgQuality.acc1D(idx),degChar,avgQuality.STD1D(idx),degChar,avgQuality.RMS1D(idx),degChar,avgQuality.dataLoss(idx));
     end
-    if strcmp(eye,'both')
+    if all(eyes)
         strsep = '\n';
     end
 end

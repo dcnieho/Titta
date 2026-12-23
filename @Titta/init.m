@@ -90,17 +90,20 @@ function out = init(obj, address)
         out.systemInfo = obj.systemInfo;
 
         % get information about display geometry and trackbox
-        obj.geom.displayArea = candidate.getDisplayArea();
-        try
-            obj.geom.trackBox = candidate.getTrackBox();
-            % get width and height of trackbox at middle depth
-            obj.geom.trackBox.halfWidth     = mean([obj.geom.trackBox.frontUpperRight(1) obj.geom.trackBox.backUpperRight(1)])/10;
-            obj.geom.trackBox.halfHeight    = mean([obj.geom.trackBox.frontUpperRight(2) obj.geom.trackBox.backUpperRight(2)])/10;
-        catch
-            % tracker does not support trackbox or using v2 SDK that
-            % completely got rid of trackbox
-            obj.geom.trackBox.halfWidth     = [];
-            obj.geom.trackBox.halfHeight    = [];
+        obj.geom = struct('displayArea',candidate.getDisplayArea());
+        if sdk==1
+            try
+                box = candidate.getTrackBox();
+            catch
+                % Not all v1 trackers report track box coordinates.
+                box = [];
+            end
+            if ~isempty(box)
+                % get width and height of trackbox at middle depth
+                box.halfWidth  = mean([box.frontUpperRight(1) box.backUpperRight(1)])/10;
+                box.halfHeight = mean([box.frontUpperRight(2) box.backUpperRight(2)])/10;
+                obj.geom.trackBox = box;
+            end
         end
         out.geom = obj.geom;
 
@@ -115,7 +118,10 @@ function out = init(obj, address)
         rethrow(ME)
     end
     if isempty(address) && sdk~=obj.settings.tittaMexVersion
-        warning('Titta:SDKFallback','SDK v2 could not discover the requested tracker. Connected to %s (%s) using SDK v1.',theTracker.model,theTracker.serialNumber);
+        warning('Titta:SDKFallback', ...
+            ['SDK v2 was expected to find %s (%s) but did not. Titta found and connected to the tracker using SDK v1. ' ...
+             'Update Tobii Eye Tracker Manager to the latest version and install the driver for your eye tracker if available.'], ...
+            theTracker.model,theTracker.serialNumber);
     end
 end
 
@@ -129,8 +135,15 @@ if isstruct(address)
 elseif versions==2 && settings.allowSDKFallback && isempty(address) && ~isempty(which('Titta.mex.sdk_v1'))
     versions = [2 1];
 end
+seen = {};
 for sdk = versions
-    buffer = Titta.SDK.EyeTracker(sdk);
+    try
+        buffer = Titta.SDK.EyeTracker(sdk);
+    catch ME
+        if sdk==versions(1), rethrow(ME); end
+        seen{end+1} = sprintf('SDK v%d unavailable (%s)',sdk,ME.message);
+        continue
+    end
     attempts = settings.numTries;
     if sdk==2, attempts = min(attempts,2); end
     if ~isempty(address), attempts = 1; end
@@ -139,11 +152,18 @@ for sdk = versions
             pause(settings.connectRetryWait(min(attempt-1,end)));
         end
         if isempty(address)
-            found = buffer.findAllEyeTrackers();
+            try
+                found = buffer.findAllEyeTrackers();
+            catch ME
+                if sdk==versions(1), rethrow(ME); end
+                seen{end+1} = sprintf('SDK v%d discovery failed (%s)',sdk,ME.message);
+                break
+            end
         else
             found = buffer.getEyeTrackerFromAddress(address);
         end
         if isempty(found), continue; end
+        seen = [seen arrayfun(@(x) sprintf('SDK v%d: %s (%s)',sdk,x.model,x.serialNumber),found(:).','UniformOutput',false)];
         % Filter by model first. A leading * makes the serial number optional
         % when exactly one tracker matches the model. With multiple matches,
         % the serial number after the * selects the tracker.
@@ -162,8 +182,8 @@ for sdk = versions
     end
 end
 detail = 'No eye trackers found.';
-if ~isempty(found)
-    detail = sprintf('Found: %s',strjoin(arrayfun(@(x) sprintf('%s (%s)',x.model,x.serialNumber),found,'UniformOutput',false),', '));
+if ~isempty(seen)
+    detail = strjoin(unique(seen,'stable'),', ');
 end
 if ~isempty(address), detail = sprintf('At %s. %s',address,detail); end
 if ~isempty(settings.serialNumber), detail = sprintf('Requested serial %s. %s',settings.serialNumber,detail); end

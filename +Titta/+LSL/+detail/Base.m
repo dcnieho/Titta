@@ -38,7 +38,7 @@ classdef (Abstract) Base < handle
             fnc = Titta.LSL.detail.Base.getMexFnc();
             if nargin>1
                 if isempty(quoteChar), quoteChar = ''; end
-                streams = fnc('GetAllStreamsString',Titta.utils.ensureStringIsChar(quoteChar),logical(snakeCase));
+                streams = fnc('GetAllStreamsString',Titta.utils.ensureStringIsChar(quoteChar),snakeCase);
             elseif nargin>0
                 streams = fnc('GetAllStreamsString',Titta.utils.ensureStringIsChar(quoteChar));
             else

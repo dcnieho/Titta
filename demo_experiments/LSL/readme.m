@@ -76,7 +76,13 @@ try
     hostname = string(java.net.InetAddress.getLocalHost().getHostName());
     % Find master and open a communication channel with it so that
     % commands from the master can be received
-    streams = lsl_resolve_byprop(lslLib, 'type', 'Wally_master', 1, 32000000);
+    timeout = 30; % seconds per network wait
+    started = GetSecs();
+    streams = {};
+    while isempty(streams)
+        checkWait(started,timeout,'Wally_master');
+        streams = lsl_resolve_byprop(lslLib,'type','Wally_master',1,.2);
+    end
     if length(streams)>1
         error('More than one Wally_master found on the network, can''t continue')
     end
@@ -87,13 +93,14 @@ try
     to_master = lsl_outlet(info,1);
 
     % ensure we're properly connected
-    warm_up_bidirectional_comms(to_master, from_master);
+    warm_up_bidirectional_comms(to_master, from_master, timeout);
 
     % tell master about the connected eye tracker
-    wait_for_message('get_eye_tracker', from_master);
+    wait_for_message('get_eye_tracker', from_master, [], false, false, [], timeout);
     msg = sprintf('eye_tracker,%s,%s',EThndl.serialNumber,EThndl.address);
     to_master.push_sample({msg});
     
+    demoState = Titta.ui.displayGuard();
     if DEBUGlevel>1
         % make screen partially transparent, so we can debug.
         PsychDebugWindowConfiguration;
@@ -108,7 +115,7 @@ try
     Screen('Preference', 'SyncTestSettings', 0.002);    % the systems are a little noisy, give the test a little more leeway
     Priority(1);
     [wpnt,winRect] = PsychImaging('OpenWindow', scr, bgClr, [], [], [], [], 4);
-    hz=Screen('NominalFrameRate', wpnt);
+    hz = Titta.ui.screenRefreshRate(wpnt);
     Screen('BlendFunction', wpnt, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     Screen('Preference', 'TextAlphaBlending', 1);
     Screen('Preference', 'TextAntiAliasing', 2);
@@ -134,24 +141,21 @@ try
     ListenChar(0);
 
     % send calibration results to master
-    if ~isnan(tobii.calVal.selectedCal(1))
-        iVal= find(cellfun(@(x) x.status, tobii.calVal.attempt{tobii.calVal.selectedCal(1)}.val)==1,1,'last');
-        val = tobii.calVal.attempt{tobii.calVal.selectedCal(1)}.val{iVal};
-    else
-        val = [];
+    deviation = [nan nan];
+    sel = tobii.calVal.selectedCal;
+    if ~isempty(sel) && isfinite(sel(1)) && sel(1)>0
+        attempt = tobii.calVal.attempt{sel(1)};
+        [~,val] = Titta.latestValidation(attempt);
+        if isfield(val,'acc1D')
+            deviation(Titta.eyeMask(attempt.eye)) = val.acc1D;
+        end
     end
-    if isfield(val,'quality')
-        dev_L = val.acc1D(1);
-        dev_R = val.acc1D(2);
-    else
-        dev_L = nan;
-        dev_R = nan;
-    end
-    msg = sprintf('calibration_done,%.2f,%.2f', dev_L, dev_R);
+    msg = sprintf('calibration_done,%.2f,%.2f',deviation);
     to_master.push_sample({msg});
     
     % wait for master to tell us which clients to connect to
-    connect_to = wait_for_message(sprintf('connect_to,%s',hostname), from_master, '', true);
+    connect_to = wait_for_message(sprintf('connect_to,%s',hostname), from_master, '', true, false, [], timeout);
+    if isempty(connect_to), connect_to = {}; end
     hosts_to_connect_to = cellfun(@(x) x{1},connect_to,'UniformOutput',false);
     
     % start the eye tracker
@@ -169,7 +173,8 @@ try
     end
     t0          = GetSecs();
     while true
-        remote_streams = Titta.LSL.Receiver.GetStreams("gaze");
+        checkWait(t0,timeout,'remote gaze streams');
+        remote_streams = Titta.LSL.Receiver.GetStreams('gaze',.2);
         for r=1:length(remote_streams)
             scr_h = remote_streams(r).hostname;
             if any(strcmp(scr_h,receivers(:,1))) || ~any(strcmp(scr_h,hosts_to_connect_to))
@@ -216,7 +221,7 @@ try
     to_master.push_sample({'ready_to_go'});
 
     % Wait for start command
-    wait_for_message('start_exp', from_master);
+    wait_for_message('start_exp', from_master, [], false, false, [], timeout);
 
     % Run the search
     % Present fixation dot and wait for one second
@@ -247,6 +252,7 @@ try
             if startsWith(msg{1},'disconnect_stream')
                 host_to_disconnect = msg{1}(length('disconnect_stream')+2:end);
                 qRecv = strcmp(receivers(:,1),host_to_disconnect);
+                if ~any(qRecv), continue; end
                 receivers{qRecv,2}.stop(false);
                 to_skip(qRecv) = true;
             end
@@ -269,7 +275,7 @@ try
             end
             samples = receivers{r,2}.peekTimeRange(args{:});
             if ~isempty(samples.(ts_field))
-                last_ts{r,2} = samples.(ts_field)(end);
+                last_ts{r,2} = samples.(ts_field)(end)+int64(1); % inclusive range
             end
             [x,y] = tobii_get_gaze(samples, ts_field, filters, receivers{r,1}, winRect(3:4));
             if isnan(x) || isnan(y)
@@ -310,7 +316,7 @@ try
         end
 
         % take screenshot every second
-        if takeScreenshots && mod(i,hz)==0
+        if takeScreenshots && i==round(iScreenShot*hz)
             screenShots{iScreenShot} = Screen('GetImage', wpnt);
             iScreenShot = iScreenShot+1;
         end
@@ -377,10 +383,10 @@ try
     Screen('Flip', wpnt, t_next);
     
     % shut down
+    clear receiver receivers sender from_master to_master streams info
     EThndl.deInit();
 catch me
-    sca
-    ListenChar(0);
+    clear demoState receiver receivers sender from_master to_master streams info EThndl
     rethrow(me)
 end
-sca
+clear demoState

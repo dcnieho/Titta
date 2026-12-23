@@ -42,6 +42,18 @@ def inventory(data):
     return "".join(f"{key:24}{value}\n" for key, value in labels.items())
 
 
+def check_mex(path, data):
+    # Preflight for hosts that cannot load the other platform's MEX.
+    # The release workflow also invokes the version queries on each OS.
+    lsl = path.name.startswith("lsl_")
+    expected = versions(data)["lsl-matlab" if lsl else "sdk-matlab"]
+    api = b"GetLSLVersion" if lsl else b"isLogging"
+    binary = path.read_bytes()
+    if (b"getWrapperVersion" not in binary or api not in binary
+            or b"\0" + expected.encode() + b"\0" not in binary):
+        raise ValueError(f"Rebuild {path.name} with the current API and wrapper version {expected}")
+
+
 def sources(data, preview):
     cmd = ["git", "ls-files", "-z", "--cached"]
     if preview:
@@ -70,15 +82,23 @@ def sources(data, preview):
         if not (ROOT / path).is_file():
             raise ValueError(f"Missing MatlabWebSocket file: {path}")
         selected[path.as_posix()] = ROOT / path
-    for name, target in runtime(data["native"]).items():
+    stale = []
+    for name, target in sorted(runtime(data["native"]).items()):
         src = "+Titta/+mex/" + target
         if src not in names or not (ROOT / src).is_file():
             raise ValueError(f"Missing release binary: {src}")
+        if name.endswith((".mexw64", ".mexa64")):
+            try:
+                check_mex(ROOT / src, data)
+            except ValueError as exc:
+                stale.append(str(exc))
         if name == target and (name == "lsl.dll" or name.startswith("liblsl.")):
             tag = f"refs/tags/v{data['native']['liblsl']}/".encode()
             if tag not in (ROOT / src).read_bytes():
                 raise ValueError(f"{name} does not contain the expected liblsl release tag")
         selected["+Titta/+mex/" + name] = ROOT / src
+    if stale:
+        raise ValueError("\n".join(stale))
     required = FILES | {"+Titta/DummyMode.m", "+Titta/+ui/ETHead.m",
                         "@Titta/Titta.m", "@Titta/getVersion.m", "+Titta/+SDK/getVersion.m",
                         "+Titta/+LSL/getVersion.m", "+Titta/+SDK/EyeTracker.m",

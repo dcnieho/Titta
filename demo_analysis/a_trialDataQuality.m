@@ -6,7 +6,7 @@ addpath(fullfile(root,'function_library'));
 out = fullfile(root,'results');
 if ~isfolder(out), mkdir(out); end
 files = sessionFiles(fullfile(root,'data','mat'));
-rows = cell(0,13);
+rows = cell(0,12);
 for k=1:numel(files)
     [~,subject] = fileparts(files(k).name);
     s = loadRecording(fullfile(files(k).folder,files(k).name),'messages','settings','data/gaze','systemInfo');
@@ -20,6 +20,6 @@ for k=1:numel(files)
     end
 end
 result = cell2table(rows,'VariableNames',{'Subject','RunNr','Stimulus','Eye','DurationMs',...
-    'Frequency','ExpectedSamples','ReceivedSamples','ValidSamples','MissingPct','InvalidPct','DataLossPct','LongestLossMs'});
+    'Frequency','ExpectedSamples','ReceivedSamples','ValidSamples','MissingPct','InvalidPct','DataLossPct'});
 writetable(result,fullfile(out,'trialDataQuality.tsv'),'FileType','text','Delimiter','tab');
 path(originalPath);

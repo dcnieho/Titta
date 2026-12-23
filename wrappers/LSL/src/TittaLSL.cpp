@@ -2,6 +2,7 @@
 #include "TittaLSL/eye_image.h"
 #include "TittaLSL/notification.h"
 #include "Titta/sample_buffer.h"
+#include "Titta/buffer_defaults.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -29,29 +30,12 @@ namespace
     // default argument values
     namespace defaults
     {
+        using namespace titta_buffer::defaults;
         constexpr bool                  createStartsSending     = true;
         constexpr bool                  createStartsRecording   = false;
 
-        constexpr size_t                gazeBufSize             = 2<<19;        // about half an hour at 600Hz
+        constexpr size_t                gazeBufSize             = 1<<16;        // about 109 seconds at 600 Hz
 
-        constexpr size_t                extSignalBufSize        = 2<<9;
-
-        constexpr size_t                timeSyncBufSize         = 2<<9;
-
-        constexpr size_t                positioningBufSize      = 2<<11;
-
-        constexpr int64_t               clearTimeRangeStart     = 0;
-        constexpr int64_t               clearTimeRangeEnd       = std::numeric_limits<int64_t>::max();
-
-        constexpr bool                  stopBufferEmpties       = false;
-        constexpr Titta::BufferSide     consumeSide             = Titta::BufferSide::Start;
-        constexpr size_t                consumeNSamp            = -1;           // this overflows on purpose, consume all samples is default
-        constexpr int64_t               consumeTimeRangeStart   = 0;
-        constexpr int64_t               consumeTimeRangeEnd     = std::numeric_limits<int64_t>::max();
-        constexpr Titta::BufferSide     peekSide                = Titta::BufferSide::End;
-        constexpr size_t                peekNSamp               = 1;
-        constexpr int64_t               peekTimeRangeStart      = 0;
-        constexpr int64_t               peekTimeRangeEnd        = std::numeric_limits<int64_t>::max();
         constexpr bool                  timeIsLocalTime         = true;
     }
 
@@ -284,8 +268,14 @@ void Sender::connect(TobiiResearchEyeTracker* et_)
 
 TobiiTypes::eyeTracker Sender::getEyeTracker()
 {
+    std::lock_guard control(_control);
     _localEyeTracker.refreshInfo();
     return _localEyeTracker;
+}
+
+static std::string sourceID(const std::string& streamName, const std::string& serialNumber)
+{
+    return string_format("TittaLSL:%s@%s", streamName.c_str(), serialNumber.c_str());
 }
 
 std::string Sender::getStreamSourceID(std::string stream_, bool snake_case_on_stream_not_found /*= false*/) const
@@ -294,9 +284,10 @@ std::string Sender::getStreamSourceID(std::string stream_, bool snake_case_on_st
 }
 std::string Sender::getStreamSourceID(Titta::Stream stream_) const
 {
+    std::lock_guard control(_control);
     const auto streamName = Titta::streamToString(outletType(stream_));
     const auto lslStreamName = string_format("Tobii_%s", streamName.c_str());
-    return string_format("TittaLSL:%s@%s", lslStreamName.c_str(), _localEyeTracker.serialNumber.c_str());
+    return sourceID(lslStreamName, _localEyeTracker.serialNumber);
 }
 
 bool Sender::create(std::string stream_, std::optional<bool> doStartSending_, std::optional<bool> asGif_, const bool snake_case_on_stream_not_found /*= false*/)
@@ -376,7 +367,7 @@ bool Sender::create(Titta::Stream requested, std::optional<bool> doStartSending_
         nChannel,
         hasFreq ? _localEyeTracker.frequency : lsl::IRREGULAR_RATE,
         format,
-        getStreamSourceID(stream_));
+        sourceID(lslStreamName, _localEyeTracker.serialNumber));
 
     // create meta-data
     info.desc()
@@ -1068,10 +1059,13 @@ void Receiver::create(lsl::stream_info streamInfo_, std::optional<size_t> initia
 
     auto makeInlet = [&]<class T>(size_t capacity)
     {
+        if (streamInfo_.channel_count() != LSLInletTypeNumSamples_v<T> ||
+            streamInfo_.channel_format() != LSLInletTypeToChannelFormat_v<T>)
+            throw std::runtime_error("Unexpected channel count or format for TittaLSL " + streamInfo_.type());
         _inlet = std::make_unique<AllInlets>(std::in_place_type<Inlet<T>>, streamInfo_);
         auto& inlet = getInlet<T>();
         inlet._buffer.reserve(initialBufferSize_.value_or(capacity));
-        inlet._lsl_inlet.time_correction(5.);
+        inlet._correction = inlet._lsl_inlet.time_correction(5.);
     };
     const auto sType = streamInfo_.type();
     if (sType =="Gaze")
@@ -1080,14 +1074,10 @@ void Receiver::create(lsl::stream_info streamInfo_, std::optional<size_t> initia
     }
     else if (sType == "Notification")
     {
-        if (streamInfo_.channel_count() != 1 || streamInfo_.channel_format() != lsl::cf_string)
-            throw std::runtime_error("Notification requires one binary string channel");
         makeInlet.operator()<notification>(128);
     }
     else if (sType == "EyeImage")
     {
-        if (streamInfo_.channel_count() != 1 || streamInfo_.channel_format() != lsl::cf_string)
-            throw std::runtime_error("EyeImage requires one binary string channel");
         makeInlet.operator()<eyeImage>(256);
     }
     else if (sType == "TTL")
@@ -1145,14 +1135,16 @@ std::vector<lsl::stream_info> Receiver::GetStreams(const std::optional<Titta::St
     // deal with default arguments
     const auto timeout = timeout_.value_or(1.);
 
-    // filter if wanted
+    std::vector<lsl::stream_info> streams;
     if (stream_.has_value())
     {
         const auto streamName = string_format("Tobii_%s", Titta::streamToString(outletType(*stream_)).c_str());
-        return lsl::resolve_stream("name", streamName, 0, timeout);
+        streams = lsl::resolve_stream("name", streamName, 0, timeout);
     }
     else
-        return lsl::resolve_streams(timeout);
+        streams = lsl::resolve_streams(timeout);
+    std::erase_if(streams, [](const auto& info) { return !info.source_id().starts_with("TittaLSL:Tobii_"); });
+    return streams;
 }
 
 Titta::Stream Receiver::getType() const
@@ -1208,7 +1200,7 @@ void Receiver::recorderThreadFunc()
     constexpr size_t numElem = LSLInletTypeNumSamples_v<DataType>;
     using array_t = data_t[numElem];
     auto& inlet = getInlet<DataType>();
-    double lastTCorr = -1.;
+    auto& lastTCorr = inlet._correction;
     while (!_stopped)
     {
         array_t sample{};

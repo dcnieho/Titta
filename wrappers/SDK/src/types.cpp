@@ -2,6 +2,7 @@
 
 #include "Titta/utils.h"
 #include <optional>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -45,8 +46,8 @@ namespace TobiiTypes
             status = tobii_research_get_device_name(et, &device_name);
             if (status != TOBII_RESEARCH_STATUS_OK)
                 ErrorExit("Titta::cpp::eyeTracker::refreshInfo: Cannot get eye tracker device name", status);
-            deviceName = device_name;
-            tobii_research_free_string(device_name);
+            const std::unique_ptr<char, decltype(&tobii_research_free_string)> owner(device_name, tobii_research_free_string);
+            deviceName = owner.get();
             if (singleOpt) return;
         }
         if (!singleOpt || paramToRefresh_ == "serialNumber")
@@ -55,8 +56,8 @@ namespace TobiiTypes
             status = tobii_research_get_serial_number(et, &serial_number);
             if (status != TOBII_RESEARCH_STATUS_OK)
                 ErrorExit("Titta::cpp::eyeTracker::refreshInfo: Cannot get eye tracker serial number", status);
-            serialNumber = serial_number;
-            tobii_research_free_string(serial_number);
+            const std::unique_ptr<char, decltype(&tobii_research_free_string)> owner(serial_number, tobii_research_free_string);
+            serialNumber = owner.get();
             if (singleOpt) return;
         }
         if (!singleOpt || paramToRefresh_ == "model")
@@ -65,8 +66,8 @@ namespace TobiiTypes
             status = tobii_research_get_model(et, &modelT);
             if (status != TOBII_RESEARCH_STATUS_OK)
                 ErrorExit("Titta::cpp::eyeTracker::refreshInfo: Cannot get eye tracker model", status);
-            model = modelT;
-            tobii_research_free_string(modelT);
+            const std::unique_ptr<char, decltype(&tobii_research_free_string)> owner(modelT, tobii_research_free_string);
+            model = owner.get();
             if (singleOpt) return;
         }
         if (!singleOpt || paramToRefresh_ == "firmwareVersion")
@@ -75,8 +76,8 @@ namespace TobiiTypes
             status = tobii_research_get_firmware_version(et, &firmware_version);
             if (status != TOBII_RESEARCH_STATUS_OK)
                 ErrorExit("Titta::cpp::eyeTracker::refreshInfo: Cannot get eye tracker firmware version", status);
-            firmwareVersion = firmware_version;
-            tobii_research_free_string(firmware_version);
+            const std::unique_ptr<char, decltype(&tobii_research_free_string)> owner(firmware_version, tobii_research_free_string);
+            firmwareVersion = owner.get();
             if (singleOpt) return;
         }
         if (!singleOpt || paramToRefresh_ == "runtimeVersion")
@@ -85,8 +86,8 @@ namespace TobiiTypes
             status = tobii_research_get_runtime_version(et, &runtime_version);
             if (status != TOBII_RESEARCH_STATUS_OK)
                 ErrorExit("Titta::cpp::eyeTracker::refreshInfo: Cannot get eye tracker runtime version", status);
-            runtimeVersion = runtime_version;
-            tobii_research_free_string(runtime_version);
+            const std::unique_ptr<char, decltype(&tobii_research_free_string)> owner(runtime_version, tobii_research_free_string);
+            runtimeVersion = owner.get();
             if (singleOpt) return;
         }
         if (!singleOpt || paramToRefresh_ == "address")
@@ -95,59 +96,74 @@ namespace TobiiTypes
             status = tobii_research_get_address(et, &addressT);
             if (status != TOBII_RESEARCH_STATUS_OK)
                 ErrorExit("Titta::cpp::eyeTracker::refreshInfo: Cannot get eye tracker address", status);
-            address = addressT;
-            tobii_research_free_string(addressT);
+            const std::unique_ptr<char, decltype(&tobii_research_free_string)> owner(addressT, tobii_research_free_string);
+            address = owner.get();
             if (singleOpt) return;
         }
 
-        // rest of these should always be refreshed, just to be conservative
-        // in case e.g. some tracking mode doesn't support some capabilities
-        // or frequencies
-        bool used = false;
-
+        // Only setters and explicit full refreshes need all dependent properties.
         // frequency and tracking mode
-        float gaze_frequency;
-        status = tobii_research_get_gaze_output_frequency(et, &gaze_frequency);
-        if (status != TOBII_RESEARCH_STATUS_OK)
-            ErrorExit("Titta::cpp::eyeTracker::refreshInfo: Cannot get eye tracker current frequency", status);
-        frequency = gaze_frequency;
-        used = used || (singleOpt && paramToRefresh_ == "frequency");
+        if (!singleOpt || paramToRefresh_ == "frequency")
+        {
+            float gaze_frequency;
+            status = tobii_research_get_gaze_output_frequency(et, &gaze_frequency);
+            if (status != TOBII_RESEARCH_STATUS_OK)
+                ErrorExit("Titta::cpp::eyeTracker::refreshInfo: Cannot get eye tracker current frequency", status);
+            frequency = gaze_frequency;
+            if (singleOpt) return;
+        }
 
-        char* tracking_mode;
-        status = tobii_research_get_eye_tracking_mode(et, &tracking_mode);
-        if (status != TOBII_RESEARCH_STATUS_OK)
-            ErrorExit("Titta::cpp::eyeTracker::refreshInfo: Cannot get eye tracker current tracking mode", status);
-        trackingMode = tracking_mode;
-        tobii_research_free_string(tracking_mode);
-        used = used || (singleOpt && paramToRefresh_ == "trackingMode");
+        if (!singleOpt || paramToRefresh_ == "trackingMode")
+        {
+            char* tracking_mode;
+            status = tobii_research_get_eye_tracking_mode(et, &tracking_mode);
+            if (status != TOBII_RESEARCH_STATUS_OK)
+                ErrorExit("Titta::cpp::eyeTracker::refreshInfo: Cannot get eye tracker current tracking mode", status);
+            const std::unique_ptr<char, decltype(&tobii_research_free_string)> owner(tracking_mode, tobii_research_free_string);
+            trackingMode = owner.get();
+            if (singleOpt) return;
+        }
 
         // its capabilities
-        status = tobii_research_get_capabilities(et, &capabilities);
-        if (status != TOBII_RESEARCH_STATUS_OK)
-            ErrorExit("Titta::cpp::eyeTracker::refreshInfo: Cannot get eye tracker capabilities", status);
-        used = used || (singleOpt && paramToRefresh_ == "capabilities");
+        if (!singleOpt || paramToRefresh_ == "capabilities")
+        {
+            status = tobii_research_get_capabilities(et, &capabilities);
+            if (status != TOBII_RESEARCH_STATUS_OK)
+                ErrorExit("Titta::cpp::eyeTracker::refreshInfo: Cannot get eye tracker capabilities", status);
+            if (singleOpt) return;
+        }
 
         // get supported sampling frequencies
-        TobiiResearchGazeOutputFrequencies* tobiiFreqs = nullptr;
-        supportedFrequencies.clear();
-        status = tobii_research_get_all_gaze_output_frequencies(et, &tobiiFreqs);
-        if (status != TOBII_RESEARCH_STATUS_OK)
-            ErrorExit("Titta::cpp::eyeTracker::refreshInfo: Cannot get eye tracker output frequencies", status);
-        supportedFrequencies.insert(supportedFrequencies.end(), &tobiiFreqs->frequencies[0], &tobiiFreqs->frequencies[tobiiFreqs->frequency_count]);   // yes, pointer to one past last element
-        tobii_research_free_gaze_output_frequencies(tobiiFreqs);
-        used = used || (singleOpt && paramToRefresh_ == "supportedFrequencies");
+        if (!singleOpt || paramToRefresh_ == "supportedFrequencies")
+        {
+            TobiiResearchGazeOutputFrequencies* tobiiFreqs = nullptr;
+            status = tobii_research_get_all_gaze_output_frequencies(et, &tobiiFreqs);
+            if (status != TOBII_RESEARCH_STATUS_OK)
+                ErrorExit("Titta::cpp::eyeTracker::refreshInfo: Cannot get eye tracker output frequencies", status);
+            const std::unique_ptr<TobiiResearchGazeOutputFrequencies, decltype(&tobii_research_free_gaze_output_frequencies)> owner(tobiiFreqs, tobii_research_free_gaze_output_frequencies);
+            if (owner->frequency_count)
+                supportedFrequencies.assign(owner->frequencies, owner->frequencies + owner->frequency_count);
+            else
+                supportedFrequencies.clear();
+            if (singleOpt) return;
+        }
 
         // get supported eye tracking modes
-        TobiiResearchEyeTrackingModes* tobiiModes = nullptr;
-        supportedModes.clear();
-        status = tobii_research_get_all_eye_tracking_modes(et, &tobiiModes);
-        if (status != TOBII_RESEARCH_STATUS_OK)
-            ErrorExit("Titta::cpp::eyeTracker::refreshInfo: Cannot get eye tracker's tracking modes", status);
-        supportedModes.insert(supportedModes.end(), &tobiiModes->modes[0], &tobiiModes->modes[tobiiModes->mode_count]);   // yes, pointer to one past last element
-        tobii_research_free_eye_tracking_modes(tobiiModes);
-        used = used || (singleOpt && paramToRefresh_ == "supportedModes");
+        if (!singleOpt || paramToRefresh_ == "supportedModes")
+        {
+            TobiiResearchEyeTrackingModes* tobiiModes = nullptr;
+            status = tobii_research_get_all_eye_tracking_modes(et, &tobiiModes);
+            if (status != TOBII_RESEARCH_STATUS_OK)
+                ErrorExit("Titta::cpp::eyeTracker::refreshInfo: Cannot get eye tracker's tracking modes", status);
+            const std::unique_ptr<TobiiResearchEyeTrackingModes, decltype(&tobii_research_free_eye_tracking_modes)> owner(tobiiModes, tobii_research_free_eye_tracking_modes);
+            if (owner->mode_count)
+                supportedModes.assign(owner->modes, owner->modes + owner->mode_count);
+            else
+                supportedModes.clear();
+            if (singleOpt) return;
+        }
 
-        if (singleOpt && !used)
+        if (singleOpt)
             // a single option is specified but unknown, emit error
             throw std::runtime_error(string_format("Titta::cpp::eyeTracker::refreshInfo: Option %s unknown.", paramToRefresh_->c_str()));
     }

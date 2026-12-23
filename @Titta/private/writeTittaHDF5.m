@@ -53,7 +53,7 @@ try
             messages = cell(0,1);
         else
             times = int64(vertcat(v{:,1}));
-            messages = v(:,2);
+            messages = Titta.utils.ensureStringIsChar(v(:,2));
         end
         writeArray(g,'system_time_stamp',times,false,cfg);
         writeText(g,'message',messages,'cellstr',cfg);

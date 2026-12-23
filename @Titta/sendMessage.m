@@ -28,6 +28,8 @@ function time = sendMessage(obj,str,time)
         % Messages can also be logged before init.
         time = Titta.getTimeAsSystemTime();
     end
+    str = Titta.utils.ensureStringIsChar(str);
+    assert(ischar(str) && (isrow(str) || isempty(str)),'Message must be a character vector or scalar string.')
     obj.msgs.append({time,str});
     if obj.settings.debugMode
         fprintf('%d: %s\n',time,str);

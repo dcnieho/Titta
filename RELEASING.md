@@ -33,7 +33,7 @@ The initial numbers are already set to Titta 3.0.0 and wrappers 2.2.0. The Pytho
 
 ## Native libraries and builds
 
-When replacing Tobii SDK or liblsl files, update the exact versions in `[native]` in `versions.toml`. Use the four-part SDK version reported by each SDK and the full liblsl release, including patch. Update the development headers, linker inputs, runtime files and relative aliases together. Increment the affected wrapper versions and MATLAB bundle as above. The packager derives the native filenames and the ZIP's `VERSION.txt` from the manifest. It checks the liblsl build tags. Windows and Linux smoke tests compare the loaded SDK versions with the manifest.
+When replacing Tobii SDK or liblsl files, update the exact versions in `[native]` in `versions.toml`. Use the four-part SDK version reported by each SDK and the full liblsl release, including patch. Update the development headers, linker inputs, runtime files and relative aliases together. Increment the affected wrapper versions and MATLAB bundle as above. The packager derives the native filenames and the ZIP's `VERSION.txt` from the manifest. Packaging and MATLAB tag creation check the liblsl build tags and the embedded MEX wrapper versions. Both Windows and Linux must have rebuilt binaries. Release smoke tests also call each wrapper's version query. Windows and Linux smoke tests compare the loaded SDK versions with the manifest.
 
 Run the version bump **before** compiling. For native code or interface changes, build on each supported MATLAB platform, with the C++ submodules initialized. In MATLAB, from the repository root, run
 
@@ -111,7 +111,7 @@ For the initial versions these commands publish `wrappers-python-v2.2.0` and `ti
 
 ## Verify and recover
 
-The wrapper workflow builds both packages for Windows, Linux and Intel and Apple Silicon macOS. It checks wheel metadata, matching targets, exact dependencies and installed native modules before publication. TittaPy publishes first. The job waits for PyPI to expose all expected files with matching hashes before uploading TittaLSLPy.
+The wrapper workflow builds both packages for Windows, Linux and Intel and Apple Silicon macOS. It checks each wheel's metadata, embedded extension versions and exact dependencies, then loads an installed pair on each runner. Both wrappers must cover CPython 3.10 through 3.14 on every platform. Additional targets must also match across the two packages. TittaPy publishes first. The job waits for PyPI to expose all expected files with matching hashes before uploading TittaLSLPy.
 
 To test a downloaded set of paired workflow artifacts in a clean Python environment, collect the wheels in one directory and run
 

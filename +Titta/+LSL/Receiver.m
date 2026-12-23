@@ -52,7 +52,7 @@ classdef Receiver < Titta.LSL.detail.Base
 
             streamSourceID = Titta.utils.ensureStringIsChar(streamSourceID);
             if nargin>2 && ~isempty(doStartRecording)
-                this.newInstance('Receiver', streamSourceID,uint64(initialBufferSize),logical(doStartRecording));
+                this.newInstance('Receiver', streamSourceID,uint64(initialBufferSize),doStartRecording);
             elseif nargin>1 && ~isempty(initialBufferSize)
                 this.newInstance('Receiver', streamSourceID,uint64(initialBufferSize));
             else
@@ -103,7 +103,7 @@ classdef Receiver < Titta.LSL.detail.Base
         function data = consumeTimeRange(this,startT,endT,timeIsLocalTime)
             % optional inputs startT and endT. Default: whole buffer
             if nargin>3 && ~isempty(timeIsLocalTime)
-                data = this.cppmethod('consumeTimeRange',int64(startT),int64(endT),logical(timeIsLocalTime));
+                data = this.cppmethod('consumeTimeRange',int64(startT),int64(endT),timeIsLocalTime);
             elseif nargin>2 && ~isempty(endT)
                 data = this.cppmethod('consumeTimeRange',int64(startT),int64(endT));
             elseif nargin>1 && ~isempty(startT)
@@ -130,7 +130,7 @@ classdef Receiver < Titta.LSL.detail.Base
         function data = peekTimeRange(this,startT,endT,timeIsLocalTime)
             % optional inputs startT and endT. Default: whole buffer
             if nargin>3 && ~isempty(timeIsLocalTime)
-                data = this.cppmethod('peekTimeRange',int64(startT),int64(endT),logical(timeIsLocalTime));
+                data = this.cppmethod('peekTimeRange',int64(startT),int64(endT),timeIsLocalTime);
             elseif nargin>2 && ~isempty(endT)
                 data = this.cppmethod('peekTimeRange',int64(startT),int64(endT));
             elseif nargin>1 && ~isempty(startT)
@@ -146,7 +146,7 @@ classdef Receiver < Titta.LSL.detail.Base
         function clearTimeRange(this,startT,endT,timeIsLocalTime)
             % optional start and end time inputs. Default: whole buffer
             if nargin>3 && ~isempty(timeIsLocalTime)
-                this.cppmethod('clearTimeRange',int64(startT),int64(endT),logical(timeIsLocalTime));
+                this.cppmethod('clearTimeRange',int64(startT),int64(endT),timeIsLocalTime);
             elseif nargin>2 && ~isempty(endT)
                 this.cppmethod('clearTimeRange',int64(startT),int64(endT));
             elseif nargin>1 && ~isempty(startT)
@@ -160,7 +160,7 @@ classdef Receiver < Titta.LSL.detail.Base
             % optional boolean input indicating whether buffer should be
             % cleared out
             if nargin>1 && ~isempty(doClearBuffer)
-                this.cppmethod('stop',logical(doClearBuffer));
+                this.cppmethod('stop',doClearBuffer);
             else
                 this.cppmethod('stop');
             end

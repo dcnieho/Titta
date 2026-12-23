@@ -30,6 +30,7 @@ function filenameBase = saveGazeDataToTSV(data, filenameBase, doAppendVersion, m
     filenameBase = Titta.getFileName(filenameBase, doAppendVersion, 'tsv', true, false);
 
     % prepare messages
+    data.messages(:,2) = Titta.utils.ensureStringIsChar(data.messages(:,2));
     data.messages(:,2) = strrep(data.messages(:,2),sprintf('\t'),'\t');
     if nargin<4
         messageTruncateMode = 'truncate';

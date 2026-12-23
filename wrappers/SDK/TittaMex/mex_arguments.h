@@ -2,7 +2,10 @@
 #include "cpp_mex_helpers/include_matlab.h"
 #include "Titta/Titta.h"
 #include <cstddef>
+#include <array>
+#include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -20,15 +23,39 @@ inline std::string string(const mxArray* value)
     return text.get();
 }
 
+inline bool fitsFloat(double value)
+{
+    return std::isfinite(value) && std::abs(value) <= (std::numeric_limits<float>::max)();
+}
+
 class Arguments
 {
 public:
     Arguments(int count, const mxArray** values, const std::string& action)
         : count(count), values(values), action(action) {}
 
+    template<size_t N>
+    const double* doubles(int index) const
+    {
+        if (index >= count || !mxIsDouble(values[index]) || mxIsComplex(values[index]) ||
+            mxIsSparse(values[index]) || mxGetNumberOfElements(values[index]) != N)
+            invalid(index, "full real double array with " + std::to_string(N) + " element(s)");
+        const auto* data = static_cast<const double*>(mxGetData(values[index]));
+        for (size_t i = 0; i < N; ++i)
+            if (!fitsFloat(data[i]))
+                invalid(index, "finite double array representable as float");
+        return data;
+    }
+
+    std::array<float, 2> point(int index) const
+    {
+        const auto* data = doubles<2>(index);
+        return {static_cast<float>(data[0]), static_cast<float>(data[1])};
+    }
+
     bool logical(int index) const
     {
-        if (index >= count || !mxIsLogicalScalar(values[index]))
+        if (index >= count || mxIsSparse(values[index]) || !mxIsLogicalScalar(values[index]))
             invalid(index, "logical scalar");
         return mxIsLogicalScalarTrue(values[index]);
     }
@@ -79,7 +106,7 @@ public:
     }
 
 private:
-    [[noreturn]] void invalid(int index, const char* expected) const
+    [[noreturn]] void invalid(int index, const std::string& expected) const
     {
         throw std::invalid_argument(action + ": MEX input " + std::to_string(index + 1) + " must be a " + expected);
     }

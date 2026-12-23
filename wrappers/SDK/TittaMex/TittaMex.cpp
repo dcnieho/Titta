@@ -126,7 +126,7 @@ namespace mxTypes
 #include "cpp_mex_helpers/mex_type_utils.h"
 #include "TittaMex/mex_type_conversions.h"
 #include "TittaMex/mex_eye_images.h"
-#include "TittaMex/mex_notifications.h"
+#include "TittaMex/mex_dispatch.h"
 
 namespace {
     using ClassType         = Titta;
@@ -174,6 +174,9 @@ namespace {
         GetFrequency,
         GetTrackingMode,
         GetDisplayArea,
+        GetTrackBox,
+        EyeImagesAsGif,
+        IsLogging,
         // setters
         SetDeviceName,
         SetFrequency,
@@ -248,6 +251,9 @@ namespace {
         { "getSupportedModes",              Action::GetSupportedModes },
         { "getFrequency",                   Action::GetFrequency },
         { "getTrackingMode",                Action::GetTrackingMode },
+        { "getTrackBox",                    Action::GetTrackBox },
+        { "eyeImagesAsGif",                 Action::EyeImagesAsGif },
+        { "isLogging",                      Action::IsLogging },
         { "getDisplayArea",                 Action::GetDisplayArea },
         // setters
         { "setDeviceName",                  Action::SetDeviceName },
@@ -294,7 +300,7 @@ namespace {
     HandleType getHandle(int nrhs, const mxArray *prhs[])
     {
         static_assert(std::is_same_v<HandleType, unsigned int>);   // to check next line is valid (we didn't change the handle type)
-        if (nrhs < 2 || !mxIsScalar(prhs[1]) || !mxIsUint32(prhs[1]))
+        if (nrhs < 2 || !mxIsScalar(prhs[1]) || !mxIsUint32(prhs[1]) || mxIsComplex(prhs[1]) || mxIsSparse(prhs[1]))
             throw "Specify an instance with an integer (uint32) handle.";
         return *static_cast<HandleType*>(mxGetData(prhs[1]));
     }
@@ -345,7 +351,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
         if (action != Action::Touch && action != Action::GetWrapperVersion && action != Action::New &&
             action != Action::GetSDKVersion && action != Action::GetSystemTimestamp &&
             action != Action::FindAllEyeTrackers && action != Action::GetEyeTrackerFromAddress &&
-            action != Action::StartLogging && action != Action::GetLog && action != Action::StopLogging &&
+            action != Action::IsLogging && action != Action::StartLogging && action != Action::GetLog && action != Action::StopLogging &&
             action != Action::CheckStream && action != Action::CheckBufferSide &&
             action != Action::GetAllStreamsString && action != Action::GetAllBufferSidesString)
         {
@@ -410,8 +416,6 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                 throw "TittaMex: Second argument must be a string.";
 
             const auto address = titta_mex::string(prhs_[1]);
-            auto insResult = instanceTab.insert({ ++handleVal, std::make_shared<ClassType>(address) });
-
             plhs_[0] = mxTypes::ToMatlab(Titta::getEyeTrackerFromAddress(address));
             break;
         }
@@ -569,6 +573,31 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
             plhs_[0] = mxTypes::ToMatlab(instance->getEyeTrackerInfo("trackingMode").trackingMode);
             break;
         }
+        case Action::IsLogging:
+            plhs_[0] = mxCreateLogicalScalar(Titta::isLogging());
+            break;
+        case Action::EyeImagesAsGif:
+            plhs_[0] = mxCreateLogicalScalar(instance->eyeImagesAsGif());
+            break;
+        case Action::GetTrackBox:
+        {
+#if TOBII_SDK_MAJOR_VERSION == 1
+            const auto box = instance->getTrackBox();
+            const char* names[] = { "backLowerLeft", "backLowerRight", "backUpperLeft", "backUpperRight", "frontLowerLeft", "frontLowerRight", "frontUpperLeft", "frontUpperRight" };
+            plhs_[0] = mxCreateStructMatrix(1, 1, static_cast<int>(std::size(names)), names);
+            mxSetFieldByNumber(plhs_[0], 0, 0, mxTypes::ToMatlab(box.back_lower_left));
+            mxSetFieldByNumber(plhs_[0], 0, 1, mxTypes::ToMatlab(box.back_lower_right));
+            mxSetFieldByNumber(plhs_[0], 0, 2, mxTypes::ToMatlab(box.back_upper_left));
+            mxSetFieldByNumber(plhs_[0], 0, 3, mxTypes::ToMatlab(box.back_upper_right));
+            mxSetFieldByNumber(plhs_[0], 0, 4, mxTypes::ToMatlab(box.front_lower_left));
+            mxSetFieldByNumber(plhs_[0], 0, 5, mxTypes::ToMatlab(box.front_lower_right));
+            mxSetFieldByNumber(plhs_[0], 0, 6, mxTypes::ToMatlab(box.front_upper_left));
+            mxSetFieldByNumber(plhs_[0], 0, 7, mxTypes::ToMatlab(box.front_upper_right));
+#else
+            throw "getTrackBox: Only supported by Tobii SDK v1.";
+#endif
+            break;
+        }
         case Action::GetDisplayArea:
         {
             plhs_[0] = mxTypes::ToMatlab(instance->getDisplayArea());
@@ -585,11 +614,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
         }
         case Action::SetFrequency:
         {
-            double freq = 0.;
-            if (nrhs_ < 3 || mxIsEmpty(prhs_[2]) || !mxIsDouble(prhs_[2]) || mxIsComplex(prhs_[2]) || !mxIsScalar(prhs_[2]))
-                throw "setFrequency: Expected second argument to be a double scalar.";
-            freq = *static_cast<double*>(mxGetData(prhs_[2]));
-
+            const double freq = *args.doubles<1>(2);
             instance->setFrequency(static_cast<float>(freq));
             break;
         }
@@ -612,7 +637,10 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                 const mxArray* field = mxGetField(displayArea, 0, fieldName);
                 if (!field || mxIsEmpty(field) || !mxIsDouble(field) || mxIsComplex(field) || mxIsSparse(field) || mxGetNumberOfElements(field) != 1)
                     throw "setDisplayArea: Expected height and width to be real double scalars.";
-                return static_cast<float>(*static_cast<const double*>(mxGetData(field)));
+                const auto value = *static_cast<const double*>(mxGetData(field));
+                if (!titta_mex::fitsFloat(value))
+                    throw "setDisplayArea: Expected finite dimensions representable as float.";
+                return static_cast<float>(value);
             };
             const auto getPoint = [displayArea = prhs_[2]](const char* fieldName, TobiiResearchPoint3D& point)
             {
@@ -620,6 +648,8 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                 if (!field || mxIsEmpty(field) || !mxIsDouble(field) || mxIsComplex(field) || mxIsSparse(field) || mxGetNumberOfElements(field) != 3)
                     throw "setDisplayArea: Expected corner fields to contain three real double values.";
                 const auto values = static_cast<const double*>(mxGetData(field));
+                if (!titta_mex::fitsFloat(values[0]) || !titta_mex::fitsFloat(values[1]) || !titta_mex::fitsFloat(values[2]))
+                    throw "setDisplayArea: Expected finite coordinates representable as float.";
                 point.x = static_cast<float>(values[0]);
                 point.y = static_cast<float>(values[1]);
                 point.z = static_cast<float>(values[2]);
@@ -644,20 +674,21 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
 
             // get how many elements the cell has, iterate over them (don't care about shape)
             const auto nElem = static_cast<mwIndex>(mxGetNumberOfElements(prhs_[2]));
+            licenses.reserve(nElem);
             for (mwIndex i = 0; i < nElem; i++)
             {
                 mxArray* cellElement = mxGetCell(prhs_[2], i);
                 if (!cellElement)
                     throw "applyLicenses: All cell elements should be non-empty.";
                 // we've got some kind of cell content, lets check it, and then access it
-                if (mxIsEmpty(cellElement) || !mxIsUint8(cellElement) || mxIsComplex(cellElement))
+                if (mxIsEmpty(cellElement) || !mxIsUint8(cellElement) || mxIsComplex(cellElement) || mxIsSparse(cellElement))
                     throw "applyLicenses: All cells should contain arrays of uint8.";
                 // now get content, copy over
                 uint8_t* in = static_cast<uint8_t*>(mxGetData(cellElement));
                 licenses.emplace_back(in, in + mxGetNumberOfElements(cellElement));
             }
 
-            plhs_[0] = mxTypes::ToMatlab(instance->applyLicenses(licenses));
+            plhs_[0] = mxTypes::ToMatlab(instance->applyLicenses(std::move(licenses)));
             break;
         }
         case Action::ClearLicenses:
@@ -688,12 +719,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
         }
         case Action::CalibrationCollectData:
         {
-            if (nrhs_ < 3 || !mxIsDouble(prhs_[2]) || mxIsComplex(prhs_[2]) || mxGetNumberOfElements(prhs_[2]) != 2)
-                throw "calibrationCollectData: First argument must be a 2-element double array.";
-            double* dat = static_cast<double*>(mxGetData(prhs_[2]));
-            std::array<float, 2> point{ static_cast<float>(*dat), static_cast<float>(*(dat + 1)) };
-
-            // get optional input argument
+            const auto point = args.point(2);
             const auto eye = args.optional<std::string>(3);
 
             instance->calibrationCollectData(point, eye);
@@ -701,12 +727,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
         }
         case Action::CalibrationDiscardData:
         {
-            if (nrhs_ < 3 || !mxIsDouble(prhs_[2]) || mxIsComplex(prhs_[2]) || mxGetNumberOfElements(prhs_[2]) != 2)
-                throw "calibrationDiscardData: First argument must be a 2-element double array.";
-            double* dat = static_cast<double*>(mxGetData(prhs_[2]));
-            std::array<float, 2> point{ static_cast<float>(*dat), static_cast<float>(*(dat + 1)) };
-
-            // get optional input argument
+            const auto point = args.point(2);
             const auto eye = args.optional<std::string>(3);
 
             instance->calibrationDiscardData(point, eye);
@@ -724,7 +745,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
         }
         case Action::CalibrationApplyData:
         {
-            if (nrhs_ < 3 || !mxIsUint8(prhs_[2]) || mxIsComplex(prhs_[2]) || mxIsEmpty(prhs_[2]))
+            if (nrhs_ < 3 || !mxIsUint8(prhs_[2]) || mxIsComplex(prhs_[2]) || mxIsSparse(prhs_[2]) || mxIsEmpty(prhs_[2]))
                 throw "calibrationApplyData: First argument must be a n-element uint8 array, as returned from calibrationGetData.";
             uint8_t* in = static_cast<uint8_t*>(mxGetData(prhs_[2]));
             std::vector<uint8_t> calData{ in, in + mxGetNumberOfElements(prhs_[2]) };
@@ -808,28 +829,10 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
             const auto nSamp = args.optional<size_t>(3);
             const auto side = args.optional<Titta::BufferSide>(4);
 
-            switch (stream)
-            {
-            case Titta::Stream::Gaze:
-            case Titta::Stream::EyeOpenness:
-                plhs_[0] = mxTypes::ToMatlab(instance->consumeN<Titta::gaze>(nSamp, side));
-                return;
-            case Titta::Stream::EyeImage:
-                plhs_[0] = mxTypes::ToMatlab(instance->consumeN<Titta::eyeImage>(nSamp, side));
-                return;
-            case Titta::Stream::ExtSignal:
-                plhs_[0] = mxTypes::ToMatlab(instance->consumeN<Titta::extSignal>(nSamp, side));
-                return;
-            case Titta::Stream::TimeSync:
-                plhs_[0] = mxTypes::ToMatlab(instance->consumeN<Titta::timeSync>(nSamp, side));
-                return;
-            case Titta::Stream::Positioning:
-                plhs_[0] = mxTypes::ToMatlab(instance->consumeN<Titta::positioning>(nSamp, side));
-                return;
-            case Titta::Stream::Notification:
-                plhs_[0] = mxTypes::notificationsToMatlab(instance->consumeN<Titta::notification>(nSamp, side));
-                return;
-            }
+            plhs_[0] = mxTypes::readSamples<Titta, false>(stream, [&]<class T>() {
+                return instance->consumeN<T>(nSamp, side);
+            });
+            return;
         }
         case Action::ConsumeTimeRange:
         {
@@ -846,28 +849,10 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
             // get optional input arguments
             const auto [timeStart, timeEnd] = args.timeRange(3);
 
-            switch (stream)
-            {
-            case Titta::Stream::Gaze:
-            case Titta::Stream::EyeOpenness:
-                plhs_[0] = mxTypes::ToMatlab(instance->consumeTimeRange<Titta::gaze>(timeStart, timeEnd));
-                return;
-            case Titta::Stream::EyeImage:
-                plhs_[0] = mxTypes::ToMatlab(instance->consumeTimeRange<Titta::eyeImage>(timeStart, timeEnd));
-                return;
-            case Titta::Stream::ExtSignal:
-                plhs_[0] = mxTypes::ToMatlab(instance->consumeTimeRange<Titta::extSignal>(timeStart, timeEnd));
-                return;
-            case Titta::Stream::TimeSync:
-                plhs_[0] = mxTypes::ToMatlab(instance->consumeTimeRange<Titta::timeSync>(timeStart, timeEnd));
-                return;
-            case Titta::Stream::Positioning:
-                throw "consumeTimeRange: not supported for positioning stream.";
-                return;
-            case Titta::Stream::Notification:
-                plhs_[0] = mxTypes::notificationsToMatlab(instance->consumeTimeRange<Titta::notification>(timeStart, timeEnd));
-                return;
-            }
+            plhs_[0] = mxTypes::readSamples<Titta, true>(stream, [&]<class T>() {
+                return instance->consumeTimeRange<T>(timeStart, timeEnd);
+            });
+            return;
         }
         case Action::PeekN:
         {
@@ -885,28 +870,10 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
             const auto nSamp = args.optional<size_t>(3);
             const auto side = args.optional<Titta::BufferSide>(4);
 
-            switch (stream)
-            {
-            case Titta::Stream::Gaze:
-            case Titta::Stream::EyeOpenness:
-                plhs_[0] = mxTypes::ToMatlab(instance->peekN<Titta::gaze>(nSamp, side));
-                return;
-            case Titta::Stream::EyeImage:
-                plhs_[0] = mxTypes::ToMatlab(instance->peekN<Titta::eyeImage>(nSamp, side));
-                return;
-            case Titta::Stream::ExtSignal:
-                plhs_[0] = mxTypes::ToMatlab(instance->peekN<Titta::extSignal>(nSamp, side));
-                return;
-            case Titta::Stream::TimeSync:
-                plhs_[0] = mxTypes::ToMatlab(instance->peekN<Titta::timeSync>(nSamp, side));
-                return;
-            case Titta::Stream::Positioning:
-                plhs_[0] = mxTypes::ToMatlab(instance->peekN<Titta::positioning>(nSamp, side));
-                return;
-            case Titta::Stream::Notification:
-                plhs_[0] = mxTypes::notificationsToMatlab(instance->peekN<Titta::notification>(nSamp, side));
-                return;
-            }
+            plhs_[0] = mxTypes::readSamples<Titta, false>(stream, [&]<class T>() {
+                return instance->peekN<T>(nSamp, side);
+            });
+            return;
         }
         case Action::PeekTimeRange:
         {
@@ -923,28 +890,10 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
             // get optional input arguments
             const auto [timeStart, timeEnd] = args.timeRange(3);
 
-            switch (stream)
-            {
-            case Titta::Stream::Gaze:
-            case Titta::Stream::EyeOpenness:
-                plhs_[0] = mxTypes::ToMatlab(instance->peekTimeRange<Titta::gaze>(timeStart, timeEnd));
-                return;
-            case Titta::Stream::EyeImage:
-                plhs_[0] = mxTypes::ToMatlab(instance->peekTimeRange<Titta::eyeImage>(timeStart, timeEnd));
-                return;
-            case Titta::Stream::ExtSignal:
-                plhs_[0] = mxTypes::ToMatlab(instance->peekTimeRange<Titta::extSignal>(timeStart, timeEnd));
-                return;
-            case Titta::Stream::TimeSync:
-                plhs_[0] = mxTypes::ToMatlab(instance->peekTimeRange<Titta::timeSync>(timeStart, timeEnd));
-                return;
-            case Titta::Stream::Positioning:
-                throw "peekTimeRange: not supported for positioning stream.";
-                return;
-            case Titta::Stream::Notification:
-                plhs_[0] = mxTypes::notificationsToMatlab(instance->peekTimeRange<Titta::notification>(timeStart, timeEnd));
-                return;
-            }
+            plhs_[0] = mxTypes::readSamples<Titta, true>(stream, [&]<class T>() {
+                return instance->peekTimeRange<T>(timeStart, timeEnd);
+            });
+            return;
         }
         case Action::Clear:
         {

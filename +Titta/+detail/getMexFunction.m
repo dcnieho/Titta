@@ -8,7 +8,8 @@ if isempty(handles)
     defaults = zeros(2,2);
 end
 if nargin<3 || isempty(debugMode), debugMode = false; end
-build = 1+logical(debugMode);
+validateattributes(debugMode,{'logical'},{'scalar'})
+build = 1+debugMode;
 switch kind
     case 'SDK'
         api = 1;

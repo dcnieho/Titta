@@ -126,6 +126,7 @@ namespace TittaLSL
             {}
 
             lsl::stream_inlet               _lsl_inlet;
+            double                          _correction{};
             std::vector<DataType>           _buffer;
             mutex_type                      _mutex;
         };

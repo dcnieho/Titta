@@ -3,8 +3,7 @@ function map = gaussianMap(res,xy,w,sigma,step)
 % separable, so one matrix product sums a batch without a 3D image stack.
 width = res(1);
 height = res(2);
-map = zeros(height,width);
-if isempty(w), return; end
+if isempty(w), map = zeros(height,width); return; end
 if step>0
     % Deposit each point on four neighbouring grid nodes. Extend the grid
     % beyond the stimulus so edge fixations retain their Gaussian tails.
@@ -23,6 +22,7 @@ if step>0
         end
     end
     [y,x,w] = find(grid);
+    if isempty(w), map = zeros(height,width); return; end
     xy = ([x y]-1-pad)*step;
 end
 xPixels = (1:width)-.5;
@@ -31,7 +31,8 @@ for first=1:512:numel(w)
     k = first:min(first+511,numel(w));
     gx = exp(-.5*((xPixels-xy(k,1))/sigma(1)).^2);
     gy = exp(-.5*((yPixels-xy(k,2))/sigma(2)).^2);
-    map = map+gy.'*(gx.*w(k));
+    part = gy.'*(gx.*w(k));
+    if first==1, map = part; else, map = map+part; end
 end
 map = map/(2*pi*prod(sigma));
 end

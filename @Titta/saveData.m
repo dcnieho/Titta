@@ -25,6 +25,9 @@ function filename = saveData(data, filename, doAppendVersion, useV73)
     filename = Titta.getFileName(filename, doAppendVersion);
 
     % save
+    assert(~isfolder(filename),'Destination is a directory: %s',filename)
+    tmp = [tempname(fileparts(filename)) '.mat'];
+    cleanup = onCleanup(@() removeTemporaryFile(tmp));
     try
         if nargin<4 || isempty(useV73), useV73 = false; end
         % MAT v7 can silently skip a variable exceeding 2 GiB.
@@ -38,17 +41,25 @@ function filename = saveData(data, filename, doAppendVersion, useV73)
             end
         end
         if useV73
-            save(filename,'-struct','data','-v7.3');
+            save(tmp,'-struct','data','-v7.3');
+            saved = whos('-file',tmp);
         else
-            save(filename,'-struct','data');
+            save(tmp,'-struct','data');
             % whos reports in-memory size, which can differ from the size on disk.
             % If save omitted any fields despite the size check, retry with v7.3.
-            saved = whos('-file',filename);
+            saved = whos('-file',tmp);
             if ~all(ismember(fieldnames(data),{saved.name}))
-                save(filename,'-struct','data','-v7.3');
+                save(tmp,'-struct','data','-v7.3');
+                saved = whos('-file',tmp);
             end
         end
+        assert(all(ismember(fieldnames(data),{saved.name})),'Incomplete MAT-file.')
+        movefile(tmp,filename,'f');
     catch ME
         error('Titta: saveData: Error saving data:\n%s',ME.getReport('extended'))
     end
+end
+
+function removeTemporaryFile(file)
+if isfile(file), delete(file); end
 end

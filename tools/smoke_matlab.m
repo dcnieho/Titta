@@ -32,18 +32,18 @@ checkVersion(info,'Titta MATLAB',Titta.getVersion())
 checkVersion(info,'MATLAB SDK wrapper',Titta.SDK.getVersion())
 checkVersion(info,'MATLAB LSL wrapper',Titta.LSL.getVersion())
 assert(isequal(Titta.SDK.getAvailableSDKs(),[2 1]))
+label = regexp(info,'liblsl\s+([\d.]+)','tokens','once');
+expected = sscanf(label{1},'%d.%d.%d');
 for sdk = [2 1]
     tracker = Titta.SDK.EyeTracker(sdk);
     checkVersion(info,sprintf('Tobii Pro SDK v%d',sdk),tracker.SDKVersion)
     assert(strcmp(tracker.SDKVersion,Titta.LSL.getTobiiSDKVersion(sdk)))
     assert(isnumeric(tracker.systemTimestamp))
-    if ispc
-        assert(~strcmp(tracker.wrapperVersion,'unknown'))
-        lsl = Titta.detail.getMexFunction('LSL',sdk);
-        assert(~isempty(lsl('getWrapperVersion')))
-    end
+    assert(strcmp(tracker.wrapperVersion,Titta.SDK.getVersion()),'Stale SDK v%d MEX',sdk)
+    lsl = Titta.detail.getMexFunction('LSL',sdk);
+    assert(strcmp(lsl('getWrapperVersion'),Titta.LSL.getVersion()),'Stale LSL SDK v%d MEX',sdk)
+    assert(lsl('GetLSLVersion')==100*expected(1)+expected(2))
 end
-assert(Titta.LSL.getLSLVersion()>0)
 assert(~isempty(meta.class.fromName('Titta.ui.ETHead')))
 realTracker = Titta('Tobii Pro Spectrum');
 converted = realTracker.setDummyMode();

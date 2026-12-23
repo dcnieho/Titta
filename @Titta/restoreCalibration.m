@@ -18,7 +18,11 @@ function restoreCalibration(obj,wpnt,state,mode,controller,saved)
         cleanupStep(@() obj.buffer.setIncludeEyeOpennessInGaze(saved.mergeOpenness));
     end
     for idx = 1:numel(saved.streams)
+        if strcmp(saved.streams{idx},'eyeImage')
+        cleanupStep(@() obj.buffer.start('eyeImage',[],saved.asGif));
+    else
         cleanupStep(@() obj.buffer.start(saved.streams{idx}));
+    end
     end
     if all(ismember(wpnt,Screen('Windows')))
         cleanupStep(@() obj.resetScreen(wpnt,state));

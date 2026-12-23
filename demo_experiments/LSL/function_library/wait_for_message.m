@@ -1,4 +1,6 @@
-function out = wait_for_message(prefix, inlets, exit_key, is_json, verbose, callback)
+function out = wait_for_message(prefix, inlets, exit_key, is_json, verbose, callback, timeout)
+if nargin<7, timeout = 300; end
+start = GetSecs();
 if nargin<3
     exit_key = '';
 end
@@ -62,6 +64,7 @@ while true
         end
     end
     
+    checkWait(start,timeout,sprintf('%s from %s',prefix,strjoin(inlets(inlets_to_go,1),', ')));
     WaitSecs('YieldSecs',0.01);
     % A tribute to Windows: A useless call to GetMouse to trigger
     % Screen()'s Windows application event queue processing to avoid

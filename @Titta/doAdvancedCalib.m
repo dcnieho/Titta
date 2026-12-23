@@ -512,10 +512,11 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
 
                     % denote which eye
                     eyeStr = '';
-                    if ismember(out.attempt{whichAttempt}.eye,{'both','left'})
+                    snapshotEyes = Titta.eyeMask(out.attempt{whichAttempt}.eye);
+                    if snapshotEyes(1)
                         eyeStr = sprintf('<color=%s>L<color>',clr2hex(obj.settings.UI.advcal.menu.text.eyeColors{1}));
                     end
-                    if ismember(out.attempt{whichAttempt}.eye,{'both','right'})
+                    if snapshotEyes(2)
                         if strcmp(out.attempt{whichAttempt}.eye,'both')
                             eyeStr = [eyeStr '+']; %#ok<AGROW>
                         end
@@ -881,16 +882,17 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                     if isfield(out.attempt{kCal},'cal') && isfield(out.attempt{kCal}.cal{calAction},'computeResult')
                         myCal       = out.attempt{kCal}.cal{calAction}.computeResult;
                         pointIdxs   = getWhichCalibrationPoints(pointsP(:,1:2),myCal.points);
+                        attemptEyes = Titta.eyeMask(out.attempt{kCal}.eye);
                         for p=1:length(myCal.points)
                             point.left = [];
                             point.right= [];
                             % left eye
-                            if ismember(out.attempt{kCal}.eye,{'both','left'})
+                            if attemptEyes(1)
                                 qVal        = strcmp(myCal.points(p).samples.left.validity,'validAndUsed');
                                 point.left  = myCal.points(p).samples.left.position(:,qVal);
                             end
                             % right eye
-                            if ismember(out.attempt{kCal}.eye,{'both','right'})
+                            if attemptEyes(2)
                                 qVal        = strcmp(myCal.points(p).samples.right.validity,'validAndUsed');
                                 point.right = myCal.points(p).samples.right.position(:,qVal);
                             end
@@ -929,17 +931,18 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
 
                         % prep displaying
                         myVal = out.attempt{kCal}.val{valAction}.allPoints;
+                        attemptEyes = Titta.eyeMask(out.attempt{kCal}.eye);
                         for p=1:length(myVal.gazeData)
                             point.left = [];
                             point.right= [];
                             % left eye
-                            if ismember(out.attempt{kCal}.eye,{'both','left'})
+                            if attemptEyes(1)
                                 qVal        = myVal.gazeData(p). left.gazePoint.valid;
                                 qCanPlotVal = qCanPlotVal||any(qVal);
                                 point.left  = myVal.gazeData(p). left.gazePoint.onDisplayArea(:,qVal);
                             end
                             % right eye
-                            if ismember(out.attempt{kCal}.eye,{'both','right'})
+                            if attemptEyes(2)
                                 qVal        = myVal.gazeData(p).right.gazePoint.valid;
                                 qCanPlotVal = qCanPlotVal||any(qVal);
                                 point.right = myVal.gazeData(p).right.gazePoint.onDisplayArea(:,qVal);
@@ -1318,13 +1321,15 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                         qBreakOutOfDisplayLoop = true;
                     end
                     if out.flips(end)>=tick0v+obj.settings.advcal.val.collectDuration
-                        dat = Titta.validationWindow(obj.buffer,Titta.getTimeAsSystemTime(tick0v),obj.settings.advcal.val.collectDuration,obj.settings.freq);
-                        out.attempt{kCal}.val{valAction}.gazeData = dat;
-                        tick0v              = nan;
-                        qPointDone          = true;
-                        qUpdateLineDisplay  = true;
-                        pointsP(whichPoint,end) = 1;        % status: collected
-                        obj.sendMessage(sprintf('POINT COLLECTED %d (%.0f %.0f, in tracker space: %.3f %.3f)',whichPoint,pointsP(whichPoint,[3:4 1:2])));
+                        [dat,ready] = Titta.validationWindow(obj.buffer,Titta.getTimeAsSystemTime(tick0v),obj.settings.advcal.val.collectDuration,obj.settings.freq);
+                        if ready
+                            out.attempt{kCal}.val{valAction}.gazeData = dat;
+                            tick0v              = nan;
+                            qPointDone          = true;
+                            qUpdateLineDisplay  = true;
+                            pointsP(whichPoint,end) = 1;        % status: collected
+                            obj.sendMessage(sprintf('POINT COLLECTED %d (%.0f %.0f, in tracker space: %.3f %.3f)',whichPoint,pointsP(whichPoint,[3:4 1:2])));
+                        end
                     end
                 end
                 % if finished collecting, log, clean up, and if in

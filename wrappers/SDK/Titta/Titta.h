@@ -88,6 +88,7 @@ public:
     static std::vector<TobiiTypes::eyeTracker> findAllEyeTrackers();
     static TobiiTypes::eyeTracker getEyeTrackerFromAddress(std::string address_);
     // Global across trackers. getLog consumes by default. stopLogging leaves pending messages available.
+    static bool isLogging();
     static bool startLogging(std::optional<size_t> initialBufferSize_ = std::nullopt);
     static std::vector<Titta::allLogTypes> getLog(std::optional<bool> clearLog_ = std::nullopt);
     static bool stopLogging();
@@ -96,6 +97,10 @@ public:
     // getters
     TobiiTypes::eyeTracker getEyeTrackerInfo(std::optional<std::string> paramToRefresh_ = std::nullopt);
     TobiiResearchDisplayArea getDisplayArea() const;
+#if TOBII_SDK_MAJOR_VERSION == 1
+    TobiiResearchTrackBox getTrackBox() const;
+#endif
+    bool eyeImagesAsGif();
     // setters. NB: these trigger a refresh of eye tracker info
     void setDeviceName(std::string deviceName_);
     void setFrequency(float frequency_);

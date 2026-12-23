@@ -2,6 +2,7 @@ function guard = calibrationGuard(obj,wpnt,state,mode,controller)
     streams = {'gaze','eyeOpenness','eyeImage','externalSignal','timeSync','positioning'};
     active = cellfun(@(s) obj.buffer.hasStream(s) && obj.buffer.isRecording(s),streams);
     saved.streams = streams(active);
+    saved.asGif = any(strcmp(saved.streams,'eyeImage')) && obj.buffer.eyeImagesAsGif();
     saved.frequency = obj.frequency;
     saved.trackingMode = obj.trackingMode;
     saved.settings = obj.settings;

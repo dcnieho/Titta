@@ -63,7 +63,7 @@ Metadata includes `device_time_stamp`, `system_time_stamp`, `camera_id`, `region
 
 For example, `/calibration/1/attempt/1/val/2` holds the second validation in the first attempt of the first session. Follow indexed children numerically. Calibration histories retain standard and advanced records, including failed attempts, raw samples, point timings, binary calibration data and associated streams where present.
 
-`/validation_summary` has one row per eye per completed validation. Columns are `session`, `type`, `attempt`, `calibration`, `validation`, `selected`, `skipped`, `discarded`, `eye`, `timestamp`, `points`, `accuracy`, `offset_x`, `offset_y`, `rms`, `std` and `data_loss`. Angles are degrees and data loss is a fraction. The summary uses the original session indices. `selected` identifies the final usable validation for the chosen calibration. A full history can include attempts with no summary rows.
+`/validation_summary` has one row per eye per completed validation. Columns are `session`, `type`, `attempt`, `calibration`, `validation`, `selected`, `skipped`, `discarded`, `eye`, `timestamp`, `points`, `accuracy`, `offset_x`, `offset_y`, `rms`, `std` and `data_loss`. Angles are degrees and data loss is a percentage. The summary uses the original session indices. `selected` identifies the final usable validation for the chosen calibration. A full history can include attempts with no summary rows.
 
 ## Representation for independent writers
 

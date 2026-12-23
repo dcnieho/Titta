@@ -261,19 +261,6 @@ try
         EThndl.buffer.stop('eyeImage');
     end
     EThndl.buffer.stop('gaze');
-    TalkToProLabInstance.stopRecording();
-    
-    % upload media and send stimulus events for second trial
-    % NB: fixation point we have already uploaded, so no need to do it again
-    konijnBlurMediaID = TalkToProLabInstance.findMedia('konijntjes_blur');
-    if isempty(konijnBlurMediaID)
-        stimFName = fullfile(rabbits(2).fInfo.folder,rabbits(2).fInfo.name);
-        konijnBlurMediaID = TalkToProLabInstance.uploadMedia(stimFName,'konijntjes_blur');
-    end
-    % send events
-    TalkToProLabInstance.sendStimulusEvent(fixMediaID,[],startT);
-    TalkToProLabInstance.sendStimulusEvent(konijnBlurMediaID,rabbits(2).scrRect,imgT,endT,bgClr);
-    
     % save data to mat file, adding info about the experiment
     dat = EThndl.collectSessionData();
     dat.expt.resolution = winRect(3:4);
@@ -287,6 +274,19 @@ try
     % All gaze data columns and messages can be dumped to tsv files using:
     % EThndl.saveGazeDataToTSV(dat, fullfile(cd,'t'), true);
     
+    TalkToProLabInstance.stopRecording();
+
+    % upload media and send stimulus events for second trial
+    % NB: fixation point we have already uploaded, so no need to do it again
+    konijnBlurMediaID = TalkToProLabInstance.findMedia('konijntjes_blur');
+    if isempty(konijnBlurMediaID)
+        stimFName = fullfile(rabbits(2).fInfo.folder,rabbits(2).fInfo.name);
+        konijnBlurMediaID = TalkToProLabInstance.uploadMedia(stimFName,'konijntjes_blur');
+    end
+    % send events
+    TalkToProLabInstance.sendStimulusEvent(fixMediaID,[],startT);
+    TalkToProLabInstance.sendStimulusEvent(konijnBlurMediaID,rabbits(2).scrRect,imgT,endT,bgClr);
+
     % finalize recording in Pro Lab (NB: must go into lab and confirm)
     TalkToProLabInstance.finalizeRecording();
     

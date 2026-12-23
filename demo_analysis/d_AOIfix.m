@@ -79,7 +79,8 @@ for p=1:nfiles
     assert(nnz(qAOI)<=1,'Duplicate AOI list for %s',what{1})
     
     % throw out fixations that onset before first stimulus shown
-    originalIDs = find(dat.fix.startT>0);
+    % Count fixations starting at or after onset, excluding baseline carryover.
+    originalIDs = find(dat.fix.startT>=0);
     masks = [];
     if any(qAOI)
         masks = AOI(qAOI).AOIs;

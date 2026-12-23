@@ -11,12 +11,15 @@ function sendCustomEvent(this,timestamp,eventType,value)
     if isempty(timestamp)
         timestamp = GetSecs();
     end
-    timestamp = Titta.getTimeAsSystemTime(timestamp);   % convert timestamp for PTB time to Tobii system time
-    request.event_type= eventType;
+    timestamp = this.localBoundary(timestamp);   % convert timestamp for PTB time to Tobii system time
+    eventType = Titta.utils.ensureStringIsChar(eventType);
+    assert(ischar(eventType) && isrow(eventType) && ~isempty(regexp(eventType,'^[a-zA-Z0-9_ ]+$','once')), ...
+        'Event type may only contain letters, numbers, underscores and spaces.')
+    request.event_type = eventType;
     if nargin>3 && ~isempty(value)
         value = regexprep(value,'[\n\r]','||'); % can't contain newlines/linefeeds
         value = regexprep(value,'\t','    ');   % can't contain tabs
-        request.value = value;
+        request.value = regexprep(value,'[\x00-\x1F\x7F]','');
     end
 
     % send

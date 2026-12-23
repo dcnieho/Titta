@@ -144,9 +144,9 @@ classdef Sender < Titta.LSL.detail.Base
                 error('TittaLSL::Sender::create: provide stream argument. \nSupported streams are: %s.',this.GetAllStreamsString());
             end
             if nargin>3 && ~isempty(asGif)
-                success = this.cppmethod('create',Titta.utils.ensureStringIsChar(stream),logical(doStartSending),logical(asGif));
+                success = this.cppmethod('create',Titta.utils.ensureStringIsChar(stream),doStartSending,asGif);
             elseif nargin>2 && ~isempty(doStartSending)
-                success = this.cppmethod('create',Titta.utils.ensureStringIsChar(stream),logical(doStartSending));
+                success = this.cppmethod('create',Titta.utils.ensureStringIsChar(stream),doStartSending);
             else
                 success = this.cppmethod('create',Titta.utils.ensureStringIsChar(stream));
             end

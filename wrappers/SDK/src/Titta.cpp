@@ -1,5 +1,6 @@
 #include "Titta/Titta.h"
 #include "Titta/sample_buffer.h"
+#include "Titta/buffer_defaults.h"
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -23,6 +24,7 @@ namespace
     // default argument values
     namespace defaults
     {
+        using namespace titta_buffer::defaults;
         constexpr bool                  doErrorWhenCheckCallMode  = false;
         constexpr bool                  forceExitCalibrationMode  = false;
 
@@ -31,26 +33,7 @@ namespace
         constexpr size_t                eyeImageBufSize           = 2<<11;        // about seven minutes at 2*5Hz
         constexpr bool                  eyeImageAsGIF             = false;
 
-        constexpr size_t                extSignalBufSize          = 2<<9;
-
-        constexpr size_t                timeSyncBufSize           = 2<<9;
-
-        constexpr size_t                positioningBufSize        = 2<<11;
-
         constexpr size_t                notificationBufSize       = 2<<6;
-
-        constexpr int64_t               clearTimeRangeStart       = 0;
-        constexpr int64_t               clearTimeRangeEnd         = std::numeric_limits<int64_t>::max();
-
-        constexpr bool                  stopBufferEmpties         = false;
-        constexpr Titta::BufferSide     consumeSide               = Titta::BufferSide::Start;
-        constexpr size_t                consumeNSamp              = -1;           // this overflows on purpose, consume all samples is default
-        constexpr int64_t               consumeTimeRangeStart     = 0;
-        constexpr int64_t               consumeTimeRangeEnd       = std::numeric_limits<int64_t>::max();
-        constexpr Titta::BufferSide     peekSide                  = Titta::BufferSide::End;
-        constexpr size_t                peekNSamp                 = 1;
-        constexpr int64_t               peekTimeRangeStart        = 0;
-        constexpr int64_t               peekTimeRangeEnd          = std::numeric_limits<int64_t>::max();
 
         constexpr size_t                logBufSize                = 2<<8;
         constexpr bool                  logBufClear               = true;
@@ -287,11 +270,12 @@ std::vector<TobiiTypes::eyeTracker> Titta::findAllEyeTrackers()
     const TobiiResearchStatus status = tobii_research_find_all_eyetrackers(&tobiiTrackers);
     if (status != TOBII_RESEARCH_STATUS_OK)
         ErrorExit("Titta::cpp: Cannot get eye trackers", status);
+    const std::unique_ptr<TobiiResearchEyeTrackers, decltype(&tobii_research_free_eyetrackers)>
+        owner(tobiiTrackers, tobii_research_free_eyetrackers);
     std::vector<TobiiTypes::eyeTracker> eyeTrackers;
-
-    eyeTrackers.insert(eyeTrackers.end(), &tobiiTrackers->eyetrackers[0], &tobiiTrackers->eyetrackers[tobiiTrackers->count]);   // yes, pointer to one past last element
-    tobii_research_free_eyetrackers(tobiiTrackers);
-
+    eyeTrackers.reserve(owner->count);
+    for (size_t i = 0; i < owner->count; ++i)
+        eyeTrackers.emplace_back(owner->eyetrackers[i]);
     return eyeTrackers;
 }
 TobiiTypes::eyeTracker Titta::getEyeTrackerFromAddress(std::string address_)
@@ -304,6 +288,18 @@ TobiiTypes::eyeTracker Titta::getEyeTrackerFromAddress(std::string address_)
 }
 
 // logging static functions
+bool Titta::isLogging()
+{
+    std::lock_guard control(loggingControl);
+    return _isLogging;
+}
+
+bool Titta::eyeImagesAsGif()
+{
+    std::lock_guard control(_streamControl);
+    return _recordingEyeImages && _eyeImIsGif;
+}
+
 bool Titta::startLogging(std::optional<size_t> initialBufferSize_)
 {
     std::lock_guard control(loggingControl);
@@ -434,6 +430,16 @@ TobiiResearchDisplayArea Titta::getDisplayArea() const
         ErrorExit("Titta::cpp: Cannot get eye tracker display area", status);
     return display_area;
 }
+#if TOBII_SDK_MAJOR_VERSION == 1
+TobiiResearchTrackBox Titta::getTrackBox() const
+{
+    TobiiResearchTrackBox box{};
+    const auto status = tobii_research_get_track_box(_eyeTracker.et, &box);
+    if (status != TOBII_RESEARCH_STATUS_OK)
+        ErrorExit("Titta::cpp: Cannot get eye tracker track box", status);
+    return box;
+}
+#endif
 // setters
 void Titta::setDeviceName(std::string deviceName_)
 {
@@ -451,7 +457,7 @@ void Titta::setFrequency(const float frequency_)
         ErrorExit("Titta::cpp: Cannot set eye tracker frequency", status);
 
     // refresh eye tracker info to get updated frequency
-    _eyeTracker.refreshInfo("frequency");
+    _eyeTracker.refreshInfo();
 }
 void Titta::setTrackingMode(std::string trackingMode_)
 {
@@ -460,7 +466,7 @@ void Titta::setTrackingMode(std::string trackingMode_)
         ErrorExit("Titta::cpp: Cannot set eye tracker tracking mode", status);
 
     // refresh eye tracker info to get updated tracking mode
-    _eyeTracker.refreshInfo("trackingMode");
+    _eyeTracker.refreshInfo();
 }
 void Titta::setDisplayArea(const TobiiResearchDisplayArea& displayArea_)
 {
@@ -634,6 +640,10 @@ bool Titta::enterCalibrationMode(const bool doMonocular_)
     }
     _calibrationError.check();
 
+    // The previous worker has joined. No work or result from a cancelled
+    // session should be interpreted as belonging to this one.
+    while (_calibrationWorkQueue.pop()) {}
+    while (_calibrationWorkResultQueue.pop()) {}
     _calibrationIsMonocular = doMonocular_;
 
     // start new calibration worker
@@ -753,6 +763,7 @@ TobiiTypes::CalibrationState Titta::calibrationGetStatus()
 }
 std::optional<TobiiTypes::CalibrationWorkResult> Titta::calibrationRetrieveResult(bool makeStatusString_ /*= false*/)
 {
+    std::lock_guard control(_calibrationControl);
     _calibrationError.check();
     TobiiTypes::CalibrationWorkResult out;
     if (_calibrationWorkResultQueue.try_dequeue(out))

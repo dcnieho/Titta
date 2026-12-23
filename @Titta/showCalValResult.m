@@ -27,8 +27,7 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
     end
     qHasCal                 = ~isempty(cal{selection}.cal.result);
     qHasMultipleValidCals   = ~isempty(iValidCals) && ~isscalar(iValidCals);
-    iVal                    = find(cellfun(@(x) x.status, cal{selection}.val)==1,1,'last');
-    qHasValData             = isfield(cal{selection}.val{iVal},'pointPos') && isfield(cal{selection}.val{iVal},'dataLoss') && any(cal{selection}.val{iVal}.dataLoss<1);
+    [iVal,qHasValData,selectedEyes] = validationInfo(cal{selection});
     qHasTrackerSpacePos     = ~isempty(obj.settings.cal.pointPosTrackerSpace);
 
     % setup text for buttons
@@ -116,7 +115,7 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
         for c=nElem:-1:1
             % find the active/last valid validation for this
             % calibration
-            aVal = find(cellfun(@(x) x.status, cal{iValidCals(c)}.val)==1,1,'last');
+            aVal = Titta.latestValidation(cal{iValidCals(c)});
             if isfield(cal{iValidCals(c)}.val{aVal},'acc1D')
                 str = sprintf('(%d): %s',c,getValidationMenuText(cal{iValidCals(c)}.eye, obj.settings.UI.val.menu.text.eyeColors, cal{iValidCals(c)}.val{aVal}));
             else
@@ -222,8 +221,7 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
                         selection           = newSelection;
                         qAwaitingCalChange  = false;
                         qHasCal             = ~isempty(cal{selection}.cal.result);
-                        iVal                = find(cellfun(@(x) x.status, cal{selection}.val)==1,1,'last');
-                        qHasValData         = isfield(cal{selection}.val{iVal},'pointPos') && isfield(cal{selection}.val{iVal},'dataLoss') && any(cal{selection}.val{iVal}.dataLoss<1);
+                        [iVal,qHasValData,selectedEyes] = validationInfo(cal{selection});
                         if ~qHasCal && qShowCal
                             qShowCal            = false;
                             % toggle selection menu to trigger updating of
@@ -257,7 +255,7 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
                     % for simpler logic
                     Screen('TextFont', wpnt(end), obj.settings.UI.val.avg.text.font, obj.settings.UI.val.avg.text.style);
                     Screen('TextSize', wpnt(end), obj.settings.UI.val.avg.text.size);
-                    if isfield(cal{selection}.val{iVal},'acc1D')
+                    if ~isempty(iVal) && isfield(cal{selection}.val{iVal},'acc1D')
                         valText = getAverageDataQualityText(cal{selection}.eye, obj.settings.UI.val.avg.text.eyeColors, cal{selection}.val{iVal});
                     else
                         valText = sprintf('no validation was performed');
@@ -380,12 +378,12 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
                     myCal = cal{selection}.cal.result;
                     bpos = calValPos(p,:).';
                     % left eye
-                    if ismember(cal{selection}.eye,{'both','left'})
+                    if selectedEyes(1)
                         qVal = strcmp(myCal.points(p).samples.left.validity,'validAndUsed');
                         lEpos= myCal.points(p).samples.left.position(:,qVal);
                     end
                     % right eye
-                    if ismember(cal{selection}.eye,{'both','right'})
+                    if selectedEyes(2)
                         qVal = strcmp(myCal.points(p).samples.right.validity,'validAndUsed');
                         rEpos= myCal.points(p).samples.right.position(:,qVal);
                     end
@@ -393,17 +391,17 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
                     myVal = cal{selection}.val{iVal};
                     bpos = calValPos(p,:).';
                     % left eye
-                    if ismember(cal{selection}.eye,{'both','left'})
+                    if selectedEyes(1)
                         qVal = myVal.gazeData(p). left.gazePoint.valid;
                         lEpos= myVal.gazeData(p). left.gazePoint.onDisplayArea(:,qVal);
                     end
                     % right eye
-                    if ismember(cal{selection}.eye,{'both','right'})
+                    if selectedEyes(2)
                         qVal = myVal.gazeData(p).right.gazePoint.valid;
                         rEpos= myVal.gazeData(p).right.gazePoint.onDisplayArea(:,qVal);
                     end
                 end
-                if ismember(cal{selection}.eye,{'both','left'}) && ~isempty(lEpos)
+                if selectedEyes(1) && ~isempty(lEpos)
                     if qHasTrackerSpacePos && ~qShowInTrackerSpace
                         % make data relative to point in screen space
                         lEpos = bsxfun(@plus,bsxfun(@minus,lEpos,pointPos(p,4:5).'),pointPos(p,2:3).');
@@ -411,7 +409,7 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
                     lEpos = bsxfun(@plus,bsxfun(@times,lEpos,obj.scrInfo.resolution{1}.')*obj.scrInfo.sFac,obj.scrInfo.offset.');
                     Screen('DrawLines',wpnt(end),reshape([repmat(bpos,1,size(lEpos,2)); lEpos],2,[]),1,eyeClrs{1},[],2);
                 end
-                if ismember(cal{selection}.eye,{'both','right'}) && ~isempty(rEpos)
+                if selectedEyes(2) && ~isempty(rEpos)
                     if qHasTrackerSpacePos && ~qShowInTrackerSpace
                         % make data relative to point in screen space
                         rEpos = bsxfun(@plus,bsxfun(@minus,rEpos,pointPos(p,4:5).'),pointPos(p,2:3).');
@@ -483,13 +481,13 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
                 if ~isempty(eyeData.systemTimeStamp)
                     lE = eyeData. left.gazePoint.onDisplayArea(:,end).*obj.scrInfo.resolution{1}.';
                     rE = eyeData.right.gazePoint.onDisplayArea(:,end).*obj.scrInfo.resolution{1}.';
-                    if ismember(cal{selection}.eye,{'both','left'})  && eyeData. left.gazePoint.valid(end)
+                    if selectedEyes(1)  && eyeData. left.gazePoint.valid(end)
                         Screen('gluDisk', wpnt(end),onlineGazeClr{1,end}, lE(1)*obj.scrInfo.sFac+obj.scrInfo.offset(1), lE(2)*obj.scrInfo.sFac+obj.scrInfo.offset(2), 10);
                         if qHasOperatorScreen && qShowGazeToAll
                             Screen('gluDisk', wpnt(1),onlineGazeClr{1,1}, lE(1), lE(2), 10);
                         end
                     end
-                    if ismember(cal{selection}.eye,{'both','right'}) && eyeData.right.gazePoint.valid(end)
+                    if selectedEyes(2) && eyeData.right.gazePoint.valid(end)
                         Screen('gluDisk', wpnt(end),onlineGazeClr{2,end}, rE(1)*obj.scrInfo.sFac+obj.scrInfo.offset(1), rE(2)*obj.scrInfo.sFac+obj.scrInfo.offset(2), 10);
                         if qHasOperatorScreen && qShowGazeToAll
                             Screen('gluDisk', wpnt(1),onlineGazeClr{2,1}, rE(1), rE(2), 10);
@@ -704,4 +702,10 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
         obj.buffer.clearTimeRange('gaze',gazeStartT);
     end
     HideCursor;
+end
+
+function [idx,hasData,eyes] = validationInfo(attempt)
+[idx,val] = Titta.latestValidation(attempt);
+hasData = isfield(val,'pointPos') && isfield(val,'dataLoss') && any(val.dataLoss<100);
+eyes = Titta.eyeMask(attempt.eye);
 end

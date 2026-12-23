@@ -9,6 +9,10 @@ for k=1:numel(files)
     s = loadRecording(fullfile(files(k).folder,files(k).name),fields{:});
     [times,names] = parseMsgs(s.messages);
     info = [s.expt.stim.fInfo];
+    if needSamples
+        g = s.data.gaze;
+        ordered = issorted(g.systemTimeStamp);
+    end
     for r=1:numel(names)
         t.subject = subject;
         t.id = sprintf('%s_R%03d',subject,r);
@@ -37,10 +41,13 @@ for k=1:numel(files)
         end
         t.samples = zeros(0,5);
         if needSamples
-            g = s.data.gaze;
             first = times.start(r);
             if includeBaseline, first = times.fix(r); end
-            sel = g.systemTimeStamp>=first & g.systemTimeStamp<times.end(r);
+            if ordered
+                sel = lowerBound(g.systemTimeStamp,first):lowerBound(g.systemTimeStamp,times.end(r))-1;
+            else
+                sel = g.systemTimeStamp>=first & g.systemTimeStamp<times.end(r);
+            end
             stamp = double(g.systemTimeStamp(sel)-times.start(r))/1000;
             t.samples = nan(numel(stamp),5);
             t.samples(:,1) = stamp(:);
@@ -58,4 +65,14 @@ for k=1:numel(files)
     end
 end
 assert(~isempty(trials),'No trials found in %s',fullfile(root,'data','mat'))
+end
+
+function lo = lowerBound(stamps,t)
+% First index at or after t, or one past the end.
+lo = 1;
+hi = numel(stamps)+1;
+while lo<hi
+    mid = floor((lo+hi)/2);
+    if stamps(mid)<t, lo = mid+1; else, hi = mid; end
+end
 end

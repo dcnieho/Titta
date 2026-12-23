@@ -117,7 +117,7 @@ namespace mxTypes
 }
 #include "cpp_mex_helpers/mex_type_utils.h"
 #include "TittaMex/mex_eye_images.h"
-#include "TittaMex/mex_notifications.h"
+#include "TittaMex/mex_dispatch.h"
 
 namespace {
     enum class ExportedType
@@ -332,7 +332,7 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
             // check that assumption is valid (we didn't change the handle type)
             static_assert(std::is_same_v<handle_type, uint32_t>);
 
-            if (nrhs_ < 2 || !mxIsScalar(prhs_[1]) || !mxIsUint32(prhs_[1]))
+            if (nrhs_ < 2 || !mxIsScalar(prhs_[1]) || !mxIsUint32(prhs_[1]) || mxIsComplex(prhs_[1]) || mxIsSparse(prhs_[1]))
                 throw "Specify an instance with an integer (uint32) handle.";
             auto handle = *static_cast<handle_type*>(mxGetData(prhs_[1]));
             instIt = checkHandle(instanceTable, handle);
@@ -592,27 +592,9 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 const auto nSamp = args.optional<size_t>(2);
                                 const auto side = args.optional<Titta::BufferSide>(3);
 
-                                switch (receiverInstance->getType())
-                                {
-                                case Titta::Stream::Gaze:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeN<TittaLSL::Receiver::gaze>(nSamp, side));
-                                    return;
-                                case Titta::Stream::Notification:
-                                    plhs_[0] = mxTypes::notificationsToMatlab(receiverInstance->consumeN<TittaLSL::Receiver::notification>(nSamp, side));
-                                    return;
-                                case Titta::Stream::EyeImage:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeN<TittaLSL::Receiver::eyeImage>(nSamp, side));
-                                    return;
-                                case Titta::Stream::ExtSignal:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeN<TittaLSL::Receiver::extSignal>(nSamp, side));
-                                    return;
-                                case Titta::Stream::TimeSync:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeN<TittaLSL::Receiver::timeSync>(nSamp, side));
-                                    return;
-                                case Titta::Stream::Positioning:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeN<TittaLSL::Receiver::positioning>(nSamp, side));
-                                    return;
-                                }
+                                plhs_[0] = mxTypes::readSamples<TittaLSL::Receiver, false>(receiverInstance->getType(), [&]<class T>() {
+                                    return receiverInstance->consumeN<T>(nSamp, side);
+                                });
                                 return;
                             }
                             case Action::ConsumeTimeRange:
@@ -621,27 +603,9 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 const auto [timeStart, timeEnd] = args.timeRange(2);
                                 const auto timeIsLocalTime = args.optional<bool>(4);
 
-                                switch (receiverInstance->getType())
-                                {
-                                case Titta::Stream::Gaze:
-                                case Titta::Stream::EyeOpenness:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeTimeRange<TittaLSL::Receiver::gaze>(timeStart, timeEnd, timeIsLocalTime));
-                                    return;
-                                case Titta::Stream::Notification:
-                                    plhs_[0] = mxTypes::notificationsToMatlab(receiverInstance->consumeTimeRange<TittaLSL::Receiver::notification>(timeStart, timeEnd, timeIsLocalTime));
-                                    return;
-                                case Titta::Stream::EyeImage:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeTimeRange<TittaLSL::Receiver::eyeImage>(timeStart, timeEnd, timeIsLocalTime));
-                                    return;
-                                case Titta::Stream::ExtSignal:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeTimeRange<TittaLSL::Receiver::extSignal>(timeStart, timeEnd, timeIsLocalTime));
-                                    return;
-                                case Titta::Stream::TimeSync:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->consumeTimeRange<TittaLSL::Receiver::timeSync>(timeStart, timeEnd, timeIsLocalTime));
-                                    return;
-                                case Titta::Stream::Positioning:
-                                    throw "consumeTimeRange: not supported for positioning stream.";
-                                }
+                                plhs_[0] = mxTypes::readSamples<TittaLSL::Receiver, true>(receiverInstance->getType(), [&]<class T>() {
+                                    return receiverInstance->consumeTimeRange<T>(timeStart, timeEnd, timeIsLocalTime);
+                                });
                                 return;
                             }
                             case Action::PeekN:
@@ -650,28 +614,9 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 const auto nSamp = args.optional<size_t>(2);
                                 const auto side = args.optional<Titta::BufferSide>(3);
 
-                                switch (receiverInstance->getType())
-                                {
-                                case Titta::Stream::Gaze:
-                                case Titta::Stream::EyeOpenness:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekN<TittaLSL::Receiver::gaze>(nSamp, side));
-                                    return;
-                                case Titta::Stream::Notification:
-                                    plhs_[0] = mxTypes::notificationsToMatlab(receiverInstance->peekN<TittaLSL::Receiver::notification>(nSamp, side));
-                                    return;
-                                case Titta::Stream::EyeImage:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekN<TittaLSL::Receiver::eyeImage>(nSamp, side));
-                                    return;
-                                case Titta::Stream::ExtSignal:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekN<TittaLSL::Receiver::extSignal>(nSamp, side));
-                                    return;
-                                case Titta::Stream::TimeSync:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekN<TittaLSL::Receiver::timeSync>(nSamp, side));
-                                    return;
-                                case Titta::Stream::Positioning:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekN<TittaLSL::Receiver::positioning>(nSamp, side));
-                                    return;
-                                }
+                                plhs_[0] = mxTypes::readSamples<TittaLSL::Receiver, false>(receiverInstance->getType(), [&]<class T>() {
+                                    return receiverInstance->peekN<T>(nSamp, side);
+                                });
                                 return;
                             }
                             case Action::PeekTimeRange:
@@ -680,27 +625,9 @@ void mexFunction(int nlhs_, mxArray *plhs_[], int nrhs_, const mxArray *prhs_[])
                                 const auto [timeStart, timeEnd] = args.timeRange(2);
                                 const auto timeIsLocalTime = args.optional<bool>(4);
 
-                                switch (receiverInstance->getType())
-                                {
-                                case Titta::Stream::Gaze:
-                                case Titta::Stream::EyeOpenness:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekTimeRange<TittaLSL::Receiver::gaze>(timeStart, timeEnd, timeIsLocalTime));
-                                    return;
-                                case Titta::Stream::Notification:
-                                    plhs_[0] = mxTypes::notificationsToMatlab(receiverInstance->peekTimeRange<TittaLSL::Receiver::notification>(timeStart, timeEnd, timeIsLocalTime));
-                                    return;
-                                case Titta::Stream::EyeImage:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekTimeRange<TittaLSL::Receiver::eyeImage>(timeStart, timeEnd, timeIsLocalTime));
-                                    return;
-                                case Titta::Stream::ExtSignal:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekTimeRange<TittaLSL::Receiver::extSignal>(timeStart, timeEnd, timeIsLocalTime));
-                                    return;
-                                case Titta::Stream::TimeSync:
-                                    plhs_[0] = mxTypes::ToMatlab(receiverInstance->peekTimeRange<TittaLSL::Receiver::timeSync>(timeStart, timeEnd, timeIsLocalTime));
-                                    return;
-                                case Titta::Stream::Positioning:
-                                    throw "peekTimeRange: not supported for positioning stream.";
-                                }
+                                plhs_[0] = mxTypes::readSamples<TittaLSL::Receiver, true>(receiverInstance->getType(), [&]<class T>() {
+                                    return receiverInstance->peekTimeRange<T>(timeStart, timeEnd, timeIsLocalTime);
+                                });
                                 return;
                             }
                             case Action::Clear:

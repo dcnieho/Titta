@@ -58,10 +58,8 @@ function message = getValidationQualityMessage(cal,selectedCal)
         switch type
             case 'standard'
                 % find last valid validation
-                if ~isfield(cal,'val'), message = 'CALIBRATION: validation not available'; return; end
-                iVal= find(cellfun(@(x) x.status, cal.val)==1,1,'last');
+                [iVal,val] = Titta.latestValidation(cal);
                 if isempty(iVal), message = 'CALIBRATION: validation not available'; return; end
-                val = cal.val{iVal};
                 if isfield(val,'quality')
                     str = sprintf('%d Data Quality (computed from validation %d)',selectedCal,iVal);
                 else
@@ -70,20 +68,7 @@ function message = getValidationQualityMessage(cal,selectedCal)
             case 'advanced'
                 % find the active/last valid validation for this
                 % calibration, if any
-                idx = [];
-                if isfield(cal,'val')
-                    whichCals = cellfun(@(x) x.whichCal, cal.val);
-                    idx     = find(whichCals==selectedCal(2),1,'last');
-                end
-                if isempty(idx)
-                    val = [];
-                else
-                    if isfield(cal.val{idx},'allPoints')    % this field not existing can occur in advanced calibration if collecting and then discarding all validation data
-                        val = cal.val{idx}.allPoints;
-                    else
-                        val = [];
-                    end
-                end
+                [idx,val] = Titta.latestValidation(cal,selectedCal(2));
                 if isempty(val)
                     str = sprintf('%d Data Quality',selectedCal(1));
                 else
@@ -100,10 +85,10 @@ function message = getValidationQualityMessage(cal,selectedCal)
             dat = cell(7,nPoint+1);
             for k=1:nPoint
                 valq = val.quality(k).(eyes{e});
-                dat(:,k) = {sprintf('%d @ (%.0f,%.0f)',k,val.pointPos(k,2:3)),valq.acc1D,valq.acc2D(1),valq.acc2D(2),valq.STD1D,valq.RMS1D,valq.dataLoss*100};
+                dat(:,k) = {sprintf('%d @ (%.0f,%.0f)',k,val.pointPos(k,2:3)),valq.acc1D,valq.acc2D(1),valq.acc2D(2),valq.STD1D,valq.RMS1D,valq.dataLoss};
             end
             % also get average
-            dat(:,end) = {'   average   ',val.acc1D(e),val.acc2D(1,e),val.acc2D(2,e),val.STD1D(e),val.RMS1D(e),val.dataLoss(e)*100};
+            dat(:,end) = {'   average   ',val.acc1D(e),val.acc2D(1,e),val.acc2D(2,e),val.STD1D(e),val.RMS1D(e),val.dataLoss(e)};
             msg{e} = sprintf('%s eye:\n%s',eyes{e},sprintf('%s\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f\t%.1f\n',dat{:}));
         end
         msg = [msg{:}]; msg(end) = [];

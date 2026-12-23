@@ -95,7 +95,7 @@ try
     Screen('Preference', 'TextRenderer', 1);
     KbName('UnifyKeyNames');    % for correct operation of the setup/calibration interface, calling this is required
 
-    vids = FileFromFolder(videoFolder, [], videoExt);
+    vids = dir(fullfile(videoFolder,['*.' videoExt]));
     vids = arrayfun(@(x) fullfile(x.folder,x.name), vids, 'uni', false);
     vp = Titta.ui.VideoPlayer(wpnt,vids,1);
     calViz.setVideoPlayer(vp);

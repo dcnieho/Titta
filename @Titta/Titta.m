@@ -308,7 +308,7 @@ classdef Titta < handle
     % helpers
     methods (Static, Hidden)
         notAllowed = getDisAllowedOptions()
-        gaze = validationWindow(buffer,startTime,duration,hz)
+        [gaze,ready] = validationWindow(buffer,startTime,duration,hz)
         [samples,reset] = latestEyeImages(image)
     end
 
@@ -324,6 +324,8 @@ classdef Titta < handle
         % Gaze and validation
         [pos,left,right] = gazePixels(gaze,resolution,eyes,method,minFraction)
         out = validationQuality(offsets,invalid,timestamps,expected,hz)
+        eyes = eyeMask(mode)
+        [idx,val] = latestValidation(attempt,whichCal)
         summary = getValidationSummary(history)
         message = getValidationQualityMessage(cal,selectedCal)
 

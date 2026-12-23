@@ -25,7 +25,8 @@ classdef DummyEyeTracker < Titta.SDK.EyeTracker
 
     methods
         % Use the name of your MEX file here
-        function this = DummyEyeTracker(version,~)
+        function this = DummyEyeTracker(version,debugMode)
+            if nargin>=2 && ~isempty(debugMode), validateattributes(debugMode,{'logical'},{'scalar'}); end
             % construct default base class, none of its properties are
             % relevant when in dummy mode
             if nargin<1, version = []; end
@@ -64,7 +65,7 @@ classdef DummyEyeTracker < Titta.SDK.EyeTracker
                 % filter out those methods that we on purpose do not define
                 % in this subclass, as the superclass methods work fine
                 % (call static functions in the mex)
-                qNotOverridden = ~ismember({superMethods.Name},{thisMethods.Name}) & ~ismember({superMethods.Name},{'findAllEyeTrackers','getEyeTrackerFromAddress','startLogging','getLog','stopLogging','getAllBufferSidesString','getAllStreamsString'});
+                qNotOverridden = ~ismember({superMethods.Name},{thisMethods.Name}) & ~ismember({superMethods.Name},{'findAllEyeTrackers','getEyeTrackerFromAddress','startLogging','isLogging','getLog','stopLogging','getAllBufferSidesString','getAllStreamsString'});
                 if any(qNotOverridden)
                     fprintf('methods from %s not overridden in %s:\n',superInfo.Name,thisInfo.Name);
                     fprintf('  %s\n',superMethods(qNotOverridden).Name);
@@ -118,6 +119,12 @@ classdef DummyEyeTracker < Titta.SDK.EyeTracker
             eyeTracker = struct('model','Dummy','SDKVersion',this.SDKVersion,'SDKMajorVersion',this.SDKMajorVersion,...
                 'frequency',this.frequency,'capabilities',{{'CanDoMonocularCalibration'}});
         end
+        function asGif = eyeImagesAsGif(~)
+            asGif = false;
+        end
+        function box = getTrackBox(~)
+            box = [];
+        end
         function displayArea = getDisplayArea(~)
             displayArea = [];
         end
@@ -132,14 +139,17 @@ classdef DummyEyeTracker < Titta.SDK.EyeTracker
         end
 
         %% calibration
-        function hasEnqueuedEnter = enterCalibrationMode(this,~)
+        function hasEnqueuedEnter = enterCalibrationMode(this,doMonocular)
+            validateattributes(doMonocular,{'logical'},{'scalar'})
             this.isInCalMode    = true;
             hasEnqueuedEnter    = true;
         end
-        function isInCalibrationMode = isInCalibrationMode(this,~)
+        function isInCalibrationMode = isInCalibrationMode(this,issueErrorIfNot)
+            if nargin>=2 && ~isempty(issueErrorIfNot), validateattributes(issueErrorIfNot,{'logical'},{'scalar'}); end
             isInCalibrationMode = this.isInCalMode;
         end
-        function hasEnqueuedLeave = leaveCalibrationMode(this,~)
+        function hasEnqueuedLeave = leaveCalibrationMode(this,force)
+            if nargin>=2 && ~isempty(force), validateattributes(force,{'logical'},{'scalar'}); end
             this.isInCalMode    = false;
             hasEnqueuedLeave    = true;
         end
@@ -165,10 +175,12 @@ classdef DummyEyeTracker < Titta.SDK.EyeTracker
             this.cppmethodGlobal('checkStream',char(stream));
             supported = strcmp(stream,'gaze');
         end
-        function previous = setIncludeEyeOpennessInGaze(~,~)
+        function previous = setIncludeEyeOpennessInGaze(~,include)
+            validateattributes(include,{'logical'},{'scalar'})
             previous = false;
         end
-        function success = start(this,stream,initialBufferSize,~)
+        function success = start(this,stream,initialBufferSize,asGif)
+            if nargin>=4 && ~isempty(asGif), validateattributes(asGif,{'logical'},{'scalar'}); end
             success = this.hasStream(stream);
             if ~success || this.isRecordingGaze, return; end
             if nargin<3 || isempty(initialBufferSize), initialBufferSize = 4096; end
@@ -207,6 +219,7 @@ classdef DummyEyeTracker < Titta.SDK.EyeTracker
             if this.hasStream(stream), this.history.clearRange(first,last); end
         end
         function success = stop(this,stream,doClearBuffer)
+            if nargin>=3 && ~isempty(doClearBuffer), validateattributes(doClearBuffer,{'logical'},{'scalar'}); end
             success = this.hasStream(stream);
             if ~success, return; end
             if this.isRecordingGaze

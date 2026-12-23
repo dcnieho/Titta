@@ -123,12 +123,12 @@ for p=1:nfiles
     % Optional diagnostics vary across I2MC releases. A scalar cutoff
     % applies to all fixations in the trial.
     extra = nan(numel(fix.start),3);
-    fields = {'flankdataloss','fracinterped','cutoff'};
-    for k=1:numel(fields)
-        if isfield(fix,fields{k}) && ~isempty(fix.(fields{k}))
-            v = fix.(fields{k});
-            extra(:,k) = v(:);
-        end
+    extra(:,2) = fix.fracinterped(:);
+    if isfield(fix,'flankdataloss') && ~isempty(fix.flankdataloss)
+        extra(:,1) = fix.flankdataloss(:);
+    end
+    if isfield(fix,'cutoff') && ~isempty(fix.cutoff)
+        extra(:,3) = fix.cutoff(:);
     end
     for f=1:numel(fix.start)
         fprintf(fid,'%s\t%d\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%s\t%d\t%d\t%g\t%g\t%g\n',files(p).subj, files(p).runnr, [fix.startT(f) fix.endT(f) fix.dur(f) fix.xpos(f) fix.ypos(f) fix.RMSxy(f), fix.BCEA(f), fix.fixRangeX(f), fix.fixRangeY(f)],what{1},fix.start(f),fix.end(f),extra(f,:));

@@ -18,7 +18,8 @@ classdef SimpleWSClient < WebSocketClient
             file  = dir(fullfile(myDir,'MatlabWebSocket','jar','matlab-websocket-*.jar'));
             % add jar to static class path if needed, so the websocket java
             % library can be found
-            mustRestart = setupJavaStaticClassPath(file.name);
+            assert(isscalar(file),'Expected one matlab-websocket JAR in the bundled jar folder.')
+            mustRestart = setupJavaStaticClassPath(fullfile(file.folder,file.name));
             if mustRestart
                 error('You need to <a href="matlab:quit;">restart matlab now</a> to finish installing WebSocket''s java backing library')
             end
@@ -32,7 +33,7 @@ classdef SimpleWSClient < WebSocketClient
             if isempty(this.responses), return; end
             message = this.responses{1};
             this.responses(1) = [];
-            resp = matlab.internal.webservices.fromJSON(message);
+            resp = jsondecode(message);
         end
         function resp = get.lastRespBinary(this)
             resp = this.lastRespBinary;
@@ -40,7 +41,7 @@ classdef SimpleWSClient < WebSocketClient
         end
         function send(this,message)
             if isstruct(message)
-                message = matlab.internal.webservices.toJSON(message);
+                message = jsonencode(message);
             end
             send@WebSocketClient(this,message);
         end
@@ -74,12 +75,7 @@ classdef SimpleWSClient < WebSocketClient
 end
 
 
-function mustRestart = setupJavaStaticClassPath(jarName)
-
-jarPath = which(jarName);
-assert(~isempty(jarPath),'file ''%s'' could not be found. When cloning the Titta repository, make sure you initialize the git submodules as well. That should pull in this file',jarName);
-
-mustRestart = false;
+function mustRestart = setupJavaStaticClassPath(jarPath)
 
 % this setup code is taken from PsychJavaTrouble.m
 try
@@ -99,20 +95,17 @@ try
         % doesn't already exist:
         prefFolder = prefdir(1);
         classpathFile = [prefFolder filesep 'javaclasspath.txt'];
-        if ~exist(classpathFile, 'file')
-            fid = fopen(classpathFile, 'w');
-            fclose(fid);
-        end
     end
-    
+
     % Define name of backup file:
     bakclasspathFile = [classpathFile '.bak'];
     
     % read each line into separate cell
-    txt = fileread(classpathFile);
-    fileContents = strsplit(txt,'\n');
+    txt = '';
+    if isfile(classpathFile), txt = fileread(classpathFile); end
+    fileContents = regexp(txt,'\r\n|\n|\r','split');
     fileContents = fileContents(:); % ensure column vector
-    fileContents(cellfun(@isempty,fileContents)) = [];
+    if isempty(fileContents{end}), fileContents(end) = []; end
     
     j = 1;
     newFileContents = {};
@@ -121,7 +114,7 @@ try
         % Look for the first instance of matlab-websocket in the classpath
         % and replace it with the new one.  All other instances will be
         % removed.
-        if isempty(strfind(fileContents{i}, 'matlab-websocket'))
+        if isempty(regexpi(strtrim(fileContents{i}),'^(?![#%])(?:.*[\\/])?matlab-websocket-[^\\/]+\.jar$','once'))
             newFileContents{j, 1} = fileContents{i}; %#ok<AGROW>
             j = j + 1;
         else
@@ -152,29 +145,28 @@ try
     
     if updateClasspath
         % Make a backup of the old classpath.
-        clear madeBackup;
-        
-        [s, w] = copyfile(classpathFile, bakclasspathFile, 'f');
-        
-        if s==0
-            error(['Could not make a backup copy of Matlab''s JAVA path definition file. The system reports: ', w]);
+        if isfile(classpathFile)
+            copyfile(classpathFile,bakclasspathFile,'f');
         end
-        madeBackup = 1; %#ok<NASGU>
-        
-        % Write out the new contents.
-        fid = fopen(classpathFile, 'w');
-        if fid == -1
-            error('Could not open Matlab''s JAVA path definition file for write access.');
+
+        % Write out the new contents. Replace only after a successful close.
+        tmp = tempname(fileparts(classpathFile));
+        cleanup = onCleanup(@() removeTemporaryFile(tmp));
+        [fid,msg] = fopen(tmp,'wt');
+        assert(fid~=-1,'Cannot open temporary classpath file: %s',msg)
+        try
+            fprintf(fid,'%s\n',newFileContents{:});
+            [msg,err] = ferror(fid);
+        catch ME
+            fclose(fid);
+            rethrow(ME)
         end
-        for i = 1:length(newFileContents)
-            fprintf(fid, '%s\n', newFileContents{i});
-        end
-        fclose(fid);
-        
+        status = fclose(fid);
+        assert(~err && status==0,'Error writing Java classpath file: %s',msg)
+        movefile(tmp,classpathFile,'f');
+
         fprintf('\n\n');
         disp('*** Matlab''s Static Java classpath definition file modified. You will have to restart Matlab to enable use of the new Java components. ***');
-        fprintf('\nPress RETURN or ENTER to confirm you read and understood the above message.\n');
-        pause;
         mustRestart = true;
     else
         mustRestart = isempty(which('io.github.jebej.matlabwebsocket.MatlabWebSocketClient'));
@@ -191,12 +183,11 @@ catch ME
     fprintf('to the file: %s\n\n', classpathFile);
     fprintf('TalkToProLab will <b><u>not work</b></u> if you skip this step, Titta will still\n');
     fprintf('be functional. \n');
-    fprintf('\nPress RETURN or ENTER to confirm you read and understood the above message.\n');
-    pause;
     
-    % Restore the old classpath file if necessary.
-    if exist('madeBackup', 'var')
-        [s, w] = copyfile(bakclasspathFile, classpathFile, 'f'); %#ok<ASGLU>
-    end
+    rethrow(ME)
 end
+end
+
+function removeTemporaryFile(file)
+if isfile(file), delete(file); end
 end

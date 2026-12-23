@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import package_matlab
 import pypi_files
 import versions
 
@@ -13,6 +14,21 @@ import versions
 class Releases(unittest.TestCase):
     def setUp(self):
         self.data = versions.read()
+
+    def test_mex_preflight(self):
+        for stem, family, api in (("sdk", "sdk-matlab", b"isLogging"),
+                                  ("lsl_sdk", "lsl-matlab", b"GetLSLVersion")):
+            expected = versions.versions(self.data)[family].encode()
+            with tempfile.TemporaryDirectory() as temp:
+                for extension in ("mexw64", "mexa64"):
+                    path = Path(temp) / f"{stem}_v2.{extension}"
+                    header = b"getWrapperVersion\0" + api + b"\0"
+                    for stale in (header + b"0.0.0\0", b"\0" + expected + b"\0"):
+                        path.write_bytes(stale)
+                        with self.assertRaises(ValueError):
+                            package_matlab.check_mex(path, self.data)
+                    path.write_bytes(header + expected + b"\0")
+                    package_matlab.check_mex(path, self.data)
 
     def test_matlab_patch(self):
         for target in ("sdk-matlab", "lsl-matlab"):

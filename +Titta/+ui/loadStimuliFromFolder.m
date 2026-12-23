@@ -8,40 +8,24 @@ if ~exist(fold,'dir')
     error('stimulus folder does not exist: %s',fold);
 end
 
-% prep filter, if any
-if ~iscell(extsOrFileNames)
-    extsOrFileNames = {extsOrFileNames};
-end
-[~,~,exts] = cellfun(@fileparts,extsOrFileNames,'uni',false);
-qHaveFileFilter = ~any(cellfun(@isempty,exts));
-if ~qHaveFileFilter
-    % if no exts, only filename, then its actually a simple extension
-    % filter (assumpion: we don't have image files without extention)
-    exts = extsOrFileNames;
+if nargin<3, wpnt = []; end
+if nargin<4, scrSize = []; end
+stims = dir(fold);
+stims = stims(~[stims.isdir]);
+filters = cellstr(extsOrFileNames);
+[~,~,exts] = cellfun(@fileparts,filters,'UniformOutput',false);
+if all(~cellfun(@isempty,exts))
+    % Respect the order of the requested files.
+    [present,idx] = ismember(filters,{stims.name});
+    if ~all(present)
+        error('Missing stimuli in %s: %s',fold,strjoin(filters(~present),', '))
+    end
+    stims = stims(idx);
 else
-    % list of filenames, first get unique extensions to filter in
-    % FileFromFolder
-    exts = unique(exts);
-    for e=1:length(exts)
-        if exts{e}(1)=='.'
-            exts{e}(1) = [];
-        end
-    end
+    [~,~,extensions] = cellfun(@fileparts,{stims.name},'UniformOutput',false);
+    stims = stims(ismember(lower(extensions),strcat('.',lower(filters))));
 end
 
-% get stimuli
-stims = FileFromFolder(fold,[],exts);
-if qHaveFileFilter
-    stimns = {stims.name};
-    qPresent = ismember(extsOrFileNames,stimns);
-    if ~all(qPresent)
-        % error message missing stim files
-    end
-    % removed files we don't need from list to be loaded
-    stims(~ismember(stimns,extsOrFileNames)) = [];
-end
-
-% now load one by one and (if wpnt provided) create textures
 texs = [];
 for p=1:length(stims)
     stimName = fullfile(fold,stims(p).name);

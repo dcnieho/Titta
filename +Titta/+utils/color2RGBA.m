@@ -19,7 +19,13 @@ end
 qOK = true(size(cin));
 cout= cell(size(cin));
 for p=1:numel(cin)
-    switch length(cin{p})
+    if ~isvector(cin{p})
+        if ~qCheck, error('color2RGBA: expected a color vector.'); end
+        qOK(p) = false;
+        continue
+    end
+    cin{p} = cin{p}(:).';
+    switch numel(cin{p})
         case 1
             % luminance (L L L 1)
             cout{p} = [cin{p}([1 1 1]) a];
@@ -35,7 +41,7 @@ for p=1:numel(cin)
         otherwise
             qOK(p) = false;
             if ~qCheck
-                error('color2RGBA: color has wrong number of elements (%d), should be between 1--4\n',length(cin));
+                error('color2RGBA: color has wrong number of elements (%d), should be between 1--4\n',numel(cin{p}));
             end
     end
 end

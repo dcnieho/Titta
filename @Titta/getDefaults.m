@@ -104,7 +104,7 @@ function settings = getDefaults(tracker)
     % Discovery can take several calls while the SDK locates trackers on the network.
     settings.numTries                   = 4;                            % total discovery attempts per SDK (v2 capped at two)
     settings.allowSDKFallback           = true;                         % try v1 when v2 discovery fails
-    settings.calibrationTimeout         = 30;                           % seconds per SDK operation
+    settings.calibrationTimeout         = 30;                           % seconds to wait for a result. Cleanup cannot interrupt a blocked SDK call
     settings.connectRetryWait           = [1 2];                        % seconds
     settings.UI.startScreen             = 1;                            % 1. start with head positioning interface; 0. skip head positioning, go straight to calibration (if not loading previous calibrations), or validation result screen (if loading previous calibrations when calling Titta.calibrate()
     settings.UI.hardExitClosesPTB       = true;                         % if true, when user presses shift-escape to exit calibration interface, PTB window is closed, and ListenChars state fixed up

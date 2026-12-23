@@ -7,23 +7,17 @@ opath           = fileparts(mfilename('fullpath'));
 
 % remove any old path values
 opathesc        = regexptranslate('escape',opath);
-qTittaPath      = ~cellfun(@isempty,regexpi(mpath,opathesc));
+pattern = ['^' opathesc '(' regexptranslate('escape',filesep) '|$)'];
+if ispc, pattern = ['(?i)' pattern]; end
+qTittaPath = ~cellfun(@isempty,regexp(mpath,pattern,'once'));
 if any(qTittaPath)
     rmpath(mpath{qTittaPath});
 end
 
-% add new paths
-opaths          = genpath(opath);
-opaths          = strsplit(opaths,pathsep);
-sep             = regexptranslate('escape',filesep);
-pathExceptions  = [sep '\.git|' sep '\.github|' sep '\.venv|' sep 'deps|' sep 'demos|' sep '\.vs|' sep 'build|' sep 'tools|' sep 'dist|' sep 'python|' sep 'wrappers|' sep 'demo_analysis|' sep 'demo_experiments'];
+% MATLAB finds class and namespace folders through their parent.
+addpath(opath);
+if isfolder(fullfile(opath,'tests')), addpath(fullfile(opath,'tests')); end
 
-% Only filter subdirectories of this installation, not its parent folders.
-relativePaths   = regexprep(opaths,['^' opathesc],'');
-qAdd            = ~cellfun(@isempty,opaths) & cellfun(@isempty,regexpi(relativePaths,pathExceptions)); % true where regexp _didn't_ match
-addpath(opaths{qAdd});
-
-% genpath skips namespaces. MatlabWebSocket uses ordinary classes and a JAR.
 ws = fullfile(opath,'+TalkToProLab','MatlabWebSocket');
 if isfolder(fullfile(ws,'src')) && isfolder(fullfile(ws,'jar'))
     addpath(fullfile(ws,'src'),fullfile(ws,'jar'));

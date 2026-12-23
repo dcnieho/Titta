@@ -307,16 +307,18 @@ function [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalA
                     obj.sendMessage(sprintf('POINT COLLECTING %d (%.0f %.0f, in tracker space: %.3f %.3f)',currentPoint,points(currentPoint,[5:6 3:4])));
                 end
                 if out.flips(end)>=tick0v+obj.settings.val.collectDuration
-                    dat = Titta.validationWindow(obj.buffer,Titta.getTimeAsSystemTime(tick0v),obj.settings.val.collectDuration,obj.settings.freq);
-                    if isempty(out.gazeData)
-                        out.gazeData = dat;
-                    else
-                        out.gazeData(end+1,1) = dat;
+                    [dat,ready] = Titta.validationWindow(obj.buffer,Titta.getTimeAsSystemTime(tick0v),obj.settings.val.collectDuration,obj.settings.freq);
+                    if ready
+                        if isempty(out.gazeData)
+                            out.gazeData = dat;
+                        else
+                            out.gazeData(end+1,1) = dat;
+                        end
+                        tick0v = nan;
+                        % next point
+                        advancePoint = true;
+                        obj.sendMessage(sprintf('POINT COLLECTED %d (%.0f %.0f, in tracker space: %.3f %.3f)',currentPoint,points(currentPoint,[5:6 3:4])));
                     end
-                    tick0v = nan;
-                    % next point
-                    advancePoint = true;
-                    obj.sendMessage(sprintf('POINT COLLECTED %d (%.0f %.0f, in tracker space: %.3f %.3f)',currentPoint,points(currentPoint,[5:6 3:4])));
                 end
             end
         end

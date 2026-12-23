@@ -4,9 +4,9 @@ w = min(events(:,2),window(2))-max(events(:,1),window(1));
 keep = w>0;
 a = events(keep,:);
 w = w(keep);
-map = zeros(res(2),res(1));
+map = [];
 n = 0;
-if isempty(w), return; end
+if isempty(w), map = zeros(res(2),res(1)); return; end
 if ~opt.weightDuration, w(:) = 1; end
 [~,~,id] = unique(a(:,5));
 n = max(id);
@@ -20,6 +20,7 @@ elseif isfield(opt,'mode') && strcmp(opt.mode,'window')
 end
 for k=unique(a(:,6)).'
     sel = a(:,6)==k;
-    map = map+gaussianMap(res,a(sel,3:4),w(sel),sigma(k,:),opt.gridStep);
+    part = gaussianMap(res,a(sel,3:4),w(sel),sigma(k,:),opt.gridStep);
+    if isempty(map), map = part; else, map = map+part; end
 end
 end

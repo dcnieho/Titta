@@ -39,6 +39,10 @@ function filename = getFileName(filename, doAppendVersion, ext, ignoreSuffix, ad
     end
 
     % 1. get filename and path
+    filename = Titta.utils.ensureStringIsChar(filename);
+    ext = Titta.utils.ensureStringIsChar(ext);
+    assert(ischar(filename) && isrow(filename) && ischar(ext) && isrow(ext), ...
+        'Filename and extension must be character vectors or scalar strings.')
     [path,file,fext] = fileparts(filename);
     assert(~isempty(path),'Titta: getFileName: filename should contain a path')
     % eat extention off filename, preserve any other extension user may
@@ -56,19 +60,21 @@ function filename = getFileName(filename, doAppendVersion, ext, ignoreSuffix, ad
         if ignoreSuffix
             regStr = [regStr '.*'];
         end
-        regStr = [regStr '\.' ext '$'];
-        f = regexp({f.name},regStr,'tokens');
-        % see if any match. if so, see what number to append
-        f = [f{:}];
-        if ~isempty(f)
-            % files with this subject name exist
-            f=cellfun(@(x) sscanf(x,'_%d'),[f{:}],'uni',false);
-            f=sort([f{:}]);
-            if isempty(f)
-                file = [file '_1'];
-            else
-                file = [file '_' num2str(max(f)+1)];
+        regStr = [regStr '\.' regexptranslate('escape',ext) '$'];
+        if ispc, regStr = ['(?i)' regStr]; end
+        [starts,tokens] = regexp({f.name},regStr,'start','tokens','once');
+        % An unnumbered match has an empty capture. It still counts as
+        % version zero, so the first suffix is _1.
+        matched = ~cellfun(@isempty,starts);
+        if any(matched)
+            versions = zeros(1,nnz(matched));
+            hits = tokens(matched);
+            for k=1:numel(hits)
+                if ~isempty(hits{k}) && ~isempty(hits{k}{1})
+                    versions(k) = str2double(hits{k}{1}(2:end));
+                end
             end
+            file = sprintf('%s_%.0f',file,max(versions)+1);
         end
     end
     % now make sure file ends with expected extension, or that it
@@ -78,4 +84,7 @@ function filename = getFileName(filename, doAppendVersion, ext, ignoreSuffix, ad
     end
     % construct full filename
     filename = fullfile(path,file);
+    if nargin>=2 && doAppendVersion && addExt
+        assert(~isfile(filename) && ~isfolder(filename),'Destination already exists: %s',filename)
+    end
 end
