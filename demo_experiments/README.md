@@ -1,5 +1,7 @@
 This folder contains a series of simple readme scripts that demonstrate different functionality of Titta. The recorded data is stored in a `.mat` file, and can be analyzed using the example scripts in the [`demo_analysis`](../demo_analysis) folder of this repository.
 
+Run [demoDummyGazeReplay](demoDummyGazeReplay.m) to select a saved Titta recording and replay up to five seconds of gaze through the dummy TittaMex buffer. It plots both eyes and requires no connected tracker.
+
 Furthermore contained are a simple [smooth pursuit display demo](smoothPursuitDemo.m) that shows how to access the acquired data by plotting it after running a trial, [a complete antisaccade protocol](antiSaccade) and an eye-controlled version of the [BreakOut! game](breakOut) implemented using Titta functionality.
 
 Each readme script is configured for use with a Tobii Pro Spectrum at its default sampling rate (600 Hz). If you have a different eye tracker, or your Spectrum does not support 600 Hz, the script will not run with the default setup, providing you clear error messages telling you what is wrong. To adapt Titta's settings to your setup, as needed:

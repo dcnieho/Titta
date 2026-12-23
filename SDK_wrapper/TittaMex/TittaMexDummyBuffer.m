@@ -3,8 +3,12 @@ classdef TittaMexDummyBuffer < handle
     % Resample the history only on reads, clears and stop. No MATLAB timer
     % or PTB calls from a background MATLAB thread are needed.
     properties (Access=private)
-        % One column per sample: system us, left x/y/valid, right x/y/valid.
-        samples = zeros(7,0)
+        % Mouse columns: system us, left x/y/valid, right x/y/valid, 0.
+        % Replay columns: system us, original column, five zeros, source ID.
+        % Index the recorded structs so gaps and consumption affect every
+        % field together, even across a stop/start with unread samples.
+        samples = zeros(8,0)
+        sources = {}
         count = 0
         recording = false
         device = []
@@ -16,7 +20,7 @@ classdef TittaMexDummyBuffer < handle
         next = 0
         hz
         missing
-        replay
+        replayTimes
     end
 
     methods
@@ -30,7 +34,19 @@ classdef TittaMexDummyBuffer < handle
             obj.missing = double(missing)*1000;
             obj.hz = hz;
             obj.next = 0;
-            obj.replay = [];
+            obj.replayTimes = [];
+            if obj.count==0
+                obj.sources = {};
+            else
+                % Keep only recordings that still have samples in the buffer.
+                used = unique(obj.samples(8,1:obj.count));
+                used = used(used>0);
+                for k=1:numel(used)
+                    idx = obj.samples(8,1:obj.count)==used(k);
+                    obj.samples(8,idx) = k;
+                end
+                obj.sources = obj.sources(used);
+            end
             if isempty(replay)
                 devices = GetMouseIndices();
                 assert(~isempty(devices),'No Psychtoolbox mouse device found.')
@@ -59,10 +75,8 @@ classdef TittaMexDummyBuffer < handle
             else
                 times = replay.systemTimeStamp;
                 assert(~isempty(times) && issorted(times),'Replay needs ordered gaze timestamps.')
-                left = replay.left.gazePoint;
-                right = replay.right.gazePoint;
-                obj.replay = [double(times(:).'-times(1));left.onDisplayArea;double(left.valid(:).');...
-                    right.onDisplayArea;double(right.valid(:).')];
+                obj.replayTimes = double(times(:).'-times(1));
+                obj.sources{end+1} = replay;
             end
             obj.originPTB = GetSecs();
             obj.originUs = double(clock.systemTimestamp);
@@ -85,13 +99,13 @@ classdef TittaMexDummyBuffer < handle
             n = min(obj.count,double(n));
             idx = 1:n;
             if strcmp(side,'end'), idx = idx+obj.count-n; end
-            data = makeGaze(obj.samples(:,idx));
+            data = obj.readSamples(idx);
             if consume, obj.remove(idx); end
         end
 
         function data = readRange(obj,first,last,consume)
             idx = obj.range(first,last);
-            data = makeGaze(obj.samples(:,idx));
+            data = obj.readSamples(idx);
             if consume, obj.remove(idx); end
         end
 
@@ -101,9 +115,24 @@ classdef TittaMexDummyBuffer < handle
     end
 
     methods (Access=private)
+        function data = readSamples(obj,idx)
+            values = obj.samples(:,idx);
+            data = makeGaze(values);
+            if isempty(obj.sources), return; end
+            ids = values(8,:);
+            for id=reshape(unique(ids(ids>0)),1,[])
+                cols = find(ids==id);
+                recorded = obj.sources{id};
+                % Only the system clock is rebased. Keep device timestamps
+                % and all recorded measurements, validity and availability.
+                recorded = rmfield(recorded,'systemTimeStamp');
+                data = copyRecorded(data,recorded,cols,values(2,cols),numel(idx));
+            end
+        end
+
         function releaseQueue(obj)
             obj.recording = false;
-            obj.replay = [];
+            obj.replayTimes = [];
             if ~isempty(obj.device)
                 deviceIndex = obj.device;
                 obj.device = [];
@@ -131,13 +160,19 @@ classdef TittaMexDummyBuffer < handle
         function update(obj)
             if ~obj.recording, return; end
             nowPTB = GetSecs();
-            if ~isempty(obj.replay)
+            if ~isempty(obj.replayTimes)
                 elapsed = (nowPTB-obj.originPTB)*1e6;
                 last = obj.next;
-                while last<size(obj.replay,2) && obj.replay(1,last+1)<=elapsed
+                while last<numel(obj.replayTimes) && obj.replayTimes(last+1)<=elapsed
                     last = last+1;
                 end
-                obj.append(obj.replay(:,obj.next+1:last));
+                if last==obj.next, return; end
+                cols = obj.next+1:last;
+                values = zeros(8,numel(cols));
+                values(1,:) = obj.replayTimes(cols);
+                values(2,:) = cols;
+                values(8,:) = numel(obj.sources);
+                obj.append(values);
                 obj.next = last;
                 return
             end
@@ -176,7 +211,7 @@ classdef TittaMexDummyBuffer < handle
             buttons = obj.buttons;
             if IsLinux, buttons = buttons([1 3 2]); end
             valid = ~isempty(idx) & ~buttons(1:2) & ~buttons(3);
-            obj.append([times;repmat([xy;valid(1);xy;valid(2)],1,numel(times))]);
+            obj.append([times;repmat([xy;valid(1);xy;valid(2);0],1,numel(times))]);
         end
 
         function append(obj,values)
@@ -196,6 +231,29 @@ classdef TittaMexDummyBuffer < handle
             obj.count = last;
         end
     end
+end
+
+function data = copyRecorded(data,source,dest,cols,n)
+% TittaMex stores one sample per column in each nested gaze field.
+for name=fieldnames(source).'
+    field = name{1};
+    value = source.(field);
+    if isstruct(value)
+        if ~isfield(data,field), data.(field) = struct(); end
+        data.(field) = copyRecorded(data.(field),value,dest,cols,n);
+    elseif ~isempty(value)
+        if numel(dest)==n
+            data.(field) = value(:,cols);
+        else
+            % A read can span mouse samples and different recordings.
+            if ~isfield(data,field)
+                data.(field) = zeros(size(value,1),n,'like',value);
+                if isfloat(value), data.(field)(:) = nan; end
+            end
+            data.(field)(:,dest) = value(:,cols);
+        end
+    end
+end
 end
 
 function data = makeGaze(values)
