@@ -29,10 +29,7 @@ function state = getScreenInfo(obj,wpnt)
         obj.scrInfo.offset  = [0 0];
     end
 
-    % see what text renderer to use
-    isWin = streq(computer,'PCWIN') || streq(computer,'PCWIN64') || ~isempty(strfind(computer, 'mingw32')); %#ok<*STREMP>
-    obj.usingFTGLTextRenderer = (~isWin || ~~exist('libptbdrawtext_ftgl64.dll','file')) && Screen('Preference','TextRenderer')==1;    % check if we're not on Windows, or if on Windows that the high quality text renderer is used (was never supported for 32bit PTB, so check only for 64bit dll)
-    if ~obj.usingFTGLTextRenderer
-        assert(isfield(obj.settings.UI.button,'textVOff'),'Titta: PTB''s TextRenderer changed between calls to getDefaults and the Titta constructor. If you force the legacy text renderer by calling ''''Screen(''Preference'', ''TextRenderer'',0)'''' (not recommended) make sure you do so before you call Titta.getDefaults(), as it has different settings than the recommended TextRenderer number 1')
-    end
+    % the interface is laid out and drawn with PTB's high quality text renderer
+    assert((~ispc || ~~exist('libptbdrawtext_ftgl64.dll','file')) && Screen('Preference','TextRenderer')==1,...
+        'Titta: Psychtoolbox''s high quality text renderer is required. Make sure its text plugin is installed and working (see ''help DrawTextPlugin'') and do not select another renderer with Screen(''Preference'',''TextRenderer'').')
 end

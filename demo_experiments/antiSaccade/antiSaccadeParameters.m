@@ -94,7 +94,6 @@ sv.text.size            = 20;
 sv.text.style           = 0;                                    % can OR together, 0=normal,1=bold,2=italic,4=underline,8=outline,32=condense,64=extend.
 sv.text.wrapAt          = 62;
 sv.text.vSpacing        = 1;
-sv.text.lineCentOff     = 3;                                    % amount (pixels) to move single line text down so that it is visually centered on requested coordinate
 sv.text.color           = 0;                                    % L or RGB
 
 if useProLabIntegration

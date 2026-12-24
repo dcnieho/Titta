@@ -21,7 +21,6 @@ classdef PTBButton < handle
         wpnt;
         funs;
         textRect;           % base rect of text
-        offset = [0 0];     % offset currently applied to it to position rect and text
         dropShadowClr;
     end
     
@@ -78,9 +77,8 @@ classdef PTBButton < handle
             if ~isempty(this.normalState.tCache)
                 fields = {'normalState', 'hoverState', 'activeState'};
                 for f=1:length(fields)
-                    this.(fields{f}).tCache = this.funs.cacheOffSetter(this.(fields{f}).tCache, this.rect, this.offset);
+                    this.(fields{f}).tCache = this.funs.cacheOffSetter(this.(fields{f}).tCache, this.rect);
                 end
-            [this.offset(1),this.offset(2)] = RectCenterd(this.rect);
             end
         end
         

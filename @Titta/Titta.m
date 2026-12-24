@@ -82,7 +82,6 @@ classdef Titta < handle
         activeSDK = [];
         calibrationClock
         pendingResults = {}
-        usingFTGLTextRenderer;
         liveEyeTextures = zeros(1,4)  % two texture handles per camera, zero if unused
         calibrationComplete = false
         keyState;
@@ -379,10 +378,10 @@ classdef Titta < handle
         state = getScreenInfo(obj,wpnt)
         resetScreen(~,wpnt,state)
         [head,refPos] = setupHead(obj,wpnt,objField,refSz,scrRes,fac,isParticipantScreen)
-        [cache,txtbounds] = getTextCache(obj,wpnt,text,rect,varargin)
-        [cache,txtbounds] = repositionTextCache(obj,cache,offset)
-        cache = positionButtonText(obj, cache, rect, previousOff)
-        drawCachedText(obj,cache,rect)
+        [cache,txtbounds] = getTextCache(~,wpnt,text,rect,varargin)
+        [cache,txtbounds] = repositionTextCache(~,cache,offset)
+        cache = positionButtonText(~, cache, rect)
+        drawCachedText(~,cache,rect)
         drawFixPoints(obj,wpnt,pos,fixBackSize,fixFrontSize,fixBackColor,fixFrontColor)
         qAllowAcceptKey = drawFixationPointDefault(obj,wpnt,~,~,pos,~,~,isParticipantScreen,isAdvancedCal)
         clr = getColorForWindow(obj,clr,wpnt)

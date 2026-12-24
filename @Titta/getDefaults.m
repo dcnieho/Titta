@@ -59,19 +59,6 @@ function settings = getDefaults(tracker)
             settings.freq                   = 90;
     end
 
-    % check have PTB, adjust text setting if needed
-    textFac                     = 1;
-    qUsingOldWindowsPTBRenderer = false;
-    if ~~exist('PsychtoolboxVersion','file')
-        if ispc && (~exist('libptbdrawtext_ftgl64.dll','file') || Screen('Preference','TextRenderer')==0)
-            % seems text gets rendered a little larger with the old
-            % text renderer, make sure we have good default sizes
-            % anyway
-            qUsingOldWindowsPTBRenderer = true;
-            textFac                     = 0.75;
-        end
-    end
-
     % some default colors to be used below
     eyeColors           = {[255 127   0],[  0  95 191]};
     toggleButClr.fill   = {[199 221 255],[219 233 255],[ 17 108 248]};  % for buttons that toggle (e.g. show eye movements, show online gaze)
@@ -137,7 +124,7 @@ function settings = getDefaults(tracker)
     % NaN (unknown) if reference position is not set by user
     settings.UI.setup.instruct.strFun   = @(x,y,z,rx,ry,rz) sprintf('Position yourself such that the two circles overlap.\nDistance: %.0f cm',z);
     settings.UI.setup.instruct.font     = sansFont;
-    settings.UI.setup.instruct.size     = 24*textFac;
+    settings.UI.setup.instruct.size     = 24;
     settings.UI.setup.instruct.color    = 0;                            % only for messages on the screen, doesn't affect buttons
     settings.UI.setup.instruct.style    = 0;                            % can OR together, 0=normal,1=bold,2=italic,4=underline,8=outline,32=condense,64=extend.
     settings.UI.setup.instruct.vSpacing = 1.5;
@@ -145,7 +132,7 @@ function settings = getDefaults(tracker)
     settings.UI.setup.menu.itemColor        = 140;
     settings.UI.setup.menu.itemColorActive  = 180;
     settings.UI.setup.menu.text.font        = sansFont;
-    settings.UI.setup.menu.text.size        = 24*textFac;
+    settings.UI.setup.menu.text.size        = 24;
     settings.UI.setup.menu.text.color       = 0;
     settings.UI.setup.menu.text.style       = 0;
     if ispc
@@ -183,11 +170,8 @@ function settings = getDefaults(tracker)
         settings.UI.cursor.sizeright        = 0;
     end
     settings.UI.button.margins          = [14 16];
-    if qUsingOldWindowsPTBRenderer  % old text PTB renderer on Windows
-        settings.UI.button.textVOff     = 3;                            % amount (pixels) to move single line text so that it is visually centered on requested coordinate
-    end
     settings.UI.button.setup.text.font              = sansFont;
-    settings.UI.button.setup.text.size              = 24*textFac;
+    settings.UI.button.setup.text.size              = 24;
     settings.UI.button.setup.text.style             = 0;
     settings.UI.button.setup.toggEyeIm.accelerator  = 'e';
     settings.UI.button.setup.toggEyeIm.visible      = true;
@@ -214,7 +198,7 @@ function settings = getDefaults(tracker)
     settings.UI.button.setup.changeeye.edgeColor    = optionButClr.edge;
     settings.UI.button.setup.changeeye.textColor    = optionButClr.text;
     settings.UI.button.val.text.font            = sansFont;
-    settings.UI.button.val.text.size            = 24*textFac;
+    settings.UI.button.val.text.size            = 24;
     settings.UI.button.val.text.style           = 0;
     settings.UI.button.val.recal.accelerator    = 'escape';
     settings.UI.button.val.recal.visible        = true;
@@ -290,17 +274,17 @@ function settings = getDefaults(tracker)
     settings.UI.plot.ax.axisLbls.offset     = {sprintf('horizontal offset (%s)',degChar),sprintf('vertical offset (%s)',degChar),'pupil size (mm)','eye opennness (mm)'};
     settings.UI.plot.ax.axisLbls.full       = {'horizontal\ngaze position (px)','vertical\ngaze position (px)','pupil size (mm)','eye opennness (mm)'};
     settings.UI.plot.ax.axisLbl.font        = sansFont;
-    settings.UI.plot.ax.axisLbl.size        = 22*textFac;
+    settings.UI.plot.ax.axisLbl.size        = 22;
     settings.UI.plot.ax.axisLbl.color       = 0;
     settings.UI.plot.ax.axisLbl.style       = 0;                            % can OR together, 0=normal,1=bold,2=italic,4=underline,8=outline,32=condense,64=extend.
     settings.UI.plot.ax.axisLbl.pad         = 10;
     settings.UI.plot.ax.tickLbl.font        = sansFont;
-    settings.UI.plot.ax.tickLbl.size        = 18*textFac;
+    settings.UI.plot.ax.tickLbl.size        = 18;
     settings.UI.plot.ax.tickLbl.color       = 0;
     settings.UI.plot.ax.tickLbl.style       = 0;                            % can OR together, 0=normal,1=bold,2=italic,4=underline,8=outline,32=condense,64=extend.
     settings.UI.plot.ax.tickLbl.pad         = 7;
     settings.UI.plot.ax.valLbl.font         = sansFont;
-    settings.UI.plot.ax.valLbl.size         = 22*textFac;
+    settings.UI.plot.ax.valLbl.size         = 22;
     settings.UI.plot.ax.valLbl.color        = 0;
     settings.UI.plot.ax.valLbl.style        = 1;                            % can OR together, 0=normal,1=bold,2=italic,4=underline,8=outline,32=condense,64=extend.
     settings.UI.plot.ax.valLbl.pad          = 5;
@@ -318,7 +302,7 @@ function settings = getDefaults(tracker)
     settings.UI.plot.but.valSel.textColor   = toggleButClr.text;
     settings.UI.cal.errMsg.string           = 'Calibration failed\nPress any key to continue';  % NB: shown on participant screen during one-screen operation, on operator screen during two-screen operation
     settings.UI.cal.errMsg.font             = sansFont;
-    settings.UI.cal.errMsg.size             = 36*textFac;
+    settings.UI.cal.errMsg.size             = 36;
     settings.UI.cal.errMsg.color            = [150 0 0];
     settings.UI.cal.errMsg.style            = 1;                        % can OR together, 0=normal,1=bold,2=italic,4=underline,8=outline,32=condense,64=extend.
     settings.UI.cal.errMsg.wrapAt           = 62;
@@ -334,19 +318,19 @@ function settings = getDefaults(tracker)
     settings.UI.val.onlineGaze.fixBackColor = 0;
     settings.UI.val.onlineGaze.fixFrontColor= 255;
     settings.UI.val.avg.text.font       = monoFont;
-    settings.UI.val.avg.text.size       = 24*textFac;
+    settings.UI.val.avg.text.size       = 24;
     settings.UI.val.avg.text.color      = 0;
     settings.UI.val.avg.text.eyeColors  = eyeColors;                    % colors for "left" and "right" in data quality report on top of validation output screen. L, R eye. The functions Titta.utils.rgb2hsl and Titta.utils.hsl2rgb may be helpful to adjust luminance of your chosen colors if needed for visibility
     settings.UI.val.avg.text.style      = 0;                            % can OR together, 0=normal,1=bold,2=italic,4=underline,8=outline,32=condense,64=extend.
     settings.UI.val.avg.text.vSpacing   = 1;
     settings.UI.val.waitMsg.string      = 'Please wait...';             % during two-screen operation, shown on participant screen when operator is on the validation result screen
     settings.UI.val.waitMsg.font        = sansFont;
-    settings.UI.val.waitMsg.size        = 28*textFac;
+    settings.UI.val.waitMsg.size        = 28;
     settings.UI.val.waitMsg.color       = 0;
     settings.UI.val.waitMsg.style       = 0;                            % can OR together, 0=normal,1=bold,2=italic,4=underline,8=outline,32=condense,64=extend.
     settings.UI.val.hover.bgColor       = 110;
     settings.UI.val.hover.text.font     = monoFont;
-    settings.UI.val.hover.text.size     = 20*textFac;
+    settings.UI.val.hover.text.size     = 20;
     settings.UI.val.hover.text.color    = 0;
     settings.UI.val.hover.text.eyeColors= eyeColors;                    % colors for "left" and "right" in per-point data quality report on validation output screen. L, R eye. The functions Titta.utils.rgb2hsl and Titta.utils.hsl2rgb may be helpful to adjust luminance of your chosen colors if needed for visibility
     settings.UI.val.hover.text.style    = 0;                            % can OR together, 0=normal,1=bold,2=italic,4=underline,8=outline,32=condense,64=extend.
@@ -354,7 +338,7 @@ function settings = getDefaults(tracker)
     settings.UI.val.menu.itemColor      = 140;
     settings.UI.val.menu.itemColorActive= 180;
     settings.UI.val.menu.text.font      = sansFont;
-    settings.UI.val.menu.text.size      = 24*textFac;
+    settings.UI.val.menu.text.size      = 24;
     settings.UI.val.menu.text.color     = 0;
     settings.UI.val.menu.text.eyeColors = eyeColors;                    % colors for "left" and "right" in calibration selection menu on validation output screen. L, R eye. The functions Titta.utils.rgb2hsl and Titta.utils.hsl2rgb may be helpful to adjust luminance of your chosen colors if needed for visibility
     settings.UI.val.menu.text.style     = 0;
@@ -391,13 +375,13 @@ function settings = getDefaults(tracker)
 
     settings.UI.advcal.instruct.strFun  = @(x,y,z,rx,ry,rz) sprintf('X: %.1f cm, target: %.1f cm\nY: %.1f cm, target: %.1f cm\nDistance: %.1f cm, target: %.1f cm',x,rx,y,ry,z,rz);
     settings.UI.advcal.instruct.font    = sansFont;
-    settings.UI.advcal.instruct.size    = 32*textFac;
+    settings.UI.advcal.instruct.size    = 32;
     settings.UI.advcal.instruct.color   = 0;                            % only for messages on the screen, doesn't affect buttons
     settings.UI.advcal.instruct.style   = 0;                            % can OR together, 0=normal,1=bold,2=italic,4=underline,8=outline,32=condense,64=extend.
     settings.UI.advcal.instruct.vSpacing= 1;
     settings.UI.button.advcal.margins   = settings.UI.button.margins;
     settings.UI.button.advcal.text.font             = sansFont;
-    settings.UI.button.advcal.text.size             = 24*textFac;
+    settings.UI.button.advcal.text.size             = 24;
     settings.UI.button.advcal.text.style            = 0;
     settings.UI.button.advcal.changeEye.accelerator = 'c';
     settings.UI.button.advcal.changeEye.visible     = false;
@@ -469,22 +453,22 @@ function settings = getDefaults(tracker)
     settings.UI.advcal.menu.itemColor       = 140;
     settings.UI.advcal.menu.itemColorActive = 180;
     settings.UI.advcal.menu.text.font       = sansFont;
-    settings.UI.advcal.menu.text.size       = 24*textFac;
+    settings.UI.advcal.menu.text.size       = 24;
     settings.UI.advcal.menu.text.color      = 0;
     settings.UI.advcal.menu.text.eyeColors  = eyeColors;                % colors for "left" and "right" in calibration selection menu on validation output screen. L, R eye. The functions Titta.utils.rgb2hsl and Titta.utils.hsl2rgb may be helpful to adjust luminance of your chosen colors if needed for visibility
     settings.UI.advcal.menu.text.style      = 0;
     settings.UI.advcal.calState.text.font   = sansFont;
-    settings.UI.advcal.calState.text.size   = 20*textFac;
+    settings.UI.advcal.calState.text.size   = 20;
     settings.UI.advcal.calState.text.style  = 0;
     settings.UI.advcal.avg.text.font        = monoFont;
-    settings.UI.advcal.avg.text.size        = 24*textFac;
+    settings.UI.advcal.avg.text.size        = 24;
     settings.UI.advcal.avg.text.color       = 0;
     settings.UI.advcal.avg.text.eyeColors   = eyeColors;                % colors for "left" and "right" in data quality report on top of validation output screen. L, R eye. The functions Titta.utils.rgb2hsl and Titta.utils.hsl2rgb may be helpful to adjust luminance of your chosen colors if needed for visibility
     settings.UI.advcal.avg.text.style       = 0;                        % can OR together, 0=normal,1=bold,2=italic,4=underline,8=outline,32=condense,64=extend.
     settings.UI.advcal.avg.text.vSpacing    = 1;
     settings.UI.advcal.hover.bgColor        = 110;
     settings.UI.advcal.hover.text.font      = monoFont;
-    settings.UI.advcal.hover.text.size      = 20*textFac;
+    settings.UI.advcal.hover.text.size      = 20;
     settings.UI.advcal.hover.text.color     = 0;
     settings.UI.advcal.hover.text.eyeColors = eyeColors;                % colors for "left" and "right" in per-point data quality report on validation output screen. L, R eye. The functions Titta.utils.rgb2hsl and Titta.utils.hsl2rgb may be helpful to adjust luminance of your chosen colors if needed for visibility
     settings.UI.advcal.hover.text.style     = 0;                        % can OR together, 0=normal,1=bold,2=italic,4=underline,8=outline,32=condense,64=extend.
@@ -524,7 +508,7 @@ function settings = getDefaults(tracker)
     settings.UI.advcal.fixBackColor         = 0;
     settings.UI.advcal.fixFrontColor        = 255;
     settings.UI.advcal.fixPoint.text.font   = monoFont;
-    settings.UI.advcal.fixPoint.text.size   = 12*textFac;
+    settings.UI.advcal.fixPoint.text.size   = 12;
     settings.UI.advcal.fixPoint.text.color  = 255;
     settings.UI.advcal.fixPoint.text.style  = 0;                        % can OR together, 0=normal,1=bold,2=italic,4=underline,8=outline,32=condense,64=extend.
     settings.UI.advcal.participant.showHead             = false;                    % show head display to participant when interface opens? If false, can still be opened with button by holding shift key
