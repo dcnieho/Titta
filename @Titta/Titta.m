@@ -370,7 +370,7 @@ classdef Titta < handle
         [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
         out = doCalAndVal(obj,wpnt,kCal,out)
         [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalAttempt)
-        [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
+        [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
         out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
         ui = setupAdvancedUI(obj,wpnt,controller)
         ui = updateAdvancedUI(obj,wpnt,ui,state)

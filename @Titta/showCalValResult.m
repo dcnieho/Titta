@@ -1,4 +1,4 @@
-function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
+function [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
     % status output:
     %  1: calibration/validation accepted, continue (a)
     %  2: just continue with task (shift+s)
@@ -14,6 +14,10 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
     %    result
     % shift-d: take screenshot of participant screen
     % shift-o: take screenshot of operator screen
+    %
+    % qCalLost is true if the eye tracker no longer uses the selected
+    % calibration, because another one failed to load and the selected one
+    % could not be restored
     qHasOperatorScreen      = ~isscalar(wpnt);
 
     % find how many valid calibrations we have:
@@ -122,6 +126,8 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
     qUpdateCalDisplay   = true;
     qSelectedCalChanged = false;
     qAwaitingCalChange  = false;
+    qRestoringCal       = false;
+    qCalLost            = false;
     qShowCal            = false;
     qShowInTrackerSpace = false;
     fixPointRectSz      = 80*obj.scrInfo.sFac;
@@ -178,10 +184,25 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
                 end
                 if qUpdateNow || (~isempty(result) && strcmp(result.workItem.action,'ApplyCalibrationData'))
                     if ~qUpdateNow && result.status~=0      % TOBII_RESEARCH_STATUS_OK
-                        obj.switchCalibrationEye(priorEye);
                         warning('Titta:ApplyFailed','Error loading calibration: %s',result.statusString)
-                        qAwaitingCalChange = false;
+                        obj.sendMessage(sprintf('CALIBRATION LOAD FAILED: %s',result.statusString));
+                        if qRestoringCal
+                            % eye tracker has no calibration, back to setup
+                            qCalLost = true;
+                            status   = -3;
+                            break;
+                        end
                         newSelection = selection;
+                        if ~strcmp(obj.calibrationEye,priorEye)
+                            % the calibration we had was lost when changing
+                            % eye, load it again (this also switches back to
+                            % its eye)
+                            qRestoringCal = true;
+                            qIssuedLoad   = obj.loadOtherCal(cal{selection},selection,true,true);
+                            continue;
+                        end
+                        % else, eye tracker still has the previous calibration
+                        qAwaitingCalChange = false;
                     end
                     if qAwaitingCalChange
                         % calibration change has come through, make
@@ -189,6 +210,7 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
                         selection           = newSelection;
                         obj.setCalibratedEyes(Titta.snapshotEyes(cal{selection}.cal));
                         qAwaitingCalChange  = false;
+                        qRestoringCal       = false;
                         qHasCal             = ~isempty(cal{selection}.cal.result);
                         [iVal,qHasValData,selectedEyes] = validationInfo(cal{selection});
                         if ~qHasCal && qShowCal

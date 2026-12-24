@@ -351,8 +351,11 @@ function out = calibrate(obj,wpnt,eye,flag,previousCalibs)
         %%% 2c: show calibration results
         % show validation result and ask to continue
         qGoToValidationViewer = false;
-        [out.attempt,kCal] = obj.showCalValResult(wpnt,out.attempt,currentSelection);
+        [out.attempt,kCal,qCalLost] = obj.showCalValResult(wpnt,out.attempt,currentSelection);
         currentSelection = kCal;
+        if qCalLost
+            currentSelection = nan;
+        end
         switch out.attempt{kCal}.valReviewStatus
             case 1
                 % all good, we're done
