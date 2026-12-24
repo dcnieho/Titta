@@ -31,7 +31,7 @@ classdef TalkToProLab < handle
     end
 
     methods
-        function this = TalkToProLab(expectedProject,IPorFQDN,tittaMexInstance)
+        function this = TalkToProLab(expectedProject,IPorFQDN,tittaMexInstance,clientFactory)
             % IPorFQDN: By default, TalkToProLab will connect to a Pro Lab
             % instance on the local computer. If you want to connect to Pro
             % Lab on another computer, specify that computer's IP as this
@@ -46,30 +46,46 @@ classdef TalkToProLab < handle
             % event methods wait for a response. Send events between
             % trials using the original flip times to avoid delaying
             % timing-critical screen updates.
+            %
+            % tittaMexInstance: object with a systemTimestamp property
+            % (e.g. Titta.buffer), or a function handle returning the
+            % local system time in microseconds. Default: Tobii SDK clock.
+            %
+            % clientFactory: function handle called as
+            % client = clientFactory(URI,localClock) for each service. It
+            % replaces the websocket client, e.g. for testing without Pro
+            % Lab. See TalkToProLab.detail.SimpleWSClient for the
+            % interface it should provide.
             if nargin<2 || isempty(IPorFQDN)
                 IPorFQDN = 'localhost';
             end
+            IPorFQDN = Titta.utils.ensureStringIsChar(IPorFQDN);
             if nargin<3 || isempty(tittaMexInstance)
                 localClock = @Titta.SDK.getSystemTimestamp;
+            elseif isa(tittaMexInstance,'function_handle')
+                localClock = tittaMexInstance;
             else
                 localClock = @() tittaMexInstance.systemTimestamp;
             end
-            this.isTwoComputerSetup = ~strcmp(IPorFQDN,'localhost');
+            this.isTwoComputerSetup = isempty(regexpi(IPorFQDN,'^(localhost|127(\.\d{1,3}){3}|\[::1\])$','once'));
 
-            % check WebSocketClient java class required for SimpleWSClient
-            % is available
-            p   = fullfile(fileparts(fileparts(mfilename('fullpath'))),'+TalkToProLab','MatlabWebSocket');
-            file= dir(fullfile(p,'jar','matlab-websocket-*.jar'));
-            if isempty(file)
-                error('The WebSocketClient required for TalkToProLab to function cannot be found. The folder ''%s'' is likely empty. If so, follow the install instructions provided here: https://github.com/dcnieho/Titta/#how-to-acquire to ensure that the right files are in the right place.',p)
+            if nargin<4 || isempty(clientFactory)
+                clientFactory = @TalkToProLab.detail.SimpleWSClient;
+                % check WebSocketClient java class required for
+                % SimpleWSClient is available
+                p   = fullfile(fileparts(fileparts(mfilename('fullpath'))),'+TalkToProLab','MatlabWebSocket');
+                file= dir(fullfile(p,'jar','matlab-websocket-*.jar'));
+                if isempty(file)
+                    error('The WebSocketClient required for TalkToProLab to function cannot be found. The folder ''%s'' is likely empty. If so, follow the install instructions provided here: https://github.com/dcnieho/Titta/#how-to-acquire to ensure that the right files are in the right place.',p)
+                end
             end
 
             % connect to needed Lab services
-            this.clientClock    = TalkToProLab.detail.SimpleWSClient(['ws://' IPorFQDN ':8080/clock?client_id=TittaMATLAB']);
+            this.clientClock    = clientFactory(['ws://' IPorFQDN ':8080/clock?client_id=TittaMATLAB'],localClock);
             assert(this.clientClock.Status==1,'TalkToProLab: Could not connect to clock service, did you start Tobii Pro Lab and open a project?');
-            this.clientProject  = TalkToProLab.detail.SimpleWSClient(['ws://' IPorFQDN ':8080/project?client_id=TittaMATLAB']);
+            this.clientProject  = clientFactory(['ws://' IPorFQDN ':8080/project?client_id=TittaMATLAB'],localClock);
             assert(this.clientProject.Status==1,'TalkToProLab: Could not connect to project service, did you start Tobii Pro Lab and open an external presenter project?');
-            this.clientEP       = TalkToProLab.detail.SimpleWSClient(['ws://' IPorFQDN ':8080/record/externalpresenter?client_id=TittaMATLAB']);
+            this.clientEP       = clientFactory(['ws://' IPorFQDN ':8080/record/externalpresenter?client_id=TittaMATLAB'],localClock);
             assert(this.clientEP.Status==1,'TalkToProLab: Could not connect to external presenter service, did you start Tobii Pro Lab and open an external presenter project?');
 
             % for each, check API semver major version
@@ -114,8 +130,7 @@ classdef TalkToProLab < handle
                 [timesRemote, timesLocalAsRemote] = deal(zeros(nTimeStamp,1,'int64'));
                 for p=1:nTimeStamp
                     t1 = localClock();
-                    timesRemote(p) = getRemoteTime(this.clientClock, request);
-                    t2 = localClock();
+                    [timesRemote(p),t2] = getRemoteTime(this.clientClock, request);
                     timesLocalAsRemote(p) = this.synchronizer.localTimeToRemote((t1+t2)/2);
                 end
                 syncOff = median(abs(timesRemote-timesLocalAsRemote));
@@ -126,8 +141,7 @@ classdef TalkToProLab < handle
                 [timesLocalReq,timesLocalResp,timesRemote] = deal(zeros(nTimeStamp,1,'int64'));
                 for p=1:nTimeStamp
                     timesLocalReq(p) = localClock();
-                    timesRemote(p) = getRemoteTime(this.clientClock, request);
-                    timesLocalResp(p) = localClock();
+                    [timesRemote(p),timesLocalResp(p)] = getRemoteTime(this.clientClock, request);
                 end
                 % get best estimate of clock offset (i.e., use sync with lowest
                 % RTT)
@@ -191,11 +205,11 @@ classdef TalkToProLab < handle
 end
 
 %%% helpers
-function remoteT = getRemoteTime(clientClock, request)
+function [remoteT,arrivalTime] = getRemoteTime(clientClock, request)
 if nargin<2
     request = jsonencode(struct('operation','GetTimestamp'));
 end
 clientClock.send(request);
-resp = waitForResponse(clientClock,'GetTimestamp');
+[resp,arrivalTime] = waitForResponse(clientClock,'GetTimestamp');
 remoteT = sscanf(resp.timestamp,'%ld');
 end

@@ -2,17 +2,22 @@ classdef SimpleWSClient < WebSocketClient
     properties
         responseTimeout = 30; % seconds
     end
-    properties (Dependent, SetAccess = protected)
-        lastRespText
-    end
     properties (SetAccess = protected)
-        responses = {}
         failure = ''
-        lastRespBinary  = [];
+    end
+    properties (Access = protected, Hidden)
+        clock;                      % returns the local system time (microseconds)
+        responses       = cell(0,2)      % queued text responses, Nx2: {message, arrival time}
+        binaryResponse  = []
     end
     
     methods
-        function this = SimpleWSClient(varargin)
+        function this = SimpleWSClient(URI,clock)
+            % CLOCK (optional) returns the local system time used to
+            % timestamp responses when they arrive.
+            if nargin<2 || isempty(clock)
+                clock = @Titta.SDK.getSystemTimestamp;
+            end
             % get name of websocket jar file
             myDir = fileparts(fileparts(mfilename('fullpath')));
             file  = dir(fullfile(myDir,'MatlabWebSocket','jar','matlab-websocket-*.jar'));
@@ -25,19 +30,24 @@ classdef SimpleWSClient < WebSocketClient
             end
             
             % Constructor
-            this@WebSocketClient(varargin{:});
+            this@WebSocketClient(URI);
+            this.clock = clock;
         end
         
-        function resp = get.lastRespText(this)
-            resp = [];
+        function [resp,arrivalTime] = popResponse(this)
+            % Remove and return the oldest text response and its arrival
+            % time. Both are empty if there is none.
+            [resp,arrivalTime] = deal([]);
             if isempty(this.responses), return; end
-            message = this.responses{1};
-            this.responses(1) = [];
+            message             = this.responses{1,1};
+            arrivalTime         = this.responses{1,2};
+            this.responses(1,:) = [];
             resp = jsondecode(message);
         end
-        function resp = get.lastRespBinary(this)
-            resp = this.lastRespBinary;
-            this.lastRespBinary = [];
+        function resp = popBinaryResponse(this)
+            % Remove and return the last binary response, empty if none.
+            resp = this.binaryResponse;
+            this.binaryResponse = [];
         end
         function send(this,message)
             if isstruct(message)
@@ -50,21 +60,20 @@ classdef SimpleWSClient < WebSocketClient
     methods (Access = protected)
         function onOpen(this,~)
             this.failure = '';
-            this.responses = {};
+            this.responses = cell(0,2);
         end
         
         function onTextMessage(this,message)
-            % This function simply displays the message received
-            this.responses{end+1} = message;
+            % Timestamp first, storing and decoding should not add delay
+            arrivalTime = this.clock();
+            this.responses(end+1,:) = {message,arrivalTime};
         end
         
         function onBinaryMessage(this,bytearray)
-            % This function simply displays the message received
-            this.lastRespBinary = bytearray;
+            this.binaryResponse = bytearray;
         end
         
         function onError(this,message)
-            % This function simply displays the message received
             this.failure = sprintf('%s (%s)',message,this.URI);
         end
         

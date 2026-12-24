@@ -1,11 +1,11 @@
-function resp = waitForResponse(connection, operation, pauseDur)
+function [resp,arrivalTime] = waitForResponse(connection, operation, pauseDur)
 if nargin<3 || isempty(pauseDur)
     pauseDur = 0.001;
 end
 % wait for response
 started = tic;
 while true
-    resp = connection.lastRespText;
+    [resp,arrivalTime] = connection.popResponse();
     if ~isempty(resp), break; end
     if ~isempty(connection.failure) || ~connection.Status
         error('TalkToProLab:Disconnected','Connection lost during %s. %s',operation,connection.failure)
@@ -14,7 +14,7 @@ while true
         connection.close();
         error('TalkToProLab:Timeout','Timed out waiting for %s. Check Pro Lab before retrying.',operation)
     end
-    % Give MATLAB time to dispatch the WebSocket callbacks that update lastRespText.
+    % Give MATLAB time to dispatch the WebSocket callbacks that queue the responses.
     pause(pauseDur);
 end
 if ~isfield(resp,'operation') || ~strcmp(resp.operation,operation) || ~isfield(resp,'status_code')

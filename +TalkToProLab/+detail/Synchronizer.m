@@ -27,6 +27,8 @@ classdef Synchronizer < handle
 
     methods
         function this = Synchronizer(localFun, remoteFun)
+            % localFun returns the local time. remoteFun returns the remote
+            % time and the local time at which that response arrived.
             this.localFun = localFun;
             this.remoteFun= remoteFun;
         end
@@ -95,8 +97,7 @@ localResponseTime = 1e9;
 % acquire nSampPerSync syncs, keep and return the one with lowest RTT
 for i=1:nSampPerSync
     localReqT = localFun();
-    remoteT = remoteFun();
-    localRespT = localFun();
+    [remoteT,localRespT] = remoteFun();
 
     % if has lower RTT, use this one
     if (localRespT - localReqT < localResponseTime - localRequestTime)

@@ -13,6 +13,7 @@
 classdef DummyMode < handle
     
     properties (SetAccess=protected)
+        isTwoComputerSetup = false;
         projectID       = '';
         participantID   = '';
         recordingID     = '';
@@ -85,6 +86,16 @@ classdef DummyMode < handle
                     fprintf('methods in %s with wrong number of output arguments (mismatching %s):\n',thisInfo.Name,superInfo.Name);
                     fprintf('  %s\n',thisMethods(~qMatchingOutput).Name);
                 end
+
+                % 5. public properties that are missing here? The websocket
+                % clients have no meaning in dummy mode.
+                superProps  = superInfo.PropertyList;
+                superProps(~cellfun(@(x) ischar(x) && strcmp(x,'public'),{superProps.GetAccess})) = [];
+                qMissing    = ~ismember({superProps.Name},[{thisInfo.PropertyList.Name} {'clientClock','clientProject','clientEP'}]);
+                if any(qMissing)
+                    fprintf('properties from %s missing in %s:\n',superInfo.Name,thisInfo.Name);
+                    fprintf('  %s\n',superProps(qMissing).Name);
+                end
             end
         end
         
@@ -115,8 +126,9 @@ classdef DummyMode < handle
             media = {};
         end
 
-        function participantID = createParticipant(~,~,~)
+        function participantID = createParticipant(this,~,~)
             participantID = 'fake_participant_id';
+            this.participantID = participantID;
         end
         
         function [mediaID,mediaInfo] = findMedia(~,~,~)
@@ -139,17 +151,20 @@ classdef DummyMode < handle
             EPState = 'ready';
         end
         
-        function recordingID = startRecording(~,~,~,~,~,~)
+        function recordingID = startRecording(this,~,~,~,~,~)
             recordingID     = 'fake_recording_id';
+            this.recordingID= recordingID;
         end
         
         function stopRecording(~)
         end
         
-        function finalizeRecording(~)
+        function finalizeRecording(this)
+            this.recordingID = '';
         end
         
-        function discardRecording(~)
+        function discardRecording(this)
+            this.recordingID = '';
         end
         
         function sendStimulusEvent(~,~,~,~,~,~)
