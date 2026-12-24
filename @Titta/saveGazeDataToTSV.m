@@ -45,15 +45,14 @@ function filenameBase = saveGazeDataToTSV(data, filenameBase, doAppendVersion, m
 
     % save
     try
-        [path,fileBase] = fileparts(filenameBase);
         % gaze data
         [fields, dat] = getFields(data.data.gaze, {},{});
         dat = cellfun(@transpose,dat,'uni',false);
         t = table(dat{:},'VariableNames',fields);
-        writetable(t, fullfile(path, [fileBase '_gaze.tsv']), 'FileType', 'text', 'Delimiter', '\t');
+        writetable(t, [filenameBase '_gaze.tsv'], 'FileType', 'text', 'Delimiter', '\t');
         % messages
         t = table(cat(1,data.messages{:,1}),data.messages(:,2),'VariableNames',{'timestamp','message'});
-        writetable(t, fullfile(path, [fileBase '_messages.tsv']), 'FileType', 'text', 'Delimiter', '\t');
+        writetable(t, [filenameBase '_messages.tsv'], 'FileType', 'text', 'Delimiter', '\t');
     catch ME
         error('Titta: saveGazeDataToTSV: Error saving data:\n%s',ME.getReport('extended'))
     end
