@@ -6,7 +6,7 @@ cd(myDir);
 
 isWin    = strcmp(computer,'PCWIN')                             || strcmp(computer,'PCWIN64') || ~isempty(strfind(computer, 'mingw32')); %#ok<STREMP>
 isLinux  = strcmp(computer,'GLNX86')                            || strcmp(computer,'GLNXA64') || ~isempty(strfind(computer, 'linux-gnu')); %#ok<STREMP>
-isOSX    = strcmp(computer,'MAC')    || strcmp(computer,'MACI') || strcmp(computer, 'MACI64') || ~isempty(strfind(computer, 'apple-darwin')); %#ok<STREMP>
+isOSX    = strcmp(computer,'MAC')    || strcmp(computer,'MACI') || strcmp(computer, 'MACI64') || strcmp(computer, 'MACA64') || ~isempty(strfind(computer, 'apple-darwin')); %#ok<STREMP>
 isAppleSilicon = strcmp(computer, 'MACA64');
 isOctave = ismember(exist('OCTAVE_VERSION', 'builtin'), [102, 5]);  % If the built-in variable OCTAVE_VERSION exists, then we are running under GNU/Octave, otherwise not.
 is64Bit = ~isempty(strfind(computer, '64')); %#ok<STREMP>
@@ -155,7 +155,7 @@ for SDK_version=1:2
                 'CXXFLAGS="\$CXXFLAGS -std=c++2a -ffunction-sections -fdata-sections -flto -fvisibility=hidden -mmacosx-version-min=''11'' -O3"'
                 'LDFLAGS="\$LDFLAGS -Wl,-rpath,''@loader_path'' -dead_strip -flto -mmacosx-version-min=''11''"'
                 sprintf('-L%s',outDir)
-                sprintf('-l:libtobii_research.%d',SDK_version)
+                sprintf('-ltobii_research.%d',SDK_version)
                 '-llsl'}.'];
         end
         mex(inpArgs{:});

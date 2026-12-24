@@ -938,11 +938,11 @@ namespace mxTypes
         // 2. local system timestamps
         mxSetFieldByNumber(out, 0, 1, FieldToMatlab(data_, true, &TittaLSL::Receiver::timeSync::localSystemTimeStamp));
         // 3. system request timestamps
-        mxSetFieldByNumber(out, 0, 0, FieldToMatlab(data_, true, &TittaLSL::Receiver::timeSync::timeSyncData, &TobiiResearchTimeSynchronizationData::system_request_time_stamp));
+        mxSetFieldByNumber(out, 0, 2, FieldToMatlab(data_, true, &TittaLSL::Receiver::timeSync::timeSyncData, &TobiiResearchTimeSynchronizationData::system_request_time_stamp));
         // 4. device timestamps
-        mxSetFieldByNumber(out, 0, 1, FieldToMatlab(data_, true, &TittaLSL::Receiver::timeSync::timeSyncData, &TobiiResearchTimeSynchronizationData::device_time_stamp));
+        mxSetFieldByNumber(out, 0, 3, FieldToMatlab(data_, true, &TittaLSL::Receiver::timeSync::timeSyncData, &TobiiResearchTimeSynchronizationData::device_time_stamp));
         // 5. system response timestamps
-        mxSetFieldByNumber(out, 0, 2, FieldToMatlab(data_, true, &TittaLSL::Receiver::timeSync::timeSyncData, &TobiiResearchTimeSynchronizationData::system_response_time_stamp));
+        mxSetFieldByNumber(out, 0, 4, FieldToMatlab(data_, true, &TittaLSL::Receiver::timeSync::timeSyncData, &TobiiResearchTimeSynchronizationData::system_response_time_stamp));
 
         return out;
     }
@@ -970,9 +970,9 @@ namespace mxTypes
         // 2. local system timestamps
         mxSetFieldByNumber(out, 0, 1, FieldToMatlab(data_, true, &TittaLSL::Receiver::positioning::localSystemTimeStamp));
         // 3. left  eye data
-        mxSetFieldByNumber(out, 0, 0, FieldToMatlab(data_, true, &TobiiResearchUserPositionGuide::left_eye));
+        mxSetFieldByNumber(out, 0, 2, FieldToMatlab(data_, true, &TobiiResearchUserPositionGuide::left_eye));
         // 4. right eye data
-        mxSetFieldByNumber(out, 0, 1, FieldToMatlab(data_, true, &TobiiResearchUserPositionGuide::right_eye));
+        mxSetFieldByNumber(out, 0, 3, FieldToMatlab(data_, true, &TobiiResearchUserPositionGuide::right_eye));
 
         return out;
     }

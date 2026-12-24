@@ -165,7 +165,8 @@ public:
 
 private:
     void Init();
-    // Tobii callbacks need to be friends
+    // Tobii callbacks, and the subscription bookkeeping they use, need to be friends
+    friend struct TittaSubscription;
     friend void TittaGazeCallback       (TobiiResearchGazeData*                     gaze_data_, void* user_data_);
     friend void TittaEyeOpennessCallback(TobiiResearchEyeOpennessData*          openness_data_, void* user_data_);
     friend void TittaEyeImageCallback   (TobiiResearchEyeImage*                     eye_image_, void* user_data_);
@@ -200,7 +201,7 @@ private:
 
 private:
     TobiiTypes::eyeTracker      _eyeTracker;
-    std::string                 _logSerial; // immutable while subscribed
+    std::string                 _logSerial; // immutable, so can be used without locking
 
     std::atomic<bool>           _recordingGaze          = false;
     std::atomic<bool>           _recordingEyeOpenness   = false;

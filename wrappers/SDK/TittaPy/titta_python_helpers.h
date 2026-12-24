@@ -19,6 +19,7 @@
 
 #include "Titta/Titta.h"
 #include "Titta/stream_dispatch.h"
+#include "Titta/utils.h"
 #include "cpp_mex_helpers/get_field_nested.h"
 #include "cpp_mex_helpers/mem_var_trait.h"
 #include "cpp_mex_helpers/pack_utils.h"
@@ -54,6 +55,24 @@ auto withoutGIL(F&& operation)
 {
     nanobind::gil_scoped_release release;
     return operation();
+}
+
+// binary data (licenses, calibrations) is returned as bytes, and also accepted as a list of ints
+using Bytes = std::variant<nanobind::bytes, std::vector<uint8_t>>;
+
+inline std::vector<uint8_t> toVector(const Bytes& data)
+{
+    if (auto* bytes = std::get_if<nanobind::bytes>(&data))
+    {
+        const auto* first = static_cast<const uint8_t*>(bytes->data());
+        return {first, first + bytes->size()};
+    }
+    return std::get<std::vector<uint8_t>>(data);
+}
+
+inline nanobind::bytes toBytes(const std::vector<uint8_t>& data)
+{
+    return nanobind::bytes(data.data(), data.size());
 }
 
 using Stream = std::variant<std::string, Titta::Stream>;
@@ -180,6 +199,10 @@ void notificationsToDict(nanobind::dict& out, const std::vector<T>& data_, Field
 {
     FieldToNpArray<true> (out, data_, "system_time_stamp" , fields..., &Titta::notification::system_time_stamp);
     FieldToNpArray<false>(out, data_, "notification_type" , fields..., &Titta::notification::notification_type);
+    nanobind::list explanations;
+    for (const auto& item : data_)
+        explanations.append(TobiiResearchNotificationToExplanation(nested_field::getWrapper(item, fields..., &Titta::notification::notification_type)));
+    out["explanation"] = explanations;
     FieldToNpArray<false>(out, data_, "output_frequency"  , fields..., &Titta::notification::output_frequency);
     nanobind::list areas;
     for (const auto& item : data_)
@@ -221,6 +244,8 @@ void eyeImagesToDict(nanobind::dict& out, std::vector<T>& data_, Fields... field
     {
         FieldToNpArray<true>(out, data_, "bits_per_pixel"   , fields..., &Titta::eyeImage::bits_per_pixel);
         FieldToNpArray<true>(out, data_, "padding_per_pixel", fields..., &Titta::eyeImage::padding_per_pixel);
+        FieldToNpArray<true>(out, data_, "width"            , fields..., &Titta::eyeImage::width);
+        FieldToNpArray<true>(out, data_, "height"           , fields..., &Titta::eyeImage::height);
     }
     FieldToNpArray<false>(out, data_, "type"     , fields..., &Titta::eyeImage::type);
     FieldToNpArray<true> (out, data_, "camera_id", fields..., &Titta::eyeImage::camera_id);

@@ -633,7 +633,7 @@ bool Sender::create(Titta::Stream requested, std::optional<bool> doStartSending_
             .append_child_value("type", "PositionZ")
             .append_child_value("unit", "normalized");
         channels.append_child("channel")
-            .append_child_value("label", "valid.user_position.right_eye")
+            .append_child_value("label", "valid.user_position.left_eye")
             .append_child_value("eye", "left")
             .append_child_value("type", "ValidFlag")
             .append_child_value("unit", "bool");
@@ -1166,6 +1166,18 @@ void Receiver::start()
     stopWorker(); // reap a worker that exited on stream loss
     _workerError.check();
     auto& stream = getLSLInlet(*_inlet);
+    if (_needNewInlet)
+    {
+        // An LSL inlet does not receive data anymore once its stream has been
+        // closed, so to restart make a new inlet connected to the same stream.
+        std::visit([](auto& inlet)
+        {
+            auto newInlet        = inlet.connect();
+            inlet._correction    = newInlet.time_correction(5.);
+            inlet._lsl_inlet     = std::move(newInlet);
+        }, *_inlet);
+        _needNewInlet = false;
+    }
     stream.open_stream(5.);
     _stopped = false;
     try
@@ -1182,6 +1194,7 @@ void Receiver::start()
     {
         _stopped = true;
         stream.close_stream();
+        _needNewInlet = true;
         throw;
     }
 }
@@ -1495,6 +1508,7 @@ void Receiver::stopWorker()
     auto& stream = getLSLInlet(*_inlet);
     stream.close_stream();
     stream.flush();
+    _needNewInlet = true;
 }
 
 // gaze data (including eye openness), instantiate templated functions

@@ -120,11 +120,18 @@ namespace TittaLSL
         {
         public:
             Inlet(const lsl::stream_info& streamInfo_) :
-                _lsl_inlet(std::is_same_v<DataType, LSLTypes::eyeImage>
-                    ? lsl::stream_inlet(streamInfo_, imageBufferSamples, 0, true, transp_bufsize_samples)
-                    : lsl::stream_inlet(streamInfo_))
+                _streamInfo(streamInfo_),
+                _lsl_inlet(connect())
             {}
 
+            lsl::stream_inlet connect() const
+            {
+                return std::is_same_v<DataType, LSLTypes::eyeImage>
+                    ? lsl::stream_inlet(_streamInfo, imageBufferSamples, 0, true, transp_bufsize_samples)
+                    : lsl::stream_inlet(_streamInfo);
+            }
+
+            lsl::stream_info                _streamInfo;
             lsl::stream_inlet               _lsl_inlet;
             double                          _correction{};
             std::vector<DataType>           _buffer;
@@ -204,6 +211,7 @@ namespace TittaLSL
         mutable std::mutex _control;
         std::thread _recorder;
         std::atomic<bool> _stopped{true};
+        bool _needNewInlet = false;
         TobiiTypes::AsyncError _workerError;
     };
 }

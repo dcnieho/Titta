@@ -1,12 +1,14 @@
 #include "Titta/Titta.h"
 #include "Titta/sample_buffer.h"
 #include "Titta/buffer_defaults.h"
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -140,82 +142,157 @@ std::string Titta::getAllBufferSidesString(const char* quoteChar_ /*= "\""*/)
     return out;
 }
 
+// The SDK keeps one subscription per eye tracker and callback function. When
+// multiple Titta instances are connected to the same eye tracker they therefore
+// have to share a subscription, else stopping a stream for one instance also
+// stops it for the others. All instances that want data from a subscription are
+// registered here, and the callbacks pass the data on to each of them.
+struct TittaSubscription
+{
+    enum class Kind { Gaze, EyeOpenness, EyeImage, EyeImageGif, ExtSignal, TimeSync, Positioning, StreamError, Notification };
+
+    // sdkSubscribe is called as sdkSubscribe(eyeTracker, userData)
+    template <class F>
+    static TobiiResearchStatus add(Titta* instance_, const Kind kind_, F&& sdkSubscribe)
+    {
+        auto& reg = registry();
+        std::lock_guard control(reg.control);
+        auto& sub = reg.subscriptions[{instance_->_logSerial, kind_}];
+        sub.setReceiver(instance_, true);
+        if (sub.active)
+            return TOBII_RESEARCH_STATUS_OK;
+        const TobiiResearchStatus status = sdkSubscribe(instance_->_eyeTracker.et, &sub);
+        if (status == TOBII_RESEARCH_STATUS_OK)
+        {
+            sub.active = true;
+            sub.et     = instance_->_eyeTracker.et;
+        }
+        else
+            sub.setReceiver(instance_, false);
+        return status;
+    }
+    // sdkUnsubscribe is called as sdkUnsubscribe(eyeTracker)
+    // When this returns success, no callback is or will be accessing the instance for this kind.
+    template <class F>
+    static TobiiResearchStatus remove(Titta* instance_, const Kind kind_, F&& sdkUnsubscribe)
+    {
+        auto& reg = registry();
+        std::lock_guard control(reg.control);
+        auto& sub = reg.subscriptions[{instance_->_logSerial, kind_}];
+        if (!sub.setReceiver(instance_, false) || !sub.receivers.empty() || !sub.active)
+            return TOBII_RESEARCH_STATUS_OK;
+        // NB: the receivers lock is not held here, so that a callback that is currently running can finish
+        const TobiiResearchStatus status = sdkUnsubscribe(sub.et);
+        if (status == TOBII_RESEARCH_STATUS_OK)
+            sub.active = false;
+        else
+            sub.setReceiver(instance_, true);
+        return status;
+    }
+    // make sure no callback uses this instance anymore, also when unsubscribing failed
+    static void forget(Titta* instance_)
+    {
+        auto& reg = registry();
+        std::lock_guard control(reg.control);
+        for (auto& [key, sub] : reg.subscriptions)
+            sub.setReceiver(instance_, false);
+    }
+    // pass callback data on to all receivers
+    template <class F>
+    static void dispatch(void* user_data_, F&& deliver)
+    {
+        if (!user_data_)
+            return;
+        auto& sub = *static_cast<TittaSubscription*>(user_data_);
+        auto l = read_lock(sub.mutex);
+        for (auto* instance : sub.receivers)
+        {
+            try { deliver(*instance); }
+            catch (...) { instance->_callbackError.capture(); }
+        }
+    }
+
+private:
+    struct Registry
+    {
+        std::mutex control;
+        std::map<std::pair<std::string, Kind>, TittaSubscription> subscriptions;    // NB: addresses of map elements are stable
+    };
+    static Registry& registry()
+    {
+        // never destroyed, instances may outlive static objects in this file
+        static auto& reg = *new Registry;
+        return reg;
+    }
+    // returns true if anything changed
+    bool setReceiver(Titta* instance_, const bool receive_)
+    {
+        auto l = write_lock(mutex);
+        const bool isReceiver = std::find(receivers.begin(), receivers.end(), instance_) != receivers.end();
+        if (isReceiver == receive_)
+            return false;
+        if (receive_)
+            receivers.push_back(instance_);
+        else
+            std::erase(receivers, instance_);
+        return true;
+    }
+
+    mutex_type                  mutex;      // guards receivers
+    std::vector<Titta*>         receivers;
+    bool                        active = false;
+    TobiiResearchEyeTracker*    et = nullptr;
+};
+
 // callbacks
 void TittaGazeCallback(TobiiResearchGazeData* gaze_data_, void* user_data_)
-try
 {
-    if (user_data_)
-    {
-        const auto instance = static_cast<Titta*>(user_data_);
-        instance->receiveSample(gaze_data_, nullptr);
-    }
+    TittaSubscription::dispatch(user_data_, [&](Titta& instance) { instance.receiveSample(gaze_data_, nullptr); });
 }
-catch (...) { static_cast<Titta*>(user_data_)->_callbackError.capture(); }
 void TittaEyeOpennessCallback(TobiiResearchEyeOpennessData* openness_data_, void* user_data_)
-try
 {
-    if (user_data_)
-    {
-        const auto instance = static_cast<Titta*>(user_data_);
-        instance->receiveSample(nullptr, openness_data_);
-    }
+    TittaSubscription::dispatch(user_data_, [&](Titta& instance) { instance.receiveSample(nullptr, openness_data_); });
 }
-catch (...) { static_cast<Titta*>(user_data_)->_callbackError.capture(); }
 void TittaEyeImageCallback(TobiiResearchEyeImage* eye_image_, void* user_data_)
-try
 {
-    if (user_data_)
+    TittaSubscription::dispatch(user_data_, [&](Titta& instance)
     {
-        const auto instance = static_cast<Titta*>(user_data_);
-        auto l = instance->lockForWriting<Titta::eyeImage>();
-        instance->_eyeImages.emplace_back(eye_image_);
-    }
+        auto l = instance.lockForWriting<Titta::eyeImage>();
+        instance._eyeImages.emplace_back(eye_image_);
+    });
 }
-catch (...) { static_cast<Titta*>(user_data_)->_callbackError.capture(); }
 void TittaEyeImageGifCallback(TobiiResearchEyeImageGif* eye_image_, void* user_data_)
-try
 {
-    if (user_data_)
+    TittaSubscription::dispatch(user_data_, [&](Titta& instance)
     {
-        const auto instance = static_cast<Titta*>(user_data_);
-        auto l = instance->lockForWriting<Titta::eyeImage>();
-        instance->_eyeImages.emplace_back(eye_image_);
-    }
+        auto l = instance.lockForWriting<Titta::eyeImage>();
+        instance._eyeImages.emplace_back(eye_image_);
+    });
 }
-catch (...) { static_cast<Titta*>(user_data_)->_callbackError.capture(); }
 void TittaExtSignalCallback(TobiiResearchExternalSignalData* ext_signal_, void* user_data_)
-try
 {
-    if (user_data_)
+    TittaSubscription::dispatch(user_data_, [&](Titta& instance)
     {
-        const auto instance = static_cast<Titta*>(user_data_);
-        auto l = instance->lockForWriting<Titta::extSignal>();
-        instance->_extSignal.push_back(*ext_signal_);
-    }
+        auto l = instance.lockForWriting<Titta::extSignal>();
+        instance._extSignal.push_back(*ext_signal_);
+    });
 }
-catch (...) { static_cast<Titta*>(user_data_)->_callbackError.capture(); }
 void TittaTimeSyncCallback(TobiiResearchTimeSynchronizationData* time_sync_data_, void* user_data_)
-try
 {
-    if (user_data_)
+    TittaSubscription::dispatch(user_data_, [&](Titta& instance)
     {
-        const auto instance = static_cast<Titta*>(user_data_);
-        auto l = instance->lockForWriting<Titta::timeSync>();
-        instance->_timeSync.push_back(*time_sync_data_);
-    }
+        auto l = instance.lockForWriting<Titta::timeSync>();
+        instance._timeSync.push_back(*time_sync_data_);
+    });
 }
-catch (...) { static_cast<Titta*>(user_data_)->_callbackError.capture(); }
 void TittaPositioningCallback(TobiiResearchUserPositionGuide* position_data_, void* user_data_)
-try
 {
-    if (user_data_)
+    TittaSubscription::dispatch(user_data_, [&](Titta& instance)
     {
-        const auto instance = static_cast<Titta*>(user_data_);
-        auto l = instance->lockForWriting<Titta::positioning>();
-        instance->_positioning.push_back(*position_data_);
-    }
+        auto l = instance.lockForWriting<Titta::positioning>();
+        instance._positioning.push_back(*position_data_);
+    });
 }
-catch (...) { static_cast<Titta*>(user_data_)->_callbackError.capture(); }
 void TittaLogCallback(int64_t system_time_stamp_, TobiiResearchLogSource source_, TobiiResearchLogLevel level_, const char* message_)
 try
 {
@@ -226,26 +303,58 @@ catch (...) { Titta::_logError.capture(); }
 void TittaStreamErrorCallback(TobiiResearchStreamErrorData* errorData_, void* user_data_)
 try
 {
-    if (errorData_)
+    if (!errorData_)
+        return;
+    // the log is shared by all instances, so log only once
+    bool logged = false;
+    TittaSubscription::dispatch(user_data_, [&](const Titta& instance)
     {
-        const auto* tracker = static_cast<const Titta*>(user_data_);
-        std::string serial = tracker ? tracker->_logSerial : "";
+        if (std::exchange(logged, true))
+            return;
         auto l = write_lock(Titta::_logsMutex);
-        Titta::_logMessages.emplace_back(Titta::streamError(std::move(serial), errorData_->system_time_stamp, errorData_->error, errorData_->source, errorData_->message));
-    }
+        Titta::_logMessages.emplace_back(Titta::streamError(instance._logSerial, errorData_->system_time_stamp, errorData_->error, errorData_->source, errorData_->message));
+    });
 }
 catch (...) { Titta::_logError.capture(); }
 void TittaNotificationCallback(TobiiResearchNotification* notification_, void* user_data_)
-try
 {
-    if (user_data_)
+    TittaSubscription::dispatch(user_data_, [&](Titta& instance)
     {
-        const auto instance = static_cast<Titta*>(user_data_);
-        auto l = instance->lockForWriting<Titta::notification>();
-        instance->_notification.emplace_back(*notification_);
+        auto l = instance.lockForWriting<Titta::notification>();
+        instance._notification.emplace_back(*notification_);
+    });
+}
+
+namespace
+{
+    using Kind = TittaSubscription::Kind;
+
+    // eye image helpers
+    TobiiResearchStatus doSubscribeEyeImage(Titta* instance_, const bool asGif_)
+    {
+        if (asGif_)
+            return TittaSubscription::add(instance_, Kind::EyeImageGif, [](auto* et, void* data) { return tobii_research_subscribe_to_eye_image_as_gif(et, TittaEyeImageGifCallback, data); });
+        else
+            return TittaSubscription::add(instance_, Kind::EyeImage   , [](auto* et, void* data) { return tobii_research_subscribe_to_eye_image       (et,    TittaEyeImageCallback, data); });
+    }
+    TobiiResearchStatus doUnsubscribeEyeImage(Titta* instance_, const bool isGif_)
+    {
+        if (isGif_)
+            return TittaSubscription::remove(instance_, Kind::EyeImageGif, [](auto* et) { return tobii_research_unsubscribe_from_eye_image_as_gif(et, TittaEyeImageGifCallback); });
+        else
+            return TittaSubscription::remove(instance_, Kind::EyeImage   , [](auto* et) { return tobii_research_unsubscribe_from_eye_image       (et,    TittaEyeImageCallback); });
+    }
+
+    // stream error helpers
+    TobiiResearchStatus doSubscribeStreamErrors(Titta* instance_)
+    {
+        return TittaSubscription::add(instance_, Kind::StreamError, [](auto* et, void* data) { return tobii_research_subscribe_to_stream_errors(et, TittaStreamErrorCallback, data); });
+    }
+    TobiiResearchStatus doUnsubscribeStreamErrors(Titta* instance_)
+    {
+        return TittaSubscription::remove(instance_, Kind::StreamError, [](auto* et) { return tobii_research_unsubscribe_from_stream_errors(et, TittaStreamErrorCallback); });
     }
 }
-catch (...) { static_cast<Titta*>(user_data_)->_callbackError.capture(); }
 
 // info getter static functions
 TobiiResearchSDKVersion Titta::getSDKVersion()
@@ -313,7 +422,7 @@ bool Titta::startLogging(std::optional<size_t> initialBufferSize_)
         return false;
     _isLogging = true;
     for (auto* inst : instances)
-        tobii_research_subscribe_to_stream_errors(inst->_eyeTracker.et, TittaStreamErrorCallback, inst);
+        doSubscribeStreamErrors(inst);
     return true;
 }
 std::vector<Titta::allLogTypes> Titta::getLog(std::optional<bool> clearLog_)
@@ -333,31 +442,9 @@ bool Titta::stopLogging()
         return false;
     _isLogging = false;
     for (auto* inst : instances)
-        tobii_research_unsubscribe_from_stream_errors(inst->_eyeTracker.et, TittaStreamErrorCallback);
+        doUnsubscribeStreamErrors(inst);
     return true;
 }
-
-namespace
-{
-    // eye image helpers
-    TobiiResearchStatus doSubscribeEyeImage(TobiiResearchEyeTracker* eyetracker_, Titta* instance_, const bool asGif_)
-    {
-        if (asGif_)
-            return tobii_research_subscribe_to_eye_image_as_gif(eyetracker_, TittaEyeImageGifCallback, instance_);
-        else
-            return tobii_research_subscribe_to_eye_image       (eyetracker_,    TittaEyeImageCallback, instance_);
-    }
-    TobiiResearchStatus doUnsubscribeEyeImage(TobiiResearchEyeTracker* eyetracker_, const bool isGif_)
-    {
-        if (isGif_)
-            return tobii_research_unsubscribe_from_eye_image_as_gif(eyetracker_, TittaEyeImageGifCallback);
-        else
-            return tobii_research_unsubscribe_from_eye_image       (eyetracker_,    TittaEyeImageCallback);
-    }
-}
-
-
-
 
 Titta::Titta(std::string address_)
 {
@@ -386,8 +473,9 @@ Titta::~Titta()
     leaveCalibrationMode(false);
     std::lock_guard control(loggingControl);
     if (_isLogging)
-        tobii_research_unsubscribe_from_stream_errors(_eyeTracker.et, TittaStreamErrorCallback);
+        doUnsubscribeStreamErrors(this);
     std::erase(instances, this);
+    TittaSubscription::forget(this);
 }
 void Titta::Init()
 {
@@ -411,7 +499,7 @@ void Titta::Init()
         throw;
     }
     if (_isLogging)
-        tobii_research_subscribe_to_stream_errors(_eyeTracker.et, TittaStreamErrorCallback, this);
+        doSubscribeStreamErrors(this);
 }
 
 // getters and setters
@@ -707,15 +795,17 @@ bool Titta::leaveCalibrationMode(std::optional<bool> force_)
     _calibrationState = TobiiTypes::CalibrationState::NotYetEntered;
     return issuedLeave; // we indicate if a leave action had been enqueued. direct force-leave above thus does not lead us to return true
 }
-void addCoordsEyeToWorkItem(TobiiTypes::CalibrationWorkItem& workItem, std::array<float, 2> coordinates_, std::optional<std::string> eye_)
+void addCoordsEyeToWorkItem(TobiiTypes::CalibrationWorkItem& workItem, std::array<float, 2> coordinates_, std::optional<std::string> eye_, const bool isMonocular_, const char* caller_)
 {
     workItem.coordinates = coordinates_;
+    if (isMonocular_ && !eye_)
+        throw std::runtime_error(std::string("Titta::cpp::") + caller_ + ": A monocular calibration is in progress, you must specify for which eye. Expected left or right.");
     if (eye_)
     {
         workItem.eye = *eye_;
         if (workItem.eye != "left" && workItem.eye != "right")
             throw std::runtime_error(
-                "Titta::cpp::calibrationCollectData: Cannot start calibration for eye " + workItem.eye.value() + ", unknown. Expected left or right."
+                std::string("Titta::cpp::") + caller_ + ": Eye " + workItem.eye.value() + ", unknown. Expected left or right."
             );
     }
 }
@@ -724,7 +814,7 @@ void Titta::calibrationCollectData(std::array<float, 2> coordinates_, std::optio
     std::lock_guard control(_calibrationControl);
     checkCalibration(true);
     TobiiTypes::CalibrationWorkItem workItem{TobiiTypes::CalibrationAction::CollectData};
-    addCoordsEyeToWorkItem(workItem, coordinates_, eye_);
+    addCoordsEyeToWorkItem(workItem, coordinates_, std::move(eye_), _calibrationIsMonocular, "calibrationCollectData");
     _calibrationWorkQueue.enqueue(std::move(workItem));
 }
 void Titta::calibrationDiscardData(std::array<float, 2> coordinates_, std::optional<std::string> eye_)
@@ -732,7 +822,7 @@ void Titta::calibrationDiscardData(std::array<float, 2> coordinates_, std::optio
     std::lock_guard control(_calibrationControl);
     checkCalibration(true);
     TobiiTypes::CalibrationWorkItem workItem{TobiiTypes::CalibrationAction::DiscardData};
-    addCoordsEyeToWorkItem(workItem, coordinates_, eye_);
+    addCoordsEyeToWorkItem(workItem, coordinates_, std::move(eye_), _calibrationIsMonocular, "calibrationDiscardData");
     _calibrationWorkQueue.enqueue(std::move(workItem));
 }
 void Titta::calibrationComputeAndApply()
@@ -868,6 +958,16 @@ bool Titta::setIncludeEyeOpennessInGaze(const bool include_)
             "Titta::cpp::setIncludeEyeOpennessInGaze: Cannot request to record the " + streamToString(Stream::EyeOpenness) + " stream, this eye tracker does not provide it"
         );
 
+    if (include_ && _eyeTracker.model == "Tobii Pro Fusion")
+    {
+        // The Fusion advertises eye openness at all frequencies, but doesn't deliver it at 250 Hz
+        _eyeTracker.refreshInfo("frequency");
+        if (_eyeTracker.frequency == 250.f)
+            throw std::runtime_error(
+                "Titta::cpp::setIncludeEyeOpennessInGaze: Cannot request to record the " + streamToString(Stream::EyeOpenness) + " stream, the Tobii Pro Fusion does not provide it at 250 Hz"
+            );
+    }
+
     const auto previous = _includeEyeOpennessInGaze;
     // start/stop eye openness stream if needed
     if (_recordingGaze && !include_ && _recordingEyeOpenness)
@@ -930,7 +1030,7 @@ bool Titta::startOne(Stream stream_, std::optional<size_t> initialBufferSize_, s
                     _gaze.reserve(initialBufferSize);   // NB: if already reserved when starting eye openness, this will not shrink
                 }
                 // start buffer
-                result = tobii_research_subscribe_to_gaze_data(_eyeTracker.et, TittaGazeCallback, this);
+                result = TittaSubscription::add(this, Kind::Gaze, [](auto* et, void* data) { return tobii_research_subscribe_to_gaze_data(et, TittaGazeCallback, data); });
                 stateVar = &_recordingGaze;
             }
             break;
@@ -949,7 +1049,7 @@ bool Titta::startOne(Stream stream_, std::optional<size_t> initialBufferSize_, s
                     _gaze.reserve(initialBufferSize);   // NB: if already reserved when starting gaze, this will not shrink
                 }
                 // start buffer
-                result = tobii_research_subscribe_to_eye_openness(_eyeTracker.et, TittaEyeOpennessCallback, this);
+                result = TittaSubscription::add(this, Kind::EyeOpenness, [](auto* et, void* data) { return tobii_research_subscribe_to_eye_openness(et, TittaEyeOpennessCallback, data); });
                 stateVar = &_recordingEyeOpenness;
             }
             break;
@@ -973,7 +1073,7 @@ bool Titta::startOne(Stream stream_, std::optional<size_t> initialBufferSize_, s
                 if (_recordingEyeImages && !stopOne(Stream::EyeImage, false))
                     return false;
                 // subscribe to new stream
-                result = doSubscribeEyeImage(_eyeTracker.et, this, asGif);
+                result = doSubscribeEyeImage(this, asGif);
                 stateVar = &_recordingEyeImages;
                 if (result==TOBII_RESEARCH_STATUS_OK)
                     // update type being recorded if subscription to stream was successful
@@ -994,7 +1094,7 @@ bool Titta::startOne(Stream stream_, std::optional<size_t> initialBufferSize_, s
                     auto l = lockForWriting<extSignal>();
                     _extSignal.reserve(initialBufferSize);
                 }
-                result = tobii_research_subscribe_to_external_signal_data(_eyeTracker.et, TittaExtSignalCallback, this);
+                result = TittaSubscription::add(this, Kind::ExtSignal, [](auto* et, void* data) { return tobii_research_subscribe_to_external_signal_data(et, TittaExtSignalCallback, data); });
                 stateVar = &_recordingExtSignal;
             }
             break;
@@ -1012,7 +1112,7 @@ bool Titta::startOne(Stream stream_, std::optional<size_t> initialBufferSize_, s
                     auto l = lockForWriting<timeSync>();
                     _timeSync.reserve(initialBufferSize);
                 }
-                result = tobii_research_subscribe_to_time_synchronization_data(_eyeTracker.et, TittaTimeSyncCallback, this);
+                result = TittaSubscription::add(this, Kind::TimeSync, [](auto* et, void* data) { return tobii_research_subscribe_to_time_synchronization_data(et, TittaTimeSyncCallback, data); });
                 stateVar = &_recordingTimeSync;
             }
             break;
@@ -1030,7 +1130,7 @@ bool Titta::startOne(Stream stream_, std::optional<size_t> initialBufferSize_, s
                     auto l = lockForWriting<positioning>();
                     _positioning.reserve(initialBufferSize);
                 }
-                result = tobii_research_subscribe_to_user_position_guide(_eyeTracker.et, TittaPositioningCallback, this);
+                result = TittaSubscription::add(this, Kind::Positioning, [](auto* et, void* data) { return tobii_research_subscribe_to_user_position_guide(et, TittaPositioningCallback, data); });
                 stateVar = &_recordingPositioning;
             }
             break;
@@ -1048,7 +1148,7 @@ bool Titta::startOne(Stream stream_, std::optional<size_t> initialBufferSize_, s
                     auto l = lockForWriting<notification>();
                     _notification.reserve(initialBufferSize);
                 }
-                result = tobii_research_subscribe_to_notifications(_eyeTracker.et, TittaNotificationCallback, this);
+                result = TittaSubscription::add(this, Kind::Notification, [](auto* et, void* data) { return tobii_research_subscribe_to_notifications(et, TittaNotificationCallback, data); });
                 stateVar = &_recordingNotification;
             }
             break;
@@ -1067,7 +1167,7 @@ void Titta::receiveSample(const TobiiResearchGazeData* gaze_data_, const TobiiRe
 {
     auto lock = lockForWriting<gaze>();
     titta_buffer::assemble(_gazeStaging, _recordingGaze && _recordingEyeOpenness, gaze_data_, openness_data_,
-        [this](gaze&& sample) { _gaze.push_back(std::move(sample)); });
+        [this](gaze&& sample) { titta_buffer::insertGaze(_gaze, std::move(sample)); });
 }
 
 bool Titta::isRecording(std::string stream_, const bool snake_case_on_stream_not_found /*= false*/) const
@@ -1235,31 +1335,31 @@ bool Titta::stopOne(Stream stream_, bool clearBuffer)
     switch (stream_)
     {
         case Stream::Gaze:
-            result = !_recordingGaze ? TOBII_RESEARCH_STATUS_OK : tobii_research_unsubscribe_from_gaze_data(_eyeTracker.et, TittaGazeCallback);
+            result = !_recordingGaze ? TOBII_RESEARCH_STATUS_OK : TittaSubscription::remove(this, Kind::Gaze, [](auto* et) { return tobii_research_unsubscribe_from_gaze_data(et, TittaGazeCallback); });
             stateVar = &_recordingGaze;
             break;
         case Stream::EyeOpenness:
-            result = !_recordingEyeOpenness ? TOBII_RESEARCH_STATUS_OK : tobii_research_unsubscribe_from_eye_openness(_eyeTracker.et, TittaEyeOpennessCallback);
+            result = !_recordingEyeOpenness ? TOBII_RESEARCH_STATUS_OK : TittaSubscription::remove(this, Kind::EyeOpenness, [](auto* et) { return tobii_research_unsubscribe_from_eye_openness(et, TittaEyeOpennessCallback); });
             stateVar = &_recordingEyeOpenness;
             break;
         case Stream::EyeImage:
-            result = !_recordingEyeImages ? TOBII_RESEARCH_STATUS_OK : doUnsubscribeEyeImage(_eyeTracker.et, _eyeImIsGif);
+            result = !_recordingEyeImages ? TOBII_RESEARCH_STATUS_OK : doUnsubscribeEyeImage(this, _eyeImIsGif);
             stateVar = &_recordingEyeImages;
             break;
         case Stream::ExtSignal:
-            result = !_recordingExtSignal ? TOBII_RESEARCH_STATUS_OK : tobii_research_unsubscribe_from_external_signal_data(_eyeTracker.et, TittaExtSignalCallback);
+            result = !_recordingExtSignal ? TOBII_RESEARCH_STATUS_OK : TittaSubscription::remove(this, Kind::ExtSignal, [](auto* et) { return tobii_research_unsubscribe_from_external_signal_data(et, TittaExtSignalCallback); });
             stateVar = &_recordingExtSignal;
             break;
         case Stream::TimeSync:
-            result = !_recordingTimeSync ? TOBII_RESEARCH_STATUS_OK : tobii_research_unsubscribe_from_time_synchronization_data(_eyeTracker.et, TittaTimeSyncCallback);
+            result = !_recordingTimeSync ? TOBII_RESEARCH_STATUS_OK : TittaSubscription::remove(this, Kind::TimeSync, [](auto* et) { return tobii_research_unsubscribe_from_time_synchronization_data(et, TittaTimeSyncCallback); });
             stateVar = &_recordingTimeSync;
             break;
         case Stream::Positioning:
-            result = !_recordingPositioning ? TOBII_RESEARCH_STATUS_OK : tobii_research_unsubscribe_from_user_position_guide(_eyeTracker.et, TittaPositioningCallback);
+            result = !_recordingPositioning ? TOBII_RESEARCH_STATUS_OK : TittaSubscription::remove(this, Kind::Positioning, [](auto* et) { return tobii_research_unsubscribe_from_user_position_guide(et, TittaPositioningCallback); });
             stateVar = &_recordingPositioning;
             break;
         case Stream::Notification:
-            result = !_recordingNotification ? TOBII_RESEARCH_STATUS_OK : tobii_research_unsubscribe_from_notifications(_eyeTracker.et, TittaNotificationCallback);
+            result = !_recordingNotification ? TOBII_RESEARCH_STATUS_OK : TittaSubscription::remove(this, Kind::Notification, [](auto* et) { return tobii_research_unsubscribe_from_notifications(et, TittaNotificationCallback); });
             stateVar = &_recordingNotification;
             break;
     }
@@ -1270,11 +1370,18 @@ bool Titta::stopOne(Stream stream_, bool clearBuffer)
     {
         auto lock = lockForWriting<gaze>();
         *stateVar = false;
-        if (clearBuffer)
-            _gaze.clear();
-        else
-            _gaze.insert(_gaze.end(), std::make_move_iterator(_gazeStaging.begin()), std::make_move_iterator(_gazeStaging.end()));
+        for (auto& sample : _gazeStaging)
+            titta_buffer::insertGaze(_gaze, std::move(sample));
         _gazeStaging.clear();
+        if (clearBuffer)
+        {
+            // gaze and eye openness share a buffer. If the other stream is
+            // still recording, its data should not be removed
+            if (_recordingGaze || _recordingEyeOpenness)
+                titta_buffer::removeStream(_gaze, stream_ == Stream::Gaze);
+            else
+                _gaze.clear();
+        }
     }
     else
     {

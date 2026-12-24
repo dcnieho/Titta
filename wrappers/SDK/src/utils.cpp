@@ -60,7 +60,7 @@ namespace
             case TOBII_RESEARCH_STATUS_SE_INSUFFICIENT_LICENSE:
                 return TobiiResearchStatusInfo{"TOBII_RESEARCH_STATUS_SE_INSUFFICIENT_LICENSE", static_cast<int>(TOBII_RESEARCH_STATUS_SE_INSUFFICIENT_LICENSE), "The operation requires a higher license type"};
             case TOBII_RESEARCH_STATUS_SE_NOT_SUPPORTED:
-                return TobiiResearchStatusInfo{"TOBII_RESEARCH_STATUS_SE_NOT_SUPPORTED", static_cast<int>(TOBII_RESEARCH_STATUS_SE_NOT_SUPPORTED), "The operations isn"};
+                return TobiiResearchStatusInfo{"TOBII_RESEARCH_STATUS_SE_NOT_SUPPORTED", static_cast<int>(TOBII_RESEARCH_STATUS_SE_NOT_SUPPORTED), "The operations isn't supported in the current context"};
             case TOBII_RESEARCH_STATUS_SE_NOT_AVAILABLE:
                 return TobiiResearchStatusInfo{"TOBII_RESEARCH_STATUS_SE_NOT_AVAILABLE", static_cast<int>(TOBII_RESEARCH_STATUS_SE_NOT_AVAILABLE), "The device is unavailable"};
             case TOBII_RESEARCH_STATUS_SE_CONNECTION_FAILED:
@@ -72,13 +72,13 @@ namespace
             case TOBII_RESEARCH_STATUS_SE_ALREADY_INITIALIZED:
                 return TobiiResearchStatusInfo{"TOBII_RESEARCH_STATUS_SE_ALREADY_INITIALIZED", static_cast<int>(TOBII_RESEARCH_STATUS_SE_ALREADY_INITIALIZED), "The API is already initialized"};
             case TOBII_RESEARCH_STATUS_SE_NOT_INITIALIZED:
-                return TobiiResearchStatusInfo{"TOBII_RESEARCH_STATUS_SE_NOT_INITIALIZED", static_cast<int>(TOBII_RESEARCH_STATUS_SE_NOT_INITIALIZED), "The API isn"};
+                return TobiiResearchStatusInfo{"TOBII_RESEARCH_STATUS_SE_NOT_INITIALIZED", static_cast<int>(TOBII_RESEARCH_STATUS_SE_NOT_INITIALIZED), "The API isn't initialized"};
             case TOBII_RESEARCH_STATUS_SE_INVALID_PARAMETER:
                 return TobiiResearchStatusInfo{"TOBII_RESEARCH_STATUS_SE_INVALID_PARAMETER", static_cast<int>(TOBII_RESEARCH_STATUS_SE_INVALID_PARAMETER), "An invalid parameter was given to the method"};
             case TOBII_RESEARCH_STATUS_SE_CALIBRATION_ALREADY_STARTED:
                 return TobiiResearchStatusInfo{"TOBII_RESEARCH_STATUS_SE_CALIBRATION_ALREADY_STARTED", static_cast<int>(TOBII_RESEARCH_STATUS_SE_CALIBRATION_ALREADY_STARTED), "Calibration has already started"};
             case TOBII_RESEARCH_STATUS_SE_CALIBRATION_NOT_STARTED:
-                return TobiiResearchStatusInfo{"TOBII_RESEARCH_STATUS_SE_CALIBRATION_NOT_STARTED", static_cast<int>(TOBII_RESEARCH_STATUS_SE_CALIBRATION_NOT_STARTED), "Calibration isn"};
+                return TobiiResearchStatusInfo{"TOBII_RESEARCH_STATUS_SE_CALIBRATION_NOT_STARTED", static_cast<int>(TOBII_RESEARCH_STATUS_SE_CALIBRATION_NOT_STARTED), "Calibration isn't started"};
             case TOBII_RESEARCH_STATUS_SE_ALREADY_SUBSCRIBED:
                 return TobiiResearchStatusInfo{"TOBII_RESEARCH_STATUS_SE_ALREADY_SUBSCRIBED", static_cast<int>(TOBII_RESEARCH_STATUS_SE_ALREADY_SUBSCRIBED), "Already subscribed"};
             case TOBII_RESEARCH_STATUS_SE_NOT_SUBSCRIBED:
@@ -206,7 +206,7 @@ namespace
             case TOBII_RESEARCH_STREAM_ERROR_INSUFFICIENT_LICENSE:
                 return TobiiResearchStreamErrorInfo{"TOBII_RESEARCH_STREAM_ERROR_INSUFFICIENT_LICENSE", static_cast<int>(TOBII_RESEARCH_STREAM_ERROR_INSUFFICIENT_LICENSE), "Indicates that the license is insufficient for subscribing to the stream"};
             case TOBII_RESEARCH_STREAM_ERROR_NOT_SUPPORTED:
-                return TobiiResearchStreamErrorInfo{"TOBII_RESEARCH_STREAM_ERROR_NOT_SUPPORTED", static_cast<int>(TOBII_RESEARCH_STREAM_ERROR_NOT_SUPPORTED), "Indicates that the stream isn"};
+                return TobiiResearchStreamErrorInfo{"TOBII_RESEARCH_STREAM_ERROR_NOT_SUPPORTED", static_cast<int>(TOBII_RESEARCH_STREAM_ERROR_NOT_SUPPORTED), "Indicates that the stream isn't supported by the eye tracker"};
             case TOBII_RESEARCH_STREAM_ERROR_TOO_MANY_SUBSCRIBERS:
                 return TobiiResearchStreamErrorInfo{"TOBII_RESEARCH_STREAM_ERROR_TOO_MANY_SUBSCRIBERS", static_cast<int>(TOBII_RESEARCH_STREAM_ERROR_TOO_MANY_SUBSCRIBERS), "Indicates that number of subscriptions to the stream has reached its limit"};
             case TOBII_RESEARCH_STREAM_ERROR_INTERNAL_ERROR:

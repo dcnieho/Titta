@@ -97,10 +97,13 @@ py::dict StructToDict(const Titta::logMessage& data_)
 {
     py::dict d;
 
-    d["system_time_stamp"]  = data_.system_time_stamp;
-    d["source"]             = data_.source;
-    d["level"]              = data_.level;
-    d["message"]            = data_.message;
+    // NB: same keys as for a stream error
+    d["type"]                   = "log message";
+    d["machine_serial_number"]  = "";
+    d["system_time_stamp"]      = data_.system_time_stamp;
+    d["source"]                 = data_.source;
+    d["level_or_error"]         = data_.level;
+    d["message"]                = data_.message;
 
     return d;
 }
@@ -109,11 +112,13 @@ py::dict StructToDict(const Titta::streamError& data_)
 {
     py::dict d;
 
-    d["machine_serial"]     = data_.machine_serial;
-    d["system_time_stamp"]  = data_.system_time_stamp;
-    d["error"]              = data_.error;
-    d["source"]             = data_.source;
-    d["message"]            = data_.message;
+    // NB: same keys as for a log message
+    d["type"]                   = "stream error";
+    d["machine_serial_number"]  = data_.machine_serial;
+    d["system_time_stamp"]      = data_.system_time_stamp;
+    d["source"]                 = data_.source;
+    d["level_or_error"]         = data_.error;
+    d["message"]                = data_.message;
 
     return d;
 }
@@ -174,7 +179,7 @@ py::dict StructToDict(const TobiiTypes::CalibrationWorkItem& data_)
     if (data_.eye.has_value())
         d["eye"] = *data_.eye;
     if (data_.calibrationData.has_value())
-        d["calibration_data"] = *data_.calibrationData;
+        d["calibration_data"] = titta_python::toBytes(*data_.calibrationData);
 
     return d;
 }
@@ -189,7 +194,7 @@ py::dict StructToDict(const TobiiTypes::CalibrationWorkResult& data_)
     if (data_.calibrationResult.has_value())
         d["calibration_result"] = StructToDict(*data_.calibrationResult);
     if (data_.calibrationData.has_value())
-        d["calibration_data"] = *data_.calibrationData;
+        d["calibration_data"] = titta_python::toBytes(*data_.calibrationData);
 
     return d;
 }
@@ -344,13 +349,23 @@ NB_MODULE(TITTA_PY_MODULE(TittaPy), m)
     });
     // logging
     m.def("start_logging", &Titta::startLogging,
-        py::arg("initial_buffer_size") = std::nullopt);
-    m.def("get_log", [](std::optional<bool> clearLog_) -> py::list { return StructVectorToList(Titta::getLog(clearLog_)); },
+        py::arg("initial_buffer_size") = std::nullopt, py::call_guard<py::gil_scoped_release>());
+    m.def("get_log", [](std::optional<bool> clearLog_) -> py::list { return StructVectorToList(titta_python::withoutGIL([&] { return Titta::getLog(clearLog_); })); },
         py::arg("clear_log") = std::nullopt);
-    m.def("stop_logging", &Titta::stopLogging);
+    m.def("stop_logging", &Titta::stopLogging, py::call_guard<py::gil_scoped_release>());
+    m.def("is_logging", &Titta::isLogging, py::call_guard<py::gil_scoped_release>());
     py::module_::import_("atexit").attr("register")(m.attr("stop_logging"));
 
+    // stream and buffer side info. The check functions raise an exception if the input is not valid
+    m.def("check_stream", [](std::string stream_) { Titta::stringToStream(std::move(stream_), true); return true; }, "stream"_a);
+    m.def("check_buffer_side", [](std::string side_) { Titta::stringToBufferSide(std::move(side_)); return true; }, "side"_a);
+    m.def("get_all_streams", []() { return Titta::getAllStreams(true); });
+    m.def("get_all_buffer_sides", &Titta::getAllBufferSides);
+
     // main class
+    // NB: the GIL is released for calls that may take long or wait for a lock.
+    // It is not released for calls that refresh or read the stored eye tracker
+    // info (such as the properties below), as that info has no lock of its own.
     auto cET = py::class_<Titta>(m, "EyeTracker")
         .def(py::init<std::string>(),"address"_a, py::call_guard<py::gil_scoped_release>())
 
@@ -388,7 +403,7 @@ NB_MODULE(TITTA_PY_MODULE(TittaPy), m)
         .def_prop_rw("frequency",             [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("frequency").frequency; }, &Titta::setFrequency)
         .def_prop_rw("tracking_mode",         [](Titta& instance_) { return                    instance_.getEyeTrackerInfo("trackingMode").trackingMode; }, &Titta::setTrackingMode)
         .def_prop_rw("display_area",
-            [](const Titta& instance_) { return titta_python::displayAreaToDict(instance_.getDisplayArea()); },
+            [](const Titta& instance_) { return titta_python::displayAreaToDict(titta_python::withoutGIL([&] { return instance_.getDisplayArea(); })); },
             [](Titta& instance_, const py::dict& displayArea_)
             {
                 const auto getValue = [&displayArea_](const char* key)
@@ -413,12 +428,12 @@ NB_MODULE(TITTA_PY_MODULE(TittaPy), m)
                 getPoint("bottom_right", area.bottom_right);
                 getPoint("top_left", area.top_left);
                 getPoint("top_right", area.top_right);
-                instance_.setDisplayArea(area);
+                titta_python::withoutGIL([&] { instance_.setDisplayArea(area); });
             })
         // modifiers
 #if TOBII_SDK_MAJOR_VERSION == 1
         .def("get_track_box", [](const Titta& instance) {
-            const auto box = instance.getTrackBox();
+            const auto box = titta_python::withoutGIL([&] { return instance.getTrackBox(); });
             py::dict out;
             out["back_lower_left"] = titta_python::pointToList(box.back_lower_left);
             out["back_lower_right"] = titta_python::pointToList(box.back_lower_right);
@@ -431,7 +446,13 @@ NB_MODULE(TITTA_PY_MODULE(TittaPy), m)
             return out;
         })
 #endif
-        .def("apply_licenses", &Titta::applyLicenses,
+        .def("apply_licenses", [](Titta& instance_, const std::vector<titta_python::Bytes>& licenses_)
+            {
+                std::vector<std::vector<uint8_t>> licenses;
+                for (const auto& license : licenses_)
+                    licenses.push_back(titta_python::toVector(license));
+                return instance_.applyLicenses(std::move(licenses));
+            },
             "licenses"_a)
         .def("clear_licenses", &Titta::clearLicenses)
 
@@ -448,8 +469,12 @@ NB_MODULE(TITTA_PY_MODULE(TittaPy), m)
             "coordinates"_a, py::arg("eye") = std::nullopt, py::call_guard<py::gil_scoped_release>())
         .def("calibration_compute_and_apply", &Titta::calibrationComputeAndApply, py::call_guard<py::gil_scoped_release>())
         .def("calibration_get_data", &Titta::calibrationGetData, py::call_guard<py::gil_scoped_release>())
-        .def("calibration_apply_data", &Titta::calibrationApplyData,
-            "cal_data"_a, py::call_guard<py::gil_scoped_release>())
+        .def("calibration_apply_data", [](Titta& instance_, const titta_python::Bytes& calData_)
+            {
+                auto calData = titta_python::toVector(calData_);
+                titta_python::withoutGIL([&] { instance_.calibrationApplyData(std::move(calData)); });
+            },
+            "cal_data"_a)
         .def("calibration_get_status", &Titta::calibrationGetStatus)
         .def("calibration_retrieve_result", [](Titta& instance_) -> std::optional<py::dict>
             {
@@ -477,6 +502,9 @@ NB_MODULE(TITTA_PY_MODULE(TittaPy), m)
         .def("start", py::overload_cast<Titta::Stream, std::optional<size_t>, std::optional<bool>>(&Titta::start),
             "stream"_a, py::arg("initial_buffer_size") = std::nullopt, py::arg("as_gif") = std::nullopt, py::call_guard<py::gil_scoped_release>())
 
+        // whether eye images are currently being recorded as GIFs
+        .def("eye_images_as_gif", &Titta::eyeImagesAsGif, py::call_guard<py::gil_scoped_release>())
+
         // request stream state
         .def("is_recording", [](const Titta& instance_, std::string stream_) -> bool { return instance_.isRecording(std::move(stream_), true); },
             "stream"_a)
@@ -485,39 +513,41 @@ NB_MODULE(TITTA_PY_MODULE(TittaPy), m)
 
         .def("consume_N", [](Titta& instance, const titta_python::Stream& stream, std::optional<size_t> count, const titta_python::Side& side) {
             return titta_buffer::dispatch<Titta, false>(titta_python::streamType(stream), [&]<class T>() {
-                return StructVectorToDict(instance.consumeN<T>(count, titta_python::bufferSide(side)));
+                const auto bufSide = titta_python::bufferSide(side);
+                return StructVectorToDict(titta_python::withoutGIL([&] { return instance.consumeN<T>(count, bufSide); }));
             });
         },
             "stream"_a, py::arg("N_samples") = std::nullopt, py::arg("side") = std::nullopt)
         .def("consume_time_range", [](Titta& instance, const titta_python::Stream& stream, std::optional<int64_t> start, std::optional<int64_t> end) {
             return titta_buffer::dispatch<Titta, true>(titta_python::streamType(stream), [&]<class T>() {
-                return StructVectorToDict(instance.consumeTimeRange<T>(start, end));
+                return StructVectorToDict(titta_python::withoutGIL([&] { return instance.consumeTimeRange<T>(start, end); }));
             });
         },
             "stream"_a, py::arg("time_start") = std::nullopt, py::arg("time_end") = std::nullopt)
         .def("peek_N", [](Titta& instance, const titta_python::Stream& stream, std::optional<size_t> count, const titta_python::Side& side) {
             return titta_buffer::dispatch<Titta, false>(titta_python::streamType(stream), [&]<class T>() {
-                return StructVectorToDict(instance.peekN<T>(count, titta_python::bufferSide(side)));
+                const auto bufSide = titta_python::bufferSide(side);
+                return StructVectorToDict(titta_python::withoutGIL([&] { return instance.peekN<T>(count, bufSide); }));
             });
         },
             "stream"_a, py::arg("N_samples") = std::nullopt, py::arg("side") = std::nullopt)
         .def("peek_time_range", [](Titta& instance, const titta_python::Stream& stream, std::optional<int64_t> start, std::optional<int64_t> end) {
             return titta_buffer::dispatch<Titta, true>(titta_python::streamType(stream), [&]<class T>() {
-                return StructVectorToDict(instance.peekTimeRange<T>(start, end));
+                return StructVectorToDict(titta_python::withoutGIL([&] { return instance.peekTimeRange<T>(start, end); }));
             });
         },
             "stream"_a, py::arg("time_start") = std::nullopt, py::arg("time_end") = std::nullopt)
         // clear all buffer contents
         .def("clear", [](Titta& instance_, std::string stream_) { return instance_.clear(std::move(stream_), true); },
-            "stream"_a)
+            "stream"_a, py::call_guard<py::gil_scoped_release>())
         .def("clear", py::overload_cast<Titta::Stream>(&Titta::clear),
-            "stream"_a)
+            "stream"_a, py::call_guard<py::gil_scoped_release>())
 
         // clear contents buffer within given timestamps (inclusive, by default whole buffer)
         .def("clear_time_range", [](Titta& instance_, std::string stream_, const std::optional<int64_t> ts_, const std::optional<int64_t> te_) { return instance_.clearTimeRange(std::move(stream_), ts_, te_, true); },
-            "stream"_a, py::arg("time_start") = std::nullopt, py::arg("time_end") = std::nullopt)
+            "stream"_a, py::arg("time_start") = std::nullopt, py::arg("time_end") = std::nullopt, py::call_guard<py::gil_scoped_release>())
         .def("clear_time_range", py::overload_cast<Titta::Stream, std::optional<int64_t>, std::optional<int64_t>>(&Titta::clearTimeRange),
-            "stream"_a, py::arg("time_start") = std::nullopt, py::arg("time_end") = std::nullopt)
+            "stream"_a, py::arg("time_start") = std::nullopt, py::arg("time_end") = std::nullopt, py::call_guard<py::gil_scoped_release>())
 
         // stop, optionally deletes the buffer
         .def("stop", [](Titta& instance_, std::string stream_, const std::optional<bool> clearBuf_) { return instance_.stop(std::move(stream_), clearBuf_, true); },

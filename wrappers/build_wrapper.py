@@ -1,11 +1,26 @@
-"""Shared build options for the two nanobind wrappers."""
+"""Shared build options for the two nanobind wrappers.
+
+Both wrappers use files from outside their own folder: this file, the libraries
+in +Titta/+mex, and for TittaLSLPy also the sources in wrappers/SDK. A source
+distribution can only contain files in its own folder, so these files are put
+in its _shared folder. In a repository checkout that folder doesn't exist.
+"""
 import nanobind
 from setuptools import setup, Extension
 from setuptools.command.build_ext import build_ext
+from setuptools.command.sdist import sdist
+from pathlib import Path
+import shutil
 import sys
 import subprocess
 import os
 import platform
+
+shared = Path(__file__).resolve().parent
+is_sdist = shared.name == '_shared'
+# paths relative to the folder of setup.py
+SDK_dir = '_shared/SDK' if is_sdist else '../SDK'
+mex_dir = '_shared/mex' if is_sdist else '../../+Titta/+mex'
 
 # detect platform
 isOSX = sys.platform.startswith("darwin")
@@ -31,9 +46,9 @@ class BuildExt(build_ext):
     if isOSX:
         c_opts['unix'].append('-mmacosx-version-min=11')
         # set rpath so that delocate can find .dylib
-        l_opts['unix'].extend(['-L../../+Titta/+mex/', '-Wl,-rpath,''./+Titta/+mex/''','-dead_strip'])
+        l_opts['unix'].extend([f'-L{mex_dir}/', '-Wl,-rpath,./+Titta/+mex/', '-dead_strip'])
     else:
-        l_opts['unix'].extend(['-L../../+Titta/+mex/', '-Wl,--gc-sections'])
+        l_opts['unix'].extend([f'-L{mex_dir}/', '-Wl,--gc-sections'])
 
     def build_extensions(self):
         ct = self.compiler.compiler_type
@@ -80,14 +95,40 @@ class BuildExt(build_ext):
                 ], check=True)
 
 
+class SDist(sdist):
+    """Add the shared files to the source distribution."""
+    def make_release_tree(self, base_dir, files):
+        # files outside the project folder are handled below, nanobind is a build requirement
+        root = Path.cwd().resolve()
+        super().make_release_tree(base_dir, [f for f in files if Path(f).resolve().is_relative_to(root)])
+
+        target = Path(base_dir) / '_shared'
+        if is_sdist:    # making a source distribution from an unpacked source distribution
+            shutil.copytree(shared, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__'))
+            return
+        target.mkdir(parents=True)
+        shutil.copy2(__file__, target / 'build_wrapper.py')
+        libraries = ['libtobii_research.so.?', 'libtobii_research.?.dylib']
+        if self.distribution.get_name() == 'TittaLSLPy':
+            libraries += ['liblsl.so', 'liblsl.so.?', 'liblsl.dylib', 'liblsl.?.dylib']
+            for folder in ['Titta', 'src', 'deps']:
+                shutil.copytree(shared / 'SDK' / folder, target / 'SDK' / folder, ignore=shutil.ignore_patterns('.git', 'tests', 'benchmarks', '*.egg-info'))
+            (target / 'SDK/TittaPy').mkdir()
+            shutil.copy2(shared / 'SDK/TittaPy/titta_python_helpers.h', target / 'SDK/TittaPy')
+        (target / 'mex').mkdir()
+        for pattern in libraries:
+            for library in (shared.parent / '+Titta/+mex').glob(pattern):
+                shutil.copy2(library, target / 'mex')
+
+
 def build(name, sources, depends, include_dirs, library_dirs):
     modules = []
     # The v1 SDK has no Apple Silicon build.
     for major in ([2] if isAppleSilicon else [1, 2]):
         modules.append(Extension(
             f'{name}_v{major}', sources + nanobind_sources,
-            depends=['pyproject.toml', '../build_wrapper.py'] + depends,
+            depends=['pyproject.toml', str(shared / 'build_wrapper.py')] + depends,
             include_dirs=nanobind_include_dirs + [p.format(major) for p in include_dirs],
             library_dirs=library_dirs, language='c++',
         ))
-    setup(ext_modules=modules, cmdclass={'build_ext': BuildExt})
+    setup(ext_modules=modules, cmdclass={'build_ext': BuildExt, 'sdist': SDist})

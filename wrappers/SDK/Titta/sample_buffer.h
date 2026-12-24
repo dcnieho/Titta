@@ -102,6 +102,68 @@ void assemble(std::deque<Titta::gaze>& pending, bool merge, const TobiiResearchG
         emit(std::move(sample));
 }
 
+// Add a gaze sample to the buffer, keeping it sorted. Normally that is simply
+// appending. But when one of the gaze and eye openness streams is started while
+// the other is already running, its first samples can belong to samples that are
+// already in the buffer. Add the data to these instead of creating a second
+// sample with the same timestamp.
+inline void insertGaze(std::vector<Titta::gaze>& buf, Titta::gaze&& sample)
+{
+    constexpr int64_t maxLag = 1'000'000;   // us. If timestamps jumped back further than this, the eye tracker's clock was reset
+    const auto stamp = sample.device_time_stamp;
+    if (buf.empty() || buf.back().device_time_stamp < stamp || buf.back().device_time_stamp - stamp > maxLag)
+    {
+        buf.push_back(std::move(sample));
+        return;
+    }
+    auto it = buf.end();
+    while (it != buf.begin() && std::prev(it)->device_time_stamp >= stamp)
+    {
+        --it;
+        if (it->device_time_stamp > stamp)
+            continue;
+        const bool gazeMissing     = !it->left_eye.gaze_origin .available && sample.left_eye.gaze_origin .available;
+        const bool opennessMissing = !it->left_eye.eye_openness.available && sample.left_eye.eye_openness.available;
+        if (gazeMissing && !sample.left_eye.eye_openness.available)
+        {
+            sample.left_eye .eye_openness = it->left_eye .eye_openness;
+            sample.right_eye.eye_openness = it->right_eye.eye_openness;
+            *it = std::move(sample);
+            return;
+        }
+        if (opennessMissing && !sample.left_eye.gaze_origin.available)
+        {
+            it->left_eye .eye_openness = sample.left_eye .eye_openness;
+            it->right_eye.eye_openness = sample.right_eye.eye_openness;
+            return;
+        }
+    }
+    // sample not in buffer yet, insert at correct place
+    while (it != buf.end() && it->device_time_stamp <= stamp)
+        ++it;
+    buf.insert(it, std::move(sample));
+}
+
+// Remove data of either the gaze or the eye openness stream from the buffer
+inline void removeStream(std::vector<Titta::gaze>& buf, const bool removeGaze)
+{
+    std::erase_if(buf, [removeGaze](Titta::gaze& sample)
+    {
+        for (auto* eye : {&sample.left_eye, &sample.right_eye})
+        {
+            if (removeGaze)
+            {
+                eye->gaze_point  = {};
+                eye->pupil       = {};
+                eye->gaze_origin = {};
+            }
+            else
+                eye->eye_openness = {};
+        }
+        return !(removeGaze ? sample.left_eye.eye_openness.available : sample.left_eye.gaze_origin.available);
+    });
+}
+
 template <class T>
 auto countRange(std::vector<T>& buf, size_t count, Titta::BufferSide side)
 {

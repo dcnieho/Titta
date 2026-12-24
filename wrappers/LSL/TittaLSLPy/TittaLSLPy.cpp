@@ -243,36 +243,38 @@ NB_MODULE(TITTA_PY_MODULE(TittaLSLPy), m)
 
         .def("start", &TittaLSL::Receiver::start, py::call_guard<py::gil_scoped_release>())
 
-        .def("is_recording", py::overload_cast<>(&TittaLSL::Receiver::isRecording, py::const_))
+        .def("is_recording", py::overload_cast<>(&TittaLSL::Receiver::isRecording, py::const_), py::call_guard<py::gil_scoped_release>())
 
         .def("consume_N", [](TittaLSL::Receiver& instance, std::optional<size_t> count, const titta_python::Side& side) {
             return titta_buffer::dispatch<TittaLSL::Receiver, false>(instance.getType(), [&]<class T>() {
-                return StructVectorToDict(instance.consumeN<T>(count, titta_python::bufferSide(side)));
+                const auto bufSide = titta_python::bufferSide(side);
+                return StructVectorToDict(titta_python::withoutGIL([&] { return instance.consumeN<T>(count, bufSide); }));
             });
         },
             py::arg("N_samples") = std::nullopt, py::arg("side") = std::nullopt)
         .def("consume_time_range", [](TittaLSL::Receiver& instance, std::optional<int64_t> start, std::optional<int64_t> end, std::optional<bool> local) {
             return titta_buffer::dispatch<TittaLSL::Receiver, true>(instance.getType(), [&]<class T>() {
-                return StructVectorToDict(instance.consumeTimeRange<T>(start, end, local));
+                return StructVectorToDict(titta_python::withoutGIL([&] { return instance.consumeTimeRange<T>(start, end, local); }));
             });
         },
             py::arg("time_start") = std::nullopt, py::arg("time_end") = std::nullopt, py::arg("time_is_local_time") = std::nullopt)
         .def("peek_N", [](TittaLSL::Receiver& instance, std::optional<size_t> count, const titta_python::Side& side) {
             return titta_buffer::dispatch<TittaLSL::Receiver, false>(instance.getType(), [&]<class T>() {
-                return StructVectorToDict(instance.peekN<T>(count, titta_python::bufferSide(side)));
+                const auto bufSide = titta_python::bufferSide(side);
+                return StructVectorToDict(titta_python::withoutGIL([&] { return instance.peekN<T>(count, bufSide); }));
             });
         },
             py::arg("N_samples") = std::nullopt, py::arg("side") = std::nullopt)
         .def("peek_time_range", [](TittaLSL::Receiver& instance, std::optional<int64_t> start, std::optional<int64_t> end, std::optional<bool> local) {
             return titta_buffer::dispatch<TittaLSL::Receiver, true>(instance.getType(), [&]<class T>() {
-                return StructVectorToDict(instance.peekTimeRange<T>(start, end, local));
+                return StructVectorToDict(titta_python::withoutGIL([&] { return instance.peekTimeRange<T>(start, end, local); }));
             });
         },
             py::arg("time_start") = std::nullopt, py::arg("time_end") = std::nullopt, py::arg("time_is_local_time") = std::nullopt)
 
-        .def("clear", &TittaLSL::Receiver::clear)
+        .def("clear", &TittaLSL::Receiver::clear, py::call_guard<py::gil_scoped_release>())
         .def("clear_time_range", &TittaLSL::Receiver::clearTimeRange,
-            py::arg("time_start") = std::nullopt, py::arg("time_end") = std::nullopt, py::arg("time_is_local_time") = std::nullopt)
+            py::arg("time_start") = std::nullopt, py::arg("time_end") = std::nullopt, py::arg("time_is_local_time") = std::nullopt, py::call_guard<py::gil_scoped_release>())
 
         .def("stop", &TittaLSL::Receiver::stop,
             py::arg("clear_buffer") = std::nullopt, py::call_guard<py::gil_scoped_release>())
