@@ -197,7 +197,7 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
             qUpdateNow = false;
             if qSelectedCalChanged && ~qAwaitingCalChange
                 % load requested cal
-                priorEye = obj.settings.calibrateEye;
+                priorEye = obj.calibrationEye;
                 obj.loadOtherCal(cal{newSelection},newSelection,true,true);
                 qSelectedCalChanged = false;
                 qAwaitingCalChange = true;
@@ -219,6 +219,7 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
                         % calibration change has come through, make
                         % needed updates
                         selection           = newSelection;
+                        obj.setCalibratedEyes(Titta.snapshotEyes(cal{selection}.cal));
                         qAwaitingCalChange  = false;
                         qHasCal             = ~isempty(cal{selection}.cal.result);
                         [iVal,qHasValData,selectedEyes] = validationInfo(cal{selection});
@@ -347,6 +348,8 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
             Screen('TextSize', wpnt(end), obj.settings.UI.val.hover.text.size);
             if qShowCal
                 str = sprintf('Position shown to participant: %.0f,%.0f px (norm: %.3f,%.3f)\nPosition in tracker space: %.3f,%.3f',pointPos(ip,2:3).*obj.scrInfo.resolution{1},pointPos(ip,2:3),pointPos(ip,4:5));
+            elseif ~isfield(cal{selection}.val{iVal},'quality')
+                str = 'No validation data available';
             else
                 str = getDataQualityPointHoverText(cal{selection}.eye, obj.settings.UI.val.hover.text.eyeColors, cal{selection}.val{iVal}.quality(ip));
                 if qHasTrackerSpacePos
@@ -708,4 +711,5 @@ function [idx,hasData,eyes] = validationInfo(attempt)
 [idx,val] = Titta.latestValidation(attempt);
 hasData = isfield(val,'pointPos') && isfield(val,'dataLoss') && any(val.dataLoss<100);
 eyes = Titta.eyeMask(attempt.eye);
+if isfield(val,'validatedEyes'), eyes = val.validatedEyes; end
 end

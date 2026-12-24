@@ -15,7 +15,7 @@ function [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
     % tracker. Only information missing is pitch, as that cannot be
     % known from only the 3D positions of the two eyes.
 
-    startT                  = obj.sendMessage(sprintf('START SETUP (%s)',getEyeLbl(obj.settings.calibrateEye)));
+    startT                  = obj.sendMessage(sprintf('START SETUP (%s)',getEyeLbl(obj.calibrationEye)));
     obj.buffer.start('gaze');
     obj.buffer.start('positioning');
     qHasEyeIm               = obj.buffer.hasStream('eyeImage');
@@ -95,7 +95,7 @@ function [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
         menuTextCache(3)= obj.getTextCache(wpnt(end),'(3) right eye' ,menuRects(3,:),'baseColor',obj.settings.UI.val.menu.text.color);
 
         % get current state
-        currentMenuItem = find(ismember({'both','left','right'},obj.settings.calibrateEye));
+        currentMenuItem = find(ismember({'both','left','right'},obj.calibrationEye));
     end
 
     % setup text for positioning message
@@ -215,7 +215,7 @@ function [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
                     mode = 'right';
             end
             obj.changeAndCheckCalibEyeMode(mode);
-            obj.sendMessage(sprintf('CHANGE SETUP to %s',getEyeLbl(obj.settings.calibrateEye)));
+            obj.sendMessage(sprintf('CHANGE SETUP to %s',getEyeLbl(obj.calibrationEye)));
             % exit and reenter calibration mode, if needed
             if obj.doLeaveCalibrationMode()     % returns false if we weren't in calibration mode to begin with
                 obj.doEnterCalibrationMode();
@@ -223,7 +223,7 @@ function [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
             end
             % update states of this screen
             currentMenuItem = currentMenuSel;
-            headP.crossEye  = (~obj.calibrateLeftEye)*1+(~obj.calibrateRightEye)*2; % will be 0, 1 or 2 (as we must calibrate at least one eye)
+            headP.crossEye  = getDisabledEyeIndex(obj.calibrationEye);
             headO.crossEye  = headP.crossEye;
             qSelectedEyeChanged = false;
         end
@@ -463,7 +463,7 @@ function [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
     HideCursor;
     obj.buffer.stop('positioning');
     obj.buffer.stop('gaze');
-    obj.sendMessage(sprintf('STOP SETUP (%s)',getEyeLbl(obj.settings.calibrateEye)));
+    obj.sendMessage(sprintf('STOP SETUP (%s)',getEyeLbl(obj.calibrationEye)));
     obj.buffer.clearTimeRange('gaze',startT);       % clear buffer from start time until now (now=default third argument)
     obj.buffer.clear('positioning');                % this one is not meant to be kept around (useless as it doesn't have time stamps). So just clear completely.
     if qHasEyeIm

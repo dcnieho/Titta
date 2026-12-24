@@ -88,8 +88,7 @@ classdef Titta < handle
         keyState;
         mouseState;
         qFloatColorRange;
-        calibrateLeftEye    = true;
-        calibrateRightEye   = true;
+        eyeHistory = []; % changes during the current calibration call
         wpnts;
         eyeImageCanvasSize  = [];
 
@@ -112,6 +111,10 @@ classdef Titta < handle
         %    Titta.calibrateHistory is a cell array with information about
         %    all calibration attempts during the current session.
         calibrateHistory;
+        % Requested eye in the calibration interface.
+        calibrationEye = 'both';
+        % Known applied calibration [left right], independent of sample validity.
+        calibratedEyes = [false false];
 
         % Handle to Titta.SDK.EyeTracker instance for interaction with eye tracker
         %
@@ -296,8 +299,8 @@ classdef Titta < handle
         [success,sample] = waitFor(obj,stream,timeout,requireValid)
 
         % Calibration
-        out = calibrate(obj,wpnt,flag,previousCalibs)
-        out = calibrateAdvanced(obj,wpnt,previousCalibs,controller)
+        out = calibrate(obj,wpnt,eye,flag,previousCalibs)
+        out = calibrateAdvanced(obj,wpnt,eye,previousCalibs,controller)
 
         % Session data
         time = sendMessage(obj,str,time)
@@ -307,6 +310,7 @@ classdef Titta < handle
 
     % helpers
     methods (Static, Hidden)
+        eyes = snapshotEyes(cal)
         notAllowed = getDisAllowedOptions()
         [gaze,ready] = validationWindow(buffer,startTime,duration,hz)
         [samples,reset] = latestEyeImages(image)
@@ -325,6 +329,7 @@ classdef Titta < handle
         [pos,left,right] = gazePixels(gaze,resolution,eyes,method,minFraction)
         out = validationQuality(offsets,invalid,timestamps,expected,hz)
         eyes = eyeMask(mode)
+        [eyes,changes] = getEyesToUse(source,timestamps)
         [idx,val] = latestValidation(attempt,whichCal)
         summary = getValidationSummary(history)
         message = getValidationQualityMessage(cal,selectedCal)
@@ -358,7 +363,9 @@ classdef Titta < handle
         result = pollCalibration(obj,action)
         switchCalibrationEye(obj,eye)
         loadOtherCal(obj,cal,calNo,skipCheck,alsoSwitchMode)
-        logCalib(obj,out)
+        out = logCalib(obj,out)
+        beginEyeHistory(obj,eye,previous)
+        setCalibratedEyes(obj,eyes)
 
         % Calibration interfaces
         [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
@@ -384,7 +391,7 @@ classdef Titta < handle
         % Eye images
         closeEyeTextures(obj,slots)
         [szs,poss,eyeImageRect] = uploadImages(obj,image,szs,poss,eyeImageRect,wpnt)
-        [szs,poss,eyeImageRect,eyeImageRectLocal] = drawOperatorScreen(obj,wpnt,pos,highlight,qShowEyeImage,eyeStartTime,szs,poss,eyeImageRect,eyeImageRectLocal)
+        [szs,poss,eyeImageRect,eyeImageRectLocal] = drawOperatorScreen(obj,wpnt,pos,highlight,eyes,qShowEyeImage,eyeStartTime,szs,poss,eyeImageRect,eyeImageRectLocal)
 
         % Validation processing
         val = processValData(obj,val,duration)

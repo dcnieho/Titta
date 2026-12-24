@@ -1,4 +1,4 @@
-function [szs,poss,eyeImageRect,eyeImageRectLocal] = drawOperatorScreen(obj,wpnt,pos,highlight,qShowEyeImage,eyeStartTime,szs,poss,eyeImageRect,eyeImageRectLocal)
+function [szs,poss,eyeImageRect,eyeImageRectLocal] = drawOperatorScreen(obj,wpnt,pos,highlight,eyes,qShowEyeImage,eyeStartTime,szs,poss,eyeImageRect,eyeImageRectLocal)
     % get live gaze data
     nDataPoint      = ceil(obj.settings.UI.operator.gazeHistoryDuration*obj.settings.freq);
     gazeData        = obj.buffer.peekN('gaze',nDataPoint);
@@ -62,10 +62,10 @@ function [szs,poss,eyeImageRect,eyeImageRectLocal] = drawOperatorScreen(obj,wpnt
     obj.drawFixationPointDefault(wpnt,[],[],pos,[],[], false,false);
     % draw live data
     clrs = {[],[]};
-    if obj.calibrateLeftEye
+    if eyes(1)
         clrs{1} = obj.getColorForWindow(obj.settings.UI.operator.cal.eyeColors{1},wpnt);
     end
-    if obj.calibrateRightEye
+    if eyes(2)
         clrs{2} = obj.getColorForWindow(obj.settings.UI.operator.cal.eyeColors{2},wpnt);
     end
     Titta.ui.drawLiveData(wpnt,gazeData,obj.settings.UI.operator.gazeHistoryDuration,clrs{:},4,obj.scrInfo.resolution{1},obj.scrInfo.sFac,obj.scrInfo.offset);    % yes, that is resolution of screen 1 on purpose, sFac and offset transform it to screen 2

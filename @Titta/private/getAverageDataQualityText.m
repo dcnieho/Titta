@@ -1,8 +1,9 @@
 function txt = getAverageDataQualityText(eye,eyeColors,avgQuality)
-eyes = Titta.eyeMask(eye);
 degChar = char(176);
 [strl,strr,strsep] = deal('');
 if ~isempty(avgQuality)
+    eyes = Titta.eyeMask(eye);
+    if isfield(avgQuality,'validatedEyes'), eyes = avgQuality.validatedEyes; end
     if eyes(1)
         strl = sprintf(' <color=%s>Left eye<color>:  %.2f%s   %.2f%s   %.2f%s  %3.0f%%',clr2hex(eyeColors{1}),avgQuality.acc1D( 1 ),degChar,avgQuality.STD1D( 1 ),degChar,avgQuality.RMS1D( 1 ),degChar,avgQuality.dataLoss( 1 ));
     end

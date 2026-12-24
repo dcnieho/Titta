@@ -185,6 +185,9 @@ classdef NonHumanPrimateController < handle
             % See Titta.calibration.MultiStepController.tick for the command format used by both controllers.
             if isempty(obj.trackerFrequency), obj.trackerFrequency = obj.EThndl.frequency; end
             frame = controllerFrame(obj.EThndl,obj.gazeFetchDur,obj.trackerFrequency,~isempty(obj.forceRewardButton) || ~isempty(obj.skipTrainingButton));
+            if strcmp(obj.stage,'val')
+                frame.eyes = frame.eyes & Titta.getEyesToUse(obj.EThndl);
+            end
             if obj.clearValNow && obj.valRandomizeTargets && obj.awaitingPointResult~=2
                 frame.order = randperm(numel(obj.valPoints));
             end

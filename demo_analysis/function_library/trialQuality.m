@@ -2,22 +2,31 @@ function rows = trialQuality(gaze,onset,offset,hz,eye)
 % Use stimulus boundaries, including periods with no samples at either end.
 duration = double(offset-onset)/1000;
 assert(duration>0,'Stimulus duration must be positive')
-expected = max(1,round(duration*hz/1000));
+[~,changes] = Titta.getEyesToUse(eye);
+edges = [onset changes(changes>onset & changes<offset) offset];
+active = Titta.getEyesToUse(eye,edges(1:end-1));
 sel = gaze.systemTimeStamp>=onset & gaze.systemTimeStamp<offset;
-received = nnz(sel);
-missing = 100*max(0,1-received/expected);
+samples = find(sel);
+use = Titta.getEyesToUse(eye,gaze.systemTimeStamp(samples));
 rows = cell(0,9);
-for side={'left','right'}
-    if ~strcmp(eye,'both') && ~strcmp(eye,side{1}), continue; end
+sides = {'left','right'};
+for e=1:2
+    if ~any(active(e,:)), continue; end
+    % Use time, including periods without samples, to derive the denominator.
+    duration = double(active(e,:))*double(diff(edges)).'/1000;
+    expected = max(1,round(duration*hz/1000));
+    idx = samples(use(e,:));
+    received = numel(idx);
+    missing = 100*max(0,1-received/expected);
     valid = 0;
     invalid = nan; % no received samples means no denominator
     if received
-        g = gaze.(side{1}).gazePoint;
-        flags = g.valid(sel);
-        usable = flags(:).' & all(isfinite(g.onDisplayArea(:,sel)),1);
+        g = gaze.(sides{e}).gazePoint;
+        flags = g.valid(idx);
+        usable = flags(:).' & all(isfinite(g.onDisplayArea(:,idx)),1);
         valid = nnz(usable);
         invalid = 100*(1-valid/received);
     end
-    rows(end+1,:) = {side{1},duration,hz,expected,received,valid,missing,invalid,100*max(0,1-valid/expected)};
+    rows(end+1,:) = {sides{e},duration,hz,expected,received,valid,missing,invalid,100*max(0,1-valid/expected)};
 end
 end

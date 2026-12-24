@@ -1,5 +1,6 @@
 function txt = getValidationMenuText(eye,eyeColors,avgQuality)
 eyes = Titta.eyeMask(eye);
+if isfield(avgQuality,'validatedEyes'), eyes = avgQuality.validatedEyes; end
 degChar = char(176);
 [strl,strr,strsep] = deal('');
 if eyes(1)

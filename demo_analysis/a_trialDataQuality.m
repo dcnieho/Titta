@@ -13,7 +13,7 @@ for k=1:numel(files)
     [times,stim] = parseMsgs(s.messages);
     hz = trialFrequency(s);
     for r=1:numel(stim)
-        stats = trialQuality(s.data.gaze,times.start(r),times.end(r),hz,s.settings.calibrateEye);
+        stats = trialQuality(s.data.gaze,times.start(r),times.end(r),hz,s);
         for j=1:size(stats,1)
             rows(end+1,:) = [{subject,r,stim{r}} stats(j,:)]; %#ok<SAGROW>
         end

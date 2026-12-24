@@ -19,6 +19,9 @@ function out = deInit(obj)
     % clear msgs and other fields
     obj.msgs = Titta.utils.simpleVec(cell(1,2),1024);   % reinitialize with space for 1024 messages
     obj.calibrateHistory = [];
+    obj.eyeHistory = [];
+    obj.calibrationEye = 'both';
+    obj.calibratedEyes = [false false];
     obj.geom = [];
 
     % mark as deinited

@@ -154,7 +154,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
         eyeMenuTextCache(3) = obj.getTextCache(wpnt(end),'(3) right eye' ,eyeMenuRects(3,:),'baseColor',obj.settings.UI.advcal.menu.text.color);
 
         % get current state
-        currentEyeMenuItem  = find(ismember({'both','left','right'},obj.settings.calibrateEye));
+        currentEyeMenuItem  = find(ismember({'both','left','right'},obj.calibrationEye));
     end
 
     % prep fixation targets
@@ -240,8 +240,8 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
     % 4. eye selection
     qSelectedEyeChanged     = false;
     extraInp                = {};
-    if ~strcmp(obj.settings.calibrateEye,'both')
-        extraInp            = {obj.settings.calibrateEye};
+    if ~strcmp(obj.calibrationEye,'both')
+        extraInp            = {obj.calibrationEye};
     end
     % 5. eye images
     qToggleEyeImage         = obj.settings.UI.advcal.showEyeImages;     % if wanted, toggles eye images on
@@ -346,7 +346,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
             end
             out.attempt{kCal}.timestamp = datestr(now,'yyyy-mm-dd HH:MM:SS.FFF');
             out.attempt{kCal}.device    = obj.settings.tracker;
-            out.attempt{kCal}.eye       = obj.settings.calibrateEye;
+            out.attempt{kCal}.eye       = obj.calibrationEye;
             calAction                   = 0;
             valAction                   = 0;
             qNewCal                     = false;
@@ -378,7 +378,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                         pointsP         = cPointsP;
                         pointsO         = cPointsO;
                         pointTextCache  = cPointTextCache;
-                        obj.sendMessage(sprintf('ENTER CALIBRATION MODE (%s), calibration no. %d',getEyeLbl(obj.settings.calibrateEye),kCal));
+                        obj.sendMessage(sprintf('ENTER CALIBRATION MODE (%s), calibration no. %d',getEyeLbl(obj.calibrationEye),kCal));
                         % if auto mode is on, check if it should stay
                         % on
                         if qAutoActive && ~qHasAutoCal
@@ -408,7 +408,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                         pointsP         = vPointsP;
                         pointsO         = vPointsO;
                         pointTextCache  = vPointTextCache;
-                        obj.sendMessage(sprintf('ENTER VALIDATION MODE (%s), calibration no. %d',getEyeLbl(obj.settings.calibrateEye),kCal));
+                        obj.sendMessage(sprintf('ENTER VALIDATION MODE (%s), calibration no. %d',getEyeLbl(obj.calibrationEye),kCal));
                         % if auto mode is on, check if it should stay
                         % on
                         if qAutoActive && ~qHasAutoVal
@@ -512,12 +512,16 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
 
                     % denote which eye
                     eyeStr = '';
-                    snapshotEyes = Titta.eyeMask(out.attempt{whichAttempt}.eye);
+                    snapshotEyes = [];
+                    if whichCal>0
+                        snapshotEyes = Titta.snapshotEyes(snapshots{c,3}{end});
+                    end
+                    if isempty(snapshotEyes), snapshotEyes = Titta.eyeMask(out.attempt{whichAttempt}.eye); end
                     if snapshotEyes(1)
                         eyeStr = sprintf('<color=%s>L<color>',clr2hex(obj.settings.UI.advcal.menu.text.eyeColors{1}));
                     end
                     if snapshotEyes(2)
-                        if strcmp(out.attempt{whichAttempt}.eye,'both')
+                        if all(snapshotEyes)
                             eyeStr = [eyeStr '+']; %#ok<AGROW>
                         end
                         eyeStr = [eyeStr sprintf('<color=%s>R<color>',clr2hex(obj.settings.UI.advcal.menu.text.eyeColors{2}))]; %#ok<AGROW>
@@ -591,18 +595,18 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                     mode = 'right';
             end
             obj.changeAndCheckCalibEyeMode(mode);
-            obj.sendMessage(sprintf('CHANGE SETUP to %s',getEyeLbl(obj.settings.calibrateEye)));
+            obj.sendMessage(sprintf('CHANGE SETUP to %s',getEyeLbl(obj.calibrationEye)));
             % exit and reenter calibration mode, if needed
             if obj.doLeaveCalibrationMode()     % returns false if we weren't in calibration mode to begin with
                 obj.doEnterCalibrationMode();
             end
             extraInp = {};
-            if ~strcmp(obj.settings.calibrateEye,'both')
-                extraInp        = {obj.settings.calibrateEye};
+            if ~strcmp(obj.calibrationEye,'both')
+                extraInp        = {obj.calibrationEye};
             end
             % update states of this screen
             currentEyeMenuItem  = currentMenuSel;
-            headP.crossEye      = (~obj.calibrateLeftEye)*1+(~obj.calibrateRightEye)*2; % will be 0, 1 or 2 (as we must calibrate at least one eye)
+            headP.crossEye      = getDisabledEyeIndex(obj.calibrationEye);
             headO.crossEye      = headP.crossEye;
             qSelectedEyeChanged = false;
             % reset cal state
@@ -620,12 +624,12 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                         computeResult = obj.pollCalibration('Compute');
                         if ~isempty(computeResult)
                             % store calibration result
-                            out.attempt{kCal}.cal{calAction}.computeResult = fixupTobiiCalResult(computeResult.calibrationResult,obj.calibrateLeftEye,obj.calibrateRightEye);
+                            out.attempt{kCal}.cal{calAction}.computeResult = fixupTobiiCalResult(computeResult.calibrationResult,Titta.eyeMask(obj.calibrationEye));
                             if ~strncmpi(out.attempt{kCal}.cal{calAction}.computeResult.status,'Success',7) % 1:7 so e.g. SuccessLeftEye is also supported
                                 % calibration unsuccessful, we bail now
                                 calibrationStatus       = -1;
                                 awaitingCalChangeType   = '';
-                                obj.sendMessage(sprintf('CALIBRATION FAILED (%s), calibration no. %d',getEyeLbl(obj.settings.calibrateEye),kCal));
+                                obj.sendMessage(sprintf('CALIBRATION FAILED (%s), calibration no. %d',getEyeLbl(obj.calibrationEye),kCal));
                             else
                                 % calibration successful
                                 calibrationStatus       = 1;
@@ -648,7 +652,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                                     qUpdatePointHover = true;
                                 end
                                 pointStr = sprintf('%d ',sort(usedCalibrationPoints));
-                                obj.sendMessage(sprintf('CALIBRATION SUCCEEDED (%s), calibration no. %d, points [%s]',getEyeLbl(obj.settings.calibrateEye),kCal,pointStr(1:end-1)));
+                                obj.sendMessage(sprintf('CALIBRATION SUCCEEDED (%s), calibration no. %d, points [%s]',getEyeLbl(obj.calibrationEye),kCal,pointStr(1:end-1)));
                             end
                             qUpdateLineDisplay  = true;
                             qUpdateCalStatusText= true;
@@ -665,6 +669,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                         calData = obj.pollCalibration('GetCalibrationData');
                         if ~isempty(calData) && strcmp(calData.workItem.action,'GetCalibrationData')
                             out.attempt{kCal}.cal{calAction}.computedCal    = calData.calibrationData;
+                            out.attempt{kCal}.cal{calAction}.calibratedEyes = obj.calibratedEyes;
                             awaitingCalChangeType                           = '';   % done with calibration/data acquisition sequence
                         end
                     end
@@ -692,7 +697,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                             if isempty(requestCal) || ~isfield(requestCal{end},'computedCal') || isempty(requestCal{end}.computedCal)
                                 error('Titta:CalibrationPayload','No saved calibration data to apply.')
                             end
-                            priorEye = obj.settings.calibrateEye;
+                            priorEye = obj.calibrationEye;
                             obj.switchCalibrationEye(out.attempt{whichAttempt}.eye);
                             obj.calibrationClock = tic;
                             obj.buffer.calibrationApplyData(requestCal{end}.computedCal);
@@ -723,6 +728,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                     % accepts the load, so a failed load keeps the previous calibration.
                     % A snapshot without calibration data (whichCal == 0) needs no SDK response.
                     if whichCal==0 || ~isempty(callResult)
+                        if whichCal>0, obj.setCalibratedEyes(Titta.snapshotEyes(requestCal{end})); end
                         kCal = length(out.attempt)+1;
                         out.attempt{kCal}.timestamp = datestr(now,'yyyy-mm-dd HH:MM:SS.FFF');
                         out.attempt{kCal}.device    = obj.settings.tracker;
@@ -809,12 +815,12 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                             obj.switchCalibrationEye(out.attempt{kCal}.eye);
                         end
                         extraInp = {};
-                        if ~strcmp(obj.settings.calibrateEye,'both')
-                            extraInp        = {obj.settings.calibrateEye};
+                        if ~strcmp(obj.calibrationEye,'both')
+                            extraInp        = {obj.calibrationEye};
                         end
                         % update states of this screen
-                        currentEyeMenuItem  = find(ismember({'both','left','right'},obj.settings.calibrateEye));
-                        headP.crossEye      = (~obj.calibrateLeftEye)*1+(~obj.calibrateRightEye)*2; % will be 0, 1 or 2 (as we must calibrate at least one eye)
+                        currentEyeMenuItem  = find(ismember({'both','left','right'},obj.calibrationEye));
+                        headP.crossEye      = getDisabledEyeIndex(obj.calibrationEye);
                         headO.crossEye      = headP.crossEye;
                         if whichCal==0
                             % there was no calibration, so clear
@@ -931,7 +937,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
 
                         % prep displaying
                         myVal = out.attempt{kCal}.val{valAction}.allPoints;
-                        attemptEyes = Titta.eyeMask(out.attempt{kCal}.eye);
+                        attemptEyes = myVal.validatedEyes;
                         for p=1:length(myVal.gazeData)
                             point.left = [];
                             point.right= [];
@@ -1184,7 +1190,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                 myVal = out.attempt{kCal}.val{valAction}.allPoints;
                 % see if we have info for the requested point
                 idx = find(myVal.pointPos(:,1)==pointToShowInfoFor,1);
-                if ~isempty(idx)
+                if ~isempty(idx) && isfield(myVal,'quality')
                     txt = [txt char(10) getDataQualityPointHoverText(out.attempt{kCal}.eye, obj.settings.UI.advcal.hover.text.eyeColors, myVal.quality(idx))]; %#ok<CHARTEN,AGROW>
                 end
             end
@@ -1408,14 +1414,16 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                 end
             end
             % per frame updates
+            eyes = Titta.eyeMask(obj.calibrationEye);
+            if strcmp(stage,'val'), eyes = eyes & Titta.getEyesToUse(obj); end
             if qShowGazeToAll
                 % prep to show gaze data on participant screen
                 gazePosP    = nan(2,2);
                 if ~isempty(eyeData.systemTimeStamp)
-                    if obj.calibrateLeftEye  && eyeData. left.gazePoint.valid(end)
+                    if eyes(1)  && eyeData. left.gazePoint.valid(end)
                         gazePosP(:,1) = eyeData. left.gazePoint.onDisplayArea(:,end).*obj.scrInfo.resolution{1}.';
                     end
-                    if obj.calibrateRightEye && eyeData.right.gazePoint.valid(end)
+                    if eyes(2) && eyeData.right.gazePoint.valid(end)
                         gazePosP(:,2) = eyeData.right.gazePoint.onDisplayArea(:,end).*obj.scrInfo.resolution{1}.';
                     end
                 end
@@ -1603,10 +1611,10 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
             % if showing gaze, draw
             if qShowGaze
                 clrs = {[],[]};
-                if obj.calibrateLeftEye
+                if eyes(1)
                     clrs{1} = onlineGazeClr{1,end};
                 end
-                if obj.calibrateRightEye
+                if eyes(2)
                     clrs{2} = onlineGazeClr{2,end};
                 end
                 Titta.ui.drawLiveData(wpnt(end),eyeData,obj.settings.UI.advcal.gazeHistoryDuration,clrs{:},4,obj.scrInfo.resolution{1},obj.scrInfo.sFac,obj.scrInfo.offset);    % yes, that is resolution of screen 1 on purpose, sFac and offset transform it to screen 2
@@ -2475,5 +2483,6 @@ end
 if count
     cals{end}.computeResult  = out.attempt{kCal}.cal{whichCal}.computeResult;
     cals{end}.computedCal    = out.attempt{kCal}.cal{whichCal}.computedCal;
+    cals{end}.calibratedEyes = Titta.snapshotEyes(out.attempt{kCal}.cal{whichCal});
 end
 end

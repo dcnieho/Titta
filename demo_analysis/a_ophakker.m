@@ -47,13 +47,11 @@ for p=1:nfiles
     ts      = dat.data.gaze.systemTimeStamp;
     % the Pro SDK does not guarantee invalid data is nan. Set to nan if
     % invalid
-    dat.data.gaze. left.gazePoint.onDisplayArea(:,~dat.data.gaze. left.gazePoint.valid) = nan;
-    dat.data.gaze.right.gazePoint.onDisplayArea(:,~dat.data.gaze.right.gazePoint.valid) = nan;
+    [~,left,right] = Titta.gazePixels(dat.data.gaze,scrRes,dat);
     dat.data.gaze. left.pupil.diameter(~dat.data.gaze. left.pupil.valid) = nan;
     dat.data.gaze.right.pupil.diameter(~dat.data.gaze.right.pupil.valid) = nan;
-    % collect data from the file, and turn gaze positions from normalized
-    % coordinates into pixels
-    samp    = [bsxfun(@times,dat.data.gaze.left.gazePoint.onDisplayArea,scrRes.'); bsxfun(@times,dat.data.gaze.right.gazePoint.onDisplayArea,scrRes.'); dat.data.gaze.left.pupil.diameter; dat.data.gaze.right.pupil.diameter];
+    % Pupil measurements do not require a gaze calibration.
+    samp    = [left; right; dat.data.gaze.left.pupil.diameter; dat.data.gaze.right.pupil.diameter];
     header  = {'t','gaze_point_LX','gaze_point_LY','gaze_point_RX','gaze_point_RY','pupil_diameter_L','pupil_diameter_R'};
     [timest,what,msgs] = parseMsgs(dat.messages);
     

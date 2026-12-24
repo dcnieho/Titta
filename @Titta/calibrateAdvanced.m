@@ -1,7 +1,7 @@
-function out = calibrateAdvanced(obj,wpnt,previousCalibs,controller)
+function out = calibrateAdvanced(obj,wpnt,eye,previousCalibs,controller)
     % Do participant setup and calibration for non-compliant subjects
     %
-    %    CALIBRATION = Titta.calibrate(WPNT) displays the
+    %    CALIBRATION = Titta.calibrateAdvanced(WPNT) displays the
     %    participant and operator screens of the participant setup
     %    and calibration interface on the PsychToolbox windows
     %    specified by WPNT, an array of two window pointers. The
@@ -11,14 +11,19 @@ function out = calibrateAdvanced(obj,wpnt,previousCalibs,controller)
     %    CALIBRATION is a struct containing information about the
     %    calibration/validation run.
     %
-    %    CALIBRATION = Titta.calibrate(WPNT,PREVIOUSCALIBS) allows
+    %    EYE selects 'both' (default), 'left' or 'right'. With previous
+    %    calibrations, [] defaults to the selected attempt's eye.
+    %    The returned calibratedEyes records the applied calibration.
+    %    eyeHistory timestamps changes in system microseconds.
+    %
+    %    CALIBRATION = Titta.calibrateAdvanced(WPNT,EYE,PREVIOUSCALIBS) allows
     %    to prepopulate the interface with previous calibration(s).
     %    The previously selected calibration is made active and it
     %    can then be revalidated and used, or replaced.
     %    PREVIOUSCALIBS is expected to be a CALIBRATION output from
     %    a previous run of Titta.calibrateAdvanced.
     %
-    %    CALIBRATION = Titta.calibrate(WPNT,...,CONTROLLER) allows
+    %    CALIBRATION = Titta.calibrateAdvanced(WPNT,EYE,...,CONTROLLER) allows
     %    using a controller class that automatically runs a
     %    calibration and/or validation.
     %
@@ -136,12 +141,15 @@ function out = calibrateAdvanced(obj,wpnt,previousCalibs,controller)
 
     % this function does all setup, draws the interface, etc
     assert(numel(wpnt)==2,'Titta.calibrateAdvanced: need a two screen setup for this mode')
-    if nargin<4 || isempty(controller)
+    if nargin<5 || isempty(controller)
         controller = [];
     end
-    if nargin<3 || isempty(previousCalibs)
+    if nargin<4 || isempty(previousCalibs)
         previousCalibs = [];
     end
+
+    if nargin<3, eye = []; end
+    obj.beginEyeHistory(eye,previousCalibs);
 
     % get info about screen
     screenState = obj.getScreenInfo(wpnt);
@@ -222,6 +230,6 @@ function out = calibrateAdvanced(obj,wpnt,previousCalibs,controller)
 
     % log whole process in calibrateHistory and log to messages
     % which calibration was selected
-    obj.logCalib(out);
+    out = obj.logCalib(out);
     obj.calibrationComplete = true;
 end

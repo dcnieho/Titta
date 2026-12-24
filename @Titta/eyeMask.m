@@ -1,7 +1,5 @@
 function eyes = eyeMask(mode)
-% Logical [left right] for a Titta instance or a calibrateEye setting.
-if isa(mode,'Titta'), mode = mode.settings.calibrateEye; end
-if isstruct(mode), mode = mode.calibrateEye; end
+% Logical [left right] for a requested eye.
 switch mode
     case 'both',  eyes = [true true];
     case 'left',  eyes = [true false];

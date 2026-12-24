@@ -4,7 +4,7 @@ function [dur,currentlyInArea,state] = getGazeDurationInArea(EThndl,tobiiStartT,
 % Pass state back only for the same polygon and start time as the end
 % time advances. Timestamps and accumulated durations are in microseconds.
 if nargin<7 || isempty(state)
-    state = struct('eyes',Titta.eyeMask(EThndl),'cursor',int64(tobiiStartT),'last',int64(0),'inside',false, ...
+    state = struct('eyes',Titta.getEyesToUse(EThndl),'cursor',int64(tobiiStartT),'last',int64(0),'inside',false, ...
         'total',0,'episode',0,'maxGap',max(1,2.5e6/EThndl.frequency));
 end
 if isempty(tobiiEndT), tobiiEndT = EThndl.buffer.systemTimestamp; end
@@ -13,11 +13,17 @@ if isempty(tobiiEndT), tobiiEndT = EThndl.buffer.systemTimestamp; end
 gaze = EThndl.buffer.peekTimeRange('gaze',state.cursor,tobiiEndT);
 if ~isempty(gaze) && ~isempty(gaze.systemTimeStamp)
     % Combine the valid eyes and convert to pixels before testing the polygon.
-    pos = Titta.gazePixels(gaze,winRes,state.eyes);
+    [eyes,changes] = Titta.getEyesToUse(EThndl,gaze.systemTimeStamp);
+    pos = Titta.gazePixels(gaze,winRes,eyes);
     inside = inpolygon(pos(1,:),pos(2,:),poly(1,:),poly(2,:));
     for i=1:numel(inside)
         t = gaze.systemTimeStamp(i);
         if t<state.cursor, continue; end
+        if any(changes>state.last & changes<=t)
+            state.inside = false;
+            state.episode = 0;
+        end
+        state.eyes = eyes(:,i).';
         dt = double(t-state.last);
         if inside(i)
             % Count time only between consecutive in-area samples. A gap longer

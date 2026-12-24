@@ -34,4 +34,9 @@ function result = pollCalibration(obj,action)
             (strcmp(action,'Compute') && ~all(isfield(result.calibrationResult,{'status','points'})))
         error('Titta:CalibrationPayload','%s returned no %s (%s).',action,field,result.statusString)
     end
+    if strcmp(action,'Compute')
+        % The second monocular compute can report success for both eyes.
+        eyes = Titta.snapshotEyes(result.calibrationResult);
+        if ~isempty(eyes), obj.setCalibratedEyes(eyes); end
+    end
 end

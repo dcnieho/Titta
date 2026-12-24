@@ -1,4 +1,8 @@
-function logCalib(obj,out)
+function out = logCalib(obj,out)
+    out.calibratedEyes = obj.calibratedEyes;
+    out.eyeHistory = obj.eyeHistory;
+    out.systemTimeStamp = obj.buffer.systemTimestamp;
+    obj.eyeHistory = [];
     % log to messages which calibration was selected
     if ~isnan(out.selectedCal)
         add = '';
@@ -19,7 +23,7 @@ function logCalib(obj,out)
     else
         str = 'none';
     end
-    obj.sendMessage(sprintf('CALIBRATION (%s) APPLIED: %s',getEyeLbl(obj.settings.calibrateEye),str));
+    obj.sendMessage(sprintf('CALIBRATION (%s) APPLIED: %s',getEyeLbl(obj.calibrationEye),str));
 
     % store calibration info in calibration history, for later
     % retrieval if wanted

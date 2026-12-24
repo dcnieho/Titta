@@ -66,6 +66,7 @@ summary = {};
 for e=1:2
     side = names{e};
     if ~ismember(eye,{'both',side}), continue; end
+    if isfield(v,'validatedEyes') && ~v.validatedEyes(e), continue; end
     label = side;
     if ~isCal && isfield(v,'acc1D')
         idx = min(e,numel(v.acc1D));

@@ -116,18 +116,16 @@ try
     if doBimonocularCalibration
         % do sequential monocular calibrations for the two eyes
         settings                = EThndl.getOptions();
-        settings.calibrateEye   = 'left';
         settings.UI.button.setup.cal.string = 'calibrate left eye (<i>spacebar<i>)';
         str = settings.UI.button.val.continue.string;
         settings.UI.button.val.continue.string = 'calibrate other eye (<i>spacebar<i>)';
         EThndl.setOptions(settings);
-        tobii.calVal{1}         = EThndl.calibrate(wpnt,1);
-        if ~tobii.calVal{1}.wasSkipped
-            settings.calibrateEye   = 'right';
+        tobii.calVal{1}         = EThndl.calibrate(wpnt,'left',1);
+        if ~isempty(tobii.calVal{1}) && ~tobii.calVal{1}.wasSkipped
             settings.UI.button.setup.cal.string = 'calibrate right eye (<i>spacebar<i>)';
             settings.UI.button.val.continue.string = str;
             EThndl.setOptions(settings);
-            tobii.calVal{2}         = EThndl.calibrate(wpnt,2);
+            tobii.calVal{2}         = EThndl.calibrate(wpnt,'right',2);
         end
     else
         % do binocular calibration
@@ -232,9 +230,9 @@ if runInDummyMode
     [rx, ry]    = deal([]);
     t           = [];
 else
-        [~,leftPos,rightPos] = Titta.gazePixels(ETdat,dat.expt.resolution);
-        left.x = leftPos(1,:); left.y = leftPos(2,:);
-        right.x = rightPos(1,:); right.y = rightPos(2,:);
+    [~,leftPos,rightPos] = Titta.gazePixels(ETdat,dat.expt.resolution,dat);
+    left.x = leftPos(1,:); left.y = leftPos(2,:);
+    right.x = rightPos(1,:); right.y = rightPos(2,:);
     
     qDat    = ETdat.systemTimeStamp>=startT & ETdat.systemTimeStamp<=endT;
     t       = ETdat.systemTimeStamp(qDat); t=double(t-startT)/1000;
@@ -250,19 +248,19 @@ newline = sprintf('\n'); %#ok<SPRINTFN>
 f       = figure;
 ax(1)   = subplot(2,1,1);
 hold on
-hs      = plot(Ts,pos(1,:),'k');
-hl      = plot(t,lx,'Color',eyeColors{1}/255);
-hr      = plot(t,rx,'Color',eyeColors{2}/255);
+plot(Ts,pos(1,:),'k','DisplayName','dot position');
+if any(isfinite(lx)), plot(t,lx,'Color',eyeColors{1}/255,'DisplayName','left gaze'); end
+if any(isfinite(rx)), plot(t,rx,'Color',eyeColors{2}/255,'DisplayName','right gaze'); end
 xlim(Ts([1 end]))
 ylim([0 dat.expt.resolution(1)]);
 ylabel(['Horizontal gaze' newline 'position (pixels)'])
-legend([hs hl hr],'dot position','left gaze','right gaze','Location','NorthWest')
+legend('Location','NorthWest')
 
 ax(2)   = subplot(2,1,2);
 hold on
-hs      = plot(Ts,pos(2,:),'k');
-hl      = plot(t,ly,'Color',eyeColors{1}/255);
-hr      = plot(t,ry,'Color',eyeColors{2}/255);
+plot(Ts,pos(2,:),'k');
+if any(isfinite(ly)), plot(t,ly,'Color',eyeColors{1}/255,'DisplayName','left gaze'); end
+if any(isfinite(ry)), plot(t,ry,'Color',eyeColors{2}/255,'DisplayName','right gaze'); end
 xlim(Ts([1 end]))
 ylim([0 dat.expt.resolution(2)]);
 ylabel(['Vertical gaze' newline 'position (pixels)'])

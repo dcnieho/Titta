@@ -98,7 +98,6 @@ function settings = getDefaults(tracker)
 
     % the rest here are good defaults for all
     settings.includeEyeOpennessInGaze   = true;                         % when supported at the selected sampling rate
-    settings.calibrateEye               = 'both';                       % 'both', also possible if supported by eye tracker: 'left' and 'right'
     settings.serialNumber               = '';
     settings.licenseFile                = '';                           % should be single string or cell array of strings, with each string being the path to a license file to apply
     % Discovery can take several calls while the SDK locates trackers on the network.

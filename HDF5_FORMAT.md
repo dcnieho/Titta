@@ -63,7 +63,9 @@ Metadata includes `device_time_stamp`, `system_time_stamp`, `camera_id`, `region
 
 For example, `/calibration/1/attempt/1/val/2` holds the second validation in the first attempt of the first session. Follow indexed children numerically. Calibration histories retain standard and advanced records, including failed attempts, raw samples, point timings, binary calibration data and associated streams where present.
 
-`/validation_summary` has one row per eye per completed validation. Columns are `session`, `type`, `attempt`, `calibration`, `validation`, `selected`, `skipped`, `discarded`, `eye`, `timestamp`, `points`, `accuracy`, `offset_x`, `offset_y`, `rms`, `std` and `data_loss`. Angles are degrees and data loss is a percentage. The summary uses the original session indices. `selected` identifies the final usable validation for the chosen calibration. A full history can include attempts with no summary rows.
+Each new session in `/calibration` includes `calibrated_eyes`, the final `system_time_stamp` and `eye_history`. In MATLAB, column k of `eye_history/calibrated_eyes` is the logical left/right mask effective from `eye_history/system_time_stamp(k)` in system microseconds. The first column records the starting state. Neither eye marked means no confirmed calibration. Saved calibration snapshots retain their own `calibrated_eyes`. Validation results distinguish the full applied mask from `validated_eyes`, the subset used to compute quality.
+
+`/validation_summary` has one row per eye per completed validation. Columns are `session`, `type`, `attempt`, `calibration`, `validation`, `selected`, `skipped`, `discarded`, `requested_eye`, `calibrated_eyes`, `eye`, `timestamp`, `points`, `accuracy`, `offset_x`, `offset_y`, `rms`, `std` and `data_loss`. Angles are degrees and data loss is a percentage. The summary uses the original session indices. `selected` identifies the final usable validation for the chosen calibration. A full history can include attempts with no summary rows.
 
 ## Representation for independent writers
 

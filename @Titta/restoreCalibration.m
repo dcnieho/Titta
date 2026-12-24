@@ -10,7 +10,16 @@ function restoreCalibration(obj,wpnt,state,mode,controller,saved)
         cleanupStep(@() obj.buffer.leaveCalibrationMode(true));
         cleanupStep(@() obj.closeEyeTextures());
         obj.settings = saved.settings;
-        cleanupStep(@() obj.changeAndCheckCalibEyeMode());
+        % Keep confirmed state changes even if the operator aborted before
+        % logCalib. Never infer a successful SDK operation during cleanup.
+        if ~isempty(obj.eyeHistory) && numel(obj.eyeHistory.systemTimeStamp)>1
+            if strcmp(mode,'advcal'), kind = 'advanced'; else, kind = 'standard'; end
+            aborted = struct('type',kind,'aborted',true,'attempt',{{}},'selectedCal',nan,...
+                'calibratedEyes',obj.calibratedEyes,'eyeHistory',obj.eyeHistory,...
+                'systemTimeStamp',obj.eyeHistory.systemTimeStamp(end));
+            obj.calibrateHistory{end+1} = aborted;
+        end
+        obj.eyeHistory = [];
         cleanupStep(@() obj.stopRecordAll());
         cleanupStep(@() setTracker(obj,saved.frequency,saved.trackingMode));
     end
@@ -19,10 +28,10 @@ function restoreCalibration(obj,wpnt,state,mode,controller,saved)
     end
     for idx = 1:numel(saved.streams)
         if strcmp(saved.streams{idx},'eyeImage')
-        cleanupStep(@() obj.buffer.start('eyeImage',[],saved.asGif));
-    else
-        cleanupStep(@() obj.buffer.start(saved.streams{idx}));
-    end
+            cleanupStep(@() obj.buffer.start('eyeImage',[],saved.asGif));
+        else
+            cleanupStep(@() obj.buffer.start(saved.streams{idx}));
+        end
     end
     if all(ismember(wpnt,Screen('Windows')))
         cleanupStep(@() obj.resetScreen(wpnt,state));

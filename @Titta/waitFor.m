@@ -30,6 +30,7 @@ function [success,sample] = waitFor(obj,stream,timeout,requireValid)
     if ~recording
         error('Titta:StreamNotRecording','The %s stream is not recording. Start it before calling waitFor.',stream)
     end
+    if requireValid, eyes = Titta.getEyesToUse(obj); end
     started = tic;
     first = obj.buffer.systemTimestamp+int64(1);
     success = false;
@@ -41,8 +42,8 @@ function [success,sample] = waitFor(obj,stream,timeout,requireValid)
             data = obj.buffer.peekTimeRange(stream,first);
             if ~isempty(data.systemTimeStamp)
                 valid = false(size(data.systemTimeStamp));
-                if obj.calibrateLeftEye, valid = valid | data.left.gazePoint.valid; end
-                if obj.calibrateRightEye, valid = valid | data.right.gazePoint.valid; end
+                if eyes(1), valid = valid | data.left.gazePoint.valid; end
+                if eyes(2), valid = valid | data.right.gazePoint.valid; end
                 idx = find(valid,1);
                 if ~isempty(idx)
                     if nargout>1, sample = gazeColumn(data,idx); end

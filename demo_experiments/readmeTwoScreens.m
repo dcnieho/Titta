@@ -139,18 +139,16 @@ try
     if doBimonocularCalibration
         % do sequential monocular calibrations for the two eyes
         settings                = EThndl.getOptions();
-        settings.calibrateEye   = 'left';
         settings.UI.button.setup.cal.string = 'calibrate left eye (<i>spacebar<i>)';
         str = settings.UI.button.val.continue.string;
         settings.UI.button.val.continue.string = 'calibrate other eye (<i>spacebar<i>)';
         EThndl.setOptions(settings);
-        tobii.calVal{1}         = EThndl.calibrate([wpntP wpntO],1);
-        if ~tobii.calVal{1}.wasSkipped
-            settings.calibrateEye   = 'right';
+        tobii.calVal{1}         = EThndl.calibrate([wpntP wpntO],'left',1);
+        if ~isempty(tobii.calVal{1}) && ~tobii.calVal{1}.wasSkipped
             settings.UI.button.setup.cal.string = 'calibrate right eye (<i>spacebar<i>)';
             settings.UI.button.val.continue.string = str;
             EThndl.setOptions(settings);
-            tobii.calVal{2}         = EThndl.calibrate([wpntP wpntO],2);
+            tobii.calVal{2}         = EThndl.calibrate([wpntP wpntO],'right',2);
         end
     else
         % do binocular calibration

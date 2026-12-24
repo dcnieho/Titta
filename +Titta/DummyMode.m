@@ -39,6 +39,12 @@ classdef DummyMode < Titta
                 end
             end
             
+            % The dummy source has no calibration from the physical tracker.
+            obj.calibratedEyes = [false false];
+            obj.calibrateHistory = [];
+            obj.eyeHistory = [];
+            obj.calibrationEye = 'both';
+
             % check we overwrite all public methods (for developer, to make
             % sure we override all accessible baseclass calls with no-ops)
             if ~exist('OCTAVE_VERSION','builtin')
@@ -122,11 +128,11 @@ classdef DummyMode < Titta
             obj.isInitialized = true;
         end
         
-        function out = calibrate(~,~,~,~)
+        function out = calibrate(~,~,~,~,~)
             out = [];
         end
         
-        function out = calibrateAdvanced(~,~,~,~)
+        function out = calibrateAdvanced(~,~,~,~,~)
             out = [];
         end
     end

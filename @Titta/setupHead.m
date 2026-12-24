@@ -34,7 +34,7 @@ function [head,refPos] = setupHead(obj,wpnt,objField,refSz,scrRes,fac,isParticip
     head.showPupils         = uiSettings.showPupils;
     head.pupilClr           = uiSettings.pupilClr;
     head.crossClr           = uiSettings.crossClr;
-    head.crossEye           = (~obj.calibrateLeftEye)*1+(~obj.calibrateRightEye)*2; % will be 0, 1 or 2 (as we must calibrate at least one eye)
+    head.crossEye           = getDisabledEyeIndex(obj.calibrationEye);
 
     % get reference position
     if isempty(obj.settings.UI.(objField).referencePos)

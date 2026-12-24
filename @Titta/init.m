@@ -79,10 +79,7 @@ function out = init(obj, address)
             end
         end
 
-        % if monocular tracking is requested, check that it is
-        % supported
         obj.buffer = candidate;
-        obj.changeAndCheckCalibEyeMode();
 
         % get info about the system
         assert(obj.systemInfo.frequency==obj.settings.freq,'Titta: Tracker not running at requested sampling rate (%d Hz), but at %d Hz',obj.settings.freq,obj.systemInfo.frequency);

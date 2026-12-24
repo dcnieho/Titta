@@ -12,6 +12,7 @@ for k=1:numel(files)
     if needSamples
         g = s.data.gaze;
         ordered = issorted(g.systemTimeStamp);
+        use = Titta.getEyesToUse(s,g.systemTimeStamp);
     end
     for r=1:numel(names)
         t.subject = subject;
@@ -53,10 +54,10 @@ for k=1:numel(files)
             t.samples(:,1) = stamp(:);
             eyes = {'left','right'};
             for e=1:2
-                if isempty(stamp) || ~ismember(s.settings.calibrateEye,{'both',eyes{e}}), continue; end
+                if isempty(stamp), continue; end
                 gp = g.(eyes{e}).gazePoint;
                 xy = gp.onDisplayArea(:,sel).'.*t.res;
-                valid = gp.valid(sel);
+                valid = gp.valid(sel) & use(e,sel);
                 xy(~valid(:) | ~all(isfinite(xy),2),:) = nan;
                 t.samples(:,2*e:2*e+1) = xy;
             end

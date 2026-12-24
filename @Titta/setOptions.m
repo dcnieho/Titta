@@ -50,9 +50,6 @@ function setOptions(obj,settings)
         obj.settings = settings;
     end
 
-    % check requested eye calibration mode
-    obj.changeAndCheckCalibEyeMode();
-
     % calibration point setup
     assert(isempty(settings.cal.pointPosTrackerSpace       ) || isequal(size(settings.cal.pointPosTrackerSpace       ),size(settings.cal.pointPos))       ,'settings.cal.pointPosTrackerSpace should either be empty or the same size as settings.cal.pointPos')
     if ~isempty(settings.cal.pointPosTrackerSpace)

@@ -142,21 +142,22 @@ try
 
     % send calibration results to master
     deviation = [nan nan];
-    sel = tobii.calVal.selectedCal;
+    sel = [];
+    if ~isempty(tobii.calVal), sel = tobii.calVal.selectedCal; end
     if ~isempty(sel) && isfinite(sel(1)) && sel(1)>0
         attempt = tobii.calVal.attempt{sel(1)};
         [~,val] = Titta.latestValidation(attempt);
         if isfield(val,'acc1D')
-            deviation(Titta.eyeMask(attempt.eye)) = val.acc1D;
+            deviation(val.validatedEyes) = val.acc1D;
         end
     end
-    msg = sprintf('calibration_done,%.2f,%.2f',deviation);
+    msg = sprintf('calibration_done,%.2f,%.2f,%d%d',deviation,EThndl.calibratedEyes);
     to_master.push_sample({msg});
     
     % wait for master to tell us which clients to connect to
     connect_to = wait_for_message(sprintf('connect_to,%s',hostname), from_master, '', true, false, [], timeout);
-    if isempty(connect_to), connect_to = {}; end
-    hosts_to_connect_to = cellfun(@(x) x{1},connect_to,'UniformOutput',false);
+    hosts_to_connect_to = {};
+    if ~isempty(connect_to), hosts_to_connect_to = {connect_to.host}; end
     
     % start the eye tracker
     EThndl.buffer.start('gaze');
@@ -167,9 +168,9 @@ try
     sender.create('gaze');  % NB: by default starts sending immediately
     
     % Start receiving et data with LSL (find started remote streams)
-    receivers   = cell(0,2);
+    receivers   = cell(0,3); % host, receiver and calibration mask
     if drawOwnGaze
-        receivers(end+1,:) = {'local',EThndl.buffer};
+        receivers(end+1,:) = {'local',EThndl.buffer,EThndl.calibratedEyes};
     end
     t0          = GetSecs();
     while true
@@ -183,7 +184,8 @@ try
     
             receiver = Titta.LSL.Receiver(remote_streams(r).source_id);
             receiver.start();
-            receivers(end+1,:) = {scr_h, receiver};
+            peer = connect_to(strcmp(scr_h,hosts_to_connect_to));
+            receivers(end+1,:) = {scr_h,receiver,peer.calibratedEyes(:).'};
         end
         
         if size(receivers,1)==length(hosts_to_connect_to)+drawOwnGaze
@@ -193,6 +195,11 @@ try
         WaitSecs(0.05);
     end
     
+    gazeEyes = cell(size(receivers,1),1);
+    for r=1:size(receivers,1)
+        gazeEyes{r} = Titta.getEyesToUse(receivers{r,3});
+    end
+
     % prep filters
     filters = cell(0,2);
     if filterGaze
@@ -277,7 +284,7 @@ try
             if ~isempty(samples.(ts_field))
                 last_ts{r,2} = samples.(ts_field)(end)+int64(1); % inclusive range
             end
-            [x,y] = tobii_get_gaze(samples, ts_field, filters, receivers{r,1}, winRect(3:4));
+            [x,y] = tobii_get_gaze(samples, ts_field, filters, receivers{r,1}, winRect(3:4), gazeEyes{r});
             if isnan(x) || isnan(y)
                 continue
             end
@@ -362,10 +369,12 @@ try
     dat.expt.stim       = wallies;
     % also add all the remote data
     dat.remoteGaze = cell(0,2);
+    dat.remoteCalibratedEyes = false(0,2);
     for r=1:size(receivers,1)
         if strcmp(receivers{r,1},'local')
             continue
         end
+        dat.remoteCalibratedEyes(end+1,:) = receivers{r,3};
         dat.remoteGaze(end+1,:) = {receivers{r,1}, receivers{r,2}.consumeN()};
     end
     % save

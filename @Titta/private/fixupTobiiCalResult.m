@@ -1,16 +1,16 @@
-function result = fixupTobiiCalResult(calResult,hasLeft,hasRight)
+function result = fixupTobiiCalResult(calResult,eyes)
 result = calResult;
-if hasLeft&&hasRight
+if all(eyes)
     % we want data for both eyes, so we're done
     return
 end
 
 % only have one of the eyes, remove data for the other eye
 for p=1:length(result.points)
-    if ~hasLeft
+    if ~eyes(1)
         result.points(p).samples = rmfield(result.points(p).samples,'left');
     end
-    if ~hasRight
+    if ~eyes(2)
         result.points(p).samples = rmfield(result.points(p).samples,'right');
     end
 end

@@ -9,10 +9,23 @@ if ~ismember(lower(ext),{'.h5','.mat'})
         filename = [filename '.h5'];
     end
 end
-if endsWith(filename,'.h5','IgnoreCase',true)
-    if isempty(which('Titta'))
-        addpath(fileparts(fileparts(fileparts(mfilename('fullpath')))));
+if isempty(which('Titta'))
+    addpath(fileparts(fileparts(fileparts(mfilename('fullpath')))));
+end
+hdf = endsWith(filename,'.h5','IgnoreCase',true);
+% Gaze analyses also need eye selection. Older recordings may lack
+% individual fields, so only request those present in this file.
+if any(strcmp(varargin,'data/gaze')) || any(strcmp(varargin,'eyeSelection'))
+    varargin(strcmp(varargin,'eyeSelection')) = [];
+    if hdf
+        names = h5readatt(filename,'/','fields');
+    else
+        names = who('-file',filename);
     end
+    fields = intersect({'calibration','settings'},names);
+    varargin = union(varargin,fields);
+end
+if hdf
     session = Titta.loadDataFromHDF5(filename,varargin);
 else
     fields = unique(regexprep(varargin,'/.*$',''));

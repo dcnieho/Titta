@@ -1,8 +1,8 @@
-function [x,y] = tobii_get_gaze(samples,ts_field,filters,client,scrRes)
+function [x,y] = tobii_get_gaze(samples,ts_field,filters,client,scrRes,eyes)
 [x,y] = deal(nan);
 if isempty(samples.(ts_field)), return; end
 samples.systemTimeStamp = samples.(ts_field);
-xy = Titta.gazePixels(samples,scrRes);
+xy = Titta.gazePixels(samples,scrRes,eyes);
 qFilter = strcmp(filters(:,1),client);
 if ~any(qFilter)
     x = xy(1,end);

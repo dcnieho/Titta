@@ -6,10 +6,16 @@ showPaths = true;
 saveVideo = false;
 fps = 30;
 originalPath = path;
-addpath(fullfile(here,'..','function_library'));
-s = load(file,'remoteGaze','data','expt','messages');
+addpath(fullfile(here,'..','function_library'),fullfile(here,'..','..'));
+fields = intersect(who('-file',file),{'remoteGaze','data','expt','messages','settings','calibration','remoteCalibratedEyes'});
+s = load(file,fields{:});
 streams = [{'local',s.data.gaze};s.remoteGaze];
 labels = streams(:,1);
+gazeEyes = true(numel(labels),2);
+if isfield(s,'remoteCalibratedEyes')
+    gazeEyes(2:end,:) = s.remoteCalibratedEyes;
+    gazeEyes(~any(gazeEyes,2),:) = true;
+end
 colors = lines(size(streams,1));
 on = find(startsWith(s.messages(:,2),'onset_'));
 off = find(startsWith(s.messages(:,2),'offset_'));
@@ -27,11 +33,14 @@ for r=1:numel(on)
         % LSL has already mapped source times into the recording PC clock.
         if k==1, ts = g.systemTimeStamp; else, ts = g.localSystemTimeStamp; end
         keep = ts>=first & ts<last;
-        left = g.left.gazePoint.onDisplayArea(:,keep);
-        right = g.right.gazePoint.onDisplayArea(:,keep);
-        left(:,~g.left.gazePoint.valid(keep)) = nan;
-        right(:,~g.right.gazePoint.valid(keep)) = nan;
-        pos = mean(cat(3,left,right),3,'omitnan').*s.expt.resolution(:);
+        if k==1, eyes = Titta.getEyesToUse(s,ts(keep)); else, eyes = gazeEyes(k,:); end
+        g.systemTimeStamp = ts(keep);
+        for side={'left','right'}
+            gp = g.(side{1}).gazePoint;
+            g.(side{1}).gazePoint.onDisplayArea = gp.onDisplayArea(:,keep);
+            g.(side{1}).gazePoint.valid = gp.valid(keep);
+        end
+        pos = Titta.gazePixels(g,s.expt.resolution,eyes);
         traces{k} = [double(ts(keep)-first)/1000;pos];
         for d=1:2
             subplot(2,1,d), hold on

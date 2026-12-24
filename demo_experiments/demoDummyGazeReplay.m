@@ -3,7 +3,7 @@ function gaze = demoDummyGazeReplay(filename)
 %
 % gaze = demoDummyGazeReplay('session.mat') replays up to five seconds
 % of a MAT or HDF5 recording and plots valid gaze points
-% for both eyes. Omit the filename to select a recording interactively.
+% for the applicable eyes. Omit the filename to select a recording interactively.
 %
 % The returned gaze struct contains all recorded gaze fields. Replay
 % preserves the original sample intervals and shifts system timestamps
@@ -29,11 +29,12 @@ if nargin<1
     if isequal(file,0), return; end
     filename = fullfile(folder,file);
 end
-if endsWith(filename,'.h5','IgnoreCase',true)
-    recording = Titta.loadDataFromHDF5(filename,'data/gaze');
-else
-    recording = load(filename,'data');
-end
+% Load the original eye selection along with the recorded gaze.
+here = fileparts(mfilename('fullpath'));
+oldPath = path;
+restore = onCleanup(@() path(oldPath));
+addpath(fullfile(here,'..','demo_analysis','function_library'));
+recording = loadRecording(filename,'data/gaze');
 ts = recording.data.gaze.systemTimeStamp;
 assert(~isempty(ts),'The recording contains no gaze samples.')
 
@@ -50,13 +51,18 @@ gaze = buffer.consumeN('gaze');           % read all samples collected so far
 
 % All recorded gaze fields are available, including pupil diameter and
 % eye openness. Plot only valid gaze points in normalized screen coordinates.
-left  = gaze.left.gazePoint.onDisplayArea(:,gaze.left.gazePoint.valid);
-right = gaze.right.gazePoint.onDisplayArea(:,gaze.right.gazePoint.valid);
+% Map replay time back into the original recording for eye selection.
+if isempty(gaze.systemTimeStamp), return; end
+original = ts(1) + (gaze.systemTimeStamp-gaze.systemTimeStamp(1));
+eyes = Titta.getEyesToUse(recording,original);
+[~,left,right] = Titta.gazePixels(gaze,[1 1],eyes);
 figure('Name','Replayed gaze');
-plot(left(1,:),left(2,:),'.',right(1,:),right(2,:),'.');
+hold on
+if any(eyes(1,:)), plot(left(1,:),left(2,:),'.','DisplayName','Left eye'); end
+if any(eyes(2,:)), plot(right(1,:),right(2,:),'.','DisplayName','Right eye'); end
 axis ij
 axis([0 1 0 1])
-legend('Left eye','Right eye')
+legend('show')
 xlabel('Horizontal position')
 ylabel('Vertical position')
 end

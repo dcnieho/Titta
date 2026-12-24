@@ -1,4 +1,4 @@
-function out = calibrate(obj,wpnt,flag,previousCalibs)
+function out = calibrate(obj,wpnt,eye,flag,previousCalibs)
     % Do participant setup and calibration
     %
     %    CALIBRATIONATTEMPT = Titta.calibrate(WPNT) displays the
@@ -17,7 +17,12 @@ function out = calibrate(obj,wpnt,flag,previousCalibs)
     %    CALIBRATIONATTEMPT is a struct containing information
     %    about the calibration/validation run.
     %
-    %    CALIBRATIONATTEMPT = Titta.calibrate(WPNT,FLAG) provides
+    %    EYE selects 'both' (default), 'left' or 'right'. With previous
+    %    calibrations, [] defaults to the selected attempt's eye.
+    %    The returned calibratedEyes records the applied calibration.
+    %    eyeHistory timestamps changes in system microseconds.
+    %
+    %    CALIBRATIONATTEMPT = Titta.calibrate(WPNT,EYE,FLAG) provides
     %    control over whether the call causes the eye tracker's
     %    calibration mode to be entered or left. The available
     %    flags are:
@@ -32,7 +37,7 @@ function out = calibrate(obj,wpnt,flag,previousCalibs)
     %    calibrate the other eye (use FLAG=2 to exit calibration
     %    mode when done).
     %
-    %    CALIBRATIONATTEMPT = Titta.calibrate(WPNT,FLAG,PREVIOUSCALIBS)
+    %    CALIBRATIONATTEMPT = Titta.calibrate(WPNT,EYE,FLAG,PREVIOUSCALIBS)
     %    allows to prepopulate the interface with previous
     %    calibration(s). The previously selected calibration is
     %    made active and it can then be revalidated and used, or
@@ -169,12 +174,15 @@ function out = calibrate(obj,wpnt,flag,previousCalibs)
     % This is checked against with bitand, so when user didn't
     % specify we assume a single calibration will be done (which is
     % thus both first and final) and thus set flag to 3.
-    if nargin<3 || isempty(flag)
+    if nargin<4 || isempty(flag)
         flag = 3;
     end
-    if nargin<4 || isempty(previousCalibs)
+    if nargin<5 || isempty(previousCalibs)
         previousCalibs = [];
     end
+
+    if nargin<3, eye = []; end
+    obj.beginEyeHistory(eye,previousCalibs);
 
     % get info about screen
     screenState = obj.getScreenInfo(wpnt);
@@ -208,7 +216,7 @@ function out = calibrate(obj,wpnt,flag,previousCalibs)
     startScreen             = obj.settings.UI.startScreen;
     qHasEnteredCalMode      = false;
     qGoToValidationViewer   = false;
-    if ~isempty(previousCalibs)
+    if ~isempty(previousCalibs) && ~isempty(previousCalibs.selectedCal) && previousCalibs.selectedCal(1)>0
         assert(strcmp(previousCalibs.type,'standard'),'Titta.calibrate: only previous calibrations created by Titta.calibrate can be loaded, not those from Titta.calibrateAdvanced')
         % prepopulate with previous calibrations passed by user
         out                 = previousCalibs;
@@ -395,6 +403,6 @@ function out = calibrate(obj,wpnt,flag,previousCalibs)
 
     % log whole process in calibrateHistory and log to messages
     % which calibration was selected
-    obj.logCalib(out);
+    out = obj.logCalib(out);
     obj.calibrationComplete = true;
 end

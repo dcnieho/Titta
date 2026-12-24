@@ -47,8 +47,8 @@ function [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalA
         paceIntervalTicks   = ceil(obj.settings.cal.paceDuration   *fs);
         out.pointStatus     = {};
         extraInp            = {};
-        if ~strcmp(obj.settings.calibrateEye,'both')
-            extraInp        = {obj.settings.calibrateEye};
+        if ~strcmp(obj.calibrationEye,'both')
+            extraInp        = {obj.calibrationEye};
         end
         stage               = 'cal';
     else
@@ -74,7 +74,9 @@ function [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalA
     end
     if qHasOperatorScreen
         oPoints = bsxfun(@plus,bsxfun(@times,points,obj.scrInfo.resolution{1})*obj.scrInfo.sFac,obj.scrInfo.offset);
-        drawOperatorScreenFun = @(idx,s,ps,eI,eIL) obj.drawOperatorScreen(wpnt(2),oPoints,idx,qShowEyeImage,eyeStartTime,s,ps,eI,eIL);
+        eyes = Titta.eyeMask(obj.calibrationEye);
+        if ~qCal, eyes = eyes & Titta.getEyesToUse(obj); end
+        drawOperatorScreenFun = @(idx,s,ps,eI,eIL) obj.drawOperatorScreen(wpnt(2),oPoints,idx,eyes,qShowEyeImage,eyeStartTime,s,ps,eI,eIL);
     end
 
     points = [points pointsSDK bsxfun(@times,points,obj.scrInfo.resolution{1}) [1:nPoint].' ones(nPoint,1)]; %#ok<NBRAK>
@@ -374,9 +376,10 @@ function [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalA
                 if ~isempty(calData), break; end
             end
         end
-        out.result = fixupTobiiCalResult(computeResult.calibrationResult,obj.calibrateLeftEye,obj.calibrateRightEye);
+        out.result = fixupTobiiCalResult(computeResult.calibrationResult,Titta.eyeMask(obj.calibrationEye));
         if ~isempty(calData)
             out.computedCal = calData.calibrationData;
+            out.calibratedEyes = obj.calibratedEyes;
         end
     end
     % During computation the last point stays visible. Its actual

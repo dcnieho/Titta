@@ -8,10 +8,10 @@ function loadOtherCal(obj,cal,calNo,skipCheck,alsoSwitchMode)
             % of the calibration selected to be loaded.
             % If not exit, calibration mode and reenter the
             % correct one
-            if ~strcmp(cal.eye,obj.settings.calibrateEye)
+            if ~strcmp(cal.eye,obj.calibrationEye)
                 % first change eye to be calibrated
                 obj.changeAndCheckCalibEyeMode(cal.eye);
-                obj.sendMessage(sprintf('CHANGE SETUP to %s',getEyeLbl(obj.settings.calibrateEye)));
+                obj.sendMessage(sprintf('CHANGE SETUP to %s',getEyeLbl(obj.calibrationEye)));
                 % now also change mode in all cases (as this
                 % also wipes state clean, so also wanted when
                 % we remain monocular, but switch from left to
@@ -35,5 +35,6 @@ function loadOtherCal(obj,cal,calNo,skipCheck,alsoSwitchMode)
         if result.status~=0
             error('Titta:CalibrationSDK','Error loading calibration: %s',result.statusString)
         end
+        obj.setCalibratedEyes(Titta.snapshotEyes(cal.cal));
     end
 end

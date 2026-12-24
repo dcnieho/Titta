@@ -1,7 +1,8 @@
 function [pos,left,right] = gazePixels(gaze,resolution,eyes,method,minFraction)
 % 0: per sample, 1: window mean, 2: latest usable sample. Invalid eyes
 % never contribute, even when the SDK supplied finite coordinates.
-if nargin<3, eyes = [true true]; end
+% eyes may be [left right], a 2-by-N mask, a tracker or session data.
+if nargin<3 || isempty(eyes), eyes = [true true]; end
 if nargin<4, method = 0; end
 if nargin<5, minFraction = 0; end
 if isempty(gaze) || isempty(gaze.systemTimeStamp)
@@ -10,13 +11,25 @@ if isempty(gaze) || isempty(gaze.systemTimeStamp)
     pos = left;
     return
 end
+if isstruct(eyes) || isa(eyes,'Titta')
+    eyes = Titta.getEyesToUse(eyes,gaze.systemTimeStamp);
+elseif isvector(eyes)
+    eyes = eyes(:);
+end
 left = gaze.left.gazePoint.onDisplayArea;
 right = gaze.right.gazePoint.onDisplayArea;
 valid = [gaze.left.gazePoint.valid;gaze.right.gazePoint.valid] & ...
-        [all(isfinite(left),1);all(isfinite(right),1)] & eyes(:);
+        [all(isfinite(left),1);all(isfinite(right),1)] & eyes;
 % Apply the minimum valid fraction per eye over the entire window.
 % An unreliable eye should not disqualify the other eye.
-valid(mean(valid,2)<minFraction,:) = false;
+if minFraction>0
+    if size(eyes,2)==1
+        expected = size(valid,2);
+    else
+        expected = sum(eyes,2);
+    end
+    valid(sum(valid,2)<minFraction*expected,:) = false;
+end
 left(:,~valid(1,:)) = nan;
 right(:,~valid(2,:)) = nan;
 switch method

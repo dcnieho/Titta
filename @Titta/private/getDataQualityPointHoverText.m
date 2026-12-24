@@ -1,5 +1,7 @@
 function txt = getDataQualityPointHoverText(eye,eyeColors,quality)
 degChar = char(176);
+if ~isfield(quality,'left'), eye = 'right'; end
+if ~isfield(quality,'right'), eye = 'left'; end
 if strcmp(eye,'both')
     lE = quality.left;
     rE = quality.right;

@@ -87,13 +87,14 @@ try
         if isempty(cal_results{c,2})
             fprintf('%s: no calibration result received\n',cal_results{c,1});
         else
-            fprintf('%s: %s, %s\n',cal_results{c,1},cal_results{c,2}{:});
+            fprintf('%s: %s, %s (calibrated eyes %s)\n',cal_results{c,1},cal_results{c,2}{:});
         end
     end
 
     % remove clients who dropped out (didn't return a calibration result)
     to_drop = cellfun(@isempty,cal_results(:,2));
     clients(to_drop,:) = [];
+    cal_results(to_drop,:) = [];
     assert(~isempty(clients),'No clients completed calibration.')
     to_drop = ~ismember(remote_eye_trackers(:,1),clients(:,1));
     remote_eye_trackers(to_drop,:) = [];
@@ -103,10 +104,12 @@ try
     for c=1:size(clients,1)
         client = clients{c,1};
         iToConnect = find(~strcmp(clients(:,1),client));
-        to_connect = cell(1,length(iToConnect));
+        to_connect = struct('host',{},'tracker',{},'calibratedEyes',{});
         for c2=1:length(iToConnect)
             qRemote = strcmp(remote_eye_trackers(:,1),clients{iToConnect(c2),1});
-            to_connect{c2} = [remote_eye_trackers(qRemote,1),remote_eye_trackers{qRemote,2}];
+            to_connect(c2).host = clients{iToConnect(c2),1};
+            to_connect(c2).tracker = remote_eye_trackers{qRemote,2};
+            to_connect(c2).calibratedEyes = cal_results{iToConnect(c2),2}{3}=='1';
         end
         msg = sprintf('connect_to,%s,%s',client,jsonencode(to_connect));
         to_clients.push_sample({msg})

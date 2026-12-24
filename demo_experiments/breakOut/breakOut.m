@@ -144,27 +144,11 @@ try
         % keypresses from leaking through to matlab
         ListenChar(2);
     end
-    calInfo = EThndl.calibrate(wpnt);
+    EThndl.calibrate(wpnt);
     ListenChar(0);
     
     % find out which eye(s) to use, start acquiring samples
-    if ~qUseDummyMode && ~calInfo.wasSkipped
-        attempt = calInfo.attempt{calInfo.selectedCal(1)};
-        eye = attempt.eye;
-        if isfield(attempt,'cal') && isfield(attempt.cal,'result') && ~isempty(attempt.cal.result)
-            switch lower(attempt.cal.result.status)
-                case 'successlefteye'
-                    eye = 'left';
-                case 'successrighteye'
-                    eye = 'right';
-            end
-        end
-        useLeft = ismember(eye,{ 'left','both'});
-        useRight= ismember(eye,{'right','both'});
-    else
-        useLeft = true;
-        useRight= true;
-    end
+    eyes = Titta.getEyesToUse(EThndl);
     EThndl.buffer.start('gaze');
     
     paddlePos = XMAX/2;     % start in center of screen horizontally
@@ -200,7 +184,7 @@ try
         samp    = EThndl.buffer.consumeN('gaze');
         % Use the newest sample with gaze from at least one calibrated eye.
         % Average both eyes when available, otherwise steer with the valid eye.
-        pos = Titta.gazePixels(samp,[width height],[useLeft useRight],2);
+        pos = Titta.gazePixels(samp,[width height],eyes,2);
         if isfinite(pos(1))
             gazeX = pos(1);
             trans   = gazeX-paddlePos;

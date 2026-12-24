@@ -5,7 +5,7 @@ function summary = getValidationSummary(history)
     % only the latest usable validation of the chosen calibration.
     if ~iscell(history), history = {history}; end
     rows = struct('Session',{},'Type',{},'Attempt',{},'Calibration',{},...
-        'Validation',{},'Selected',{},'Skipped',{},'Discarded',{},'Eye',{},...
+        'Validation',{},'Selected',{},'Skipped',{},'Discarded',{},'RequestedEye',{},'CalibratedEyes',{},'Eye',{},...
         'Timestamp',{},'Points',{},'Accuracy',{},'OffsetX',{},'OffsetY',{},...
         'RMS',{},'STD',{},'DataLoss',{});
     for s=1:numel(history)
@@ -18,7 +18,7 @@ function summary = getValidationSummary(history)
             attempt = session.attempt{i};
             if ~isfield(attempt,'val'), continue; end
             selected = [];
-            if ~skipped && ~isempty(sel) && sel(1)==i
+            if ~isempty(sel) && sel(1)==i
                 if ~advanced
                     selected = Titta.latestValidation(attempt);
                 elseif numel(sel)>1
@@ -40,10 +40,14 @@ function summary = getValidationSummary(history)
                     v = episode;
                 end
                 if ~all(isfield(v,{'acc1D','RMS1D','STD1D','dataLoss'})), continue; end
-                if strcmp(attempt.eye,'both')
-                    eyes = {'left','right'};
-                else
-                    eyes = {attempt.eye};
+                validated = Titta.eyeMask(attempt.eye);
+                if isfield(v,'validatedEyes'), validated = v.validatedEyes; end
+                eyes = {'left','right'};
+                eyes = eyes(validated);
+                calibrated = 'unknown';
+                if isfield(v,'calibratedEyes')
+                    labels = {'none','left','right','both'};
+                    calibrated = labels{1+v.calibratedEyes(1)+2*v.calibratedEyes(2)};
                 end
                 timestamp = '';
                 if isfield(episode,'timestamp'), timestamp = episode.timestamp; end
@@ -54,7 +58,8 @@ function summary = getValidationSummary(history)
                     if isfield(v,'acc2D'), offset = v.acc2D(:,e); end
                     rows(end+1) = struct('Session',s,'Type',session.type,'Attempt',i,...
                         'Calibration',cal,'Validation',j,'Selected',isequal(selected,j),'Skipped',skipped,...
-                        'Discarded',discarded,'Eye',eyes{e},'Timestamp',timestamp,...
+                        'Discarded',discarded,'RequestedEye',attempt.eye,'CalibratedEyes',calibrated,...
+                        'Eye',eyes{e},'Timestamp',timestamp,...
                         'Points',points,'Accuracy',v.acc1D(e),'OffsetX',offset(1),'OffsetY',offset(2),...
                         'RMS',v.RMS1D(e),'STD',v.STD1D(e),'DataLoss',v.dataLoss(e)); %#ok<AGROW>
                 end

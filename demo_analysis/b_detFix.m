@@ -62,7 +62,7 @@ for p=1:nfiles
     % load session data
     sessionFileName = files(p).subj;
     if ~strcmp(lastRead,sessionFileName)
-        sess = loadRecording(fullfile(dirs.mat,sessionFileName),'expt','geometry','settings','systemInfo');
+        sess = loadRecording(fullfile(dirs.mat,sessionFileName),'expt','geometry','settings','systemInfo','eyeSelection');
         lastRead = sessionFileName;
     end
     
@@ -112,7 +112,8 @@ for p=1:nfiles
     dat.right.Y     = data(:,5);
     dat.left.pupil  = data(:,6);    % add pupil data to file. not used by I2MC but good for plotting
     dat.right.pupil = data(:,7);
-    [fix,dat]       = I2MCfunc(dat,opt);
+    eyes = Titta.getEyesToUse(sess,int64(data(:,1)));
+    [fix,dat] = detectFixations(dat,opt,eyes);
     
     % collect info and store
     dat.fix         = fix;

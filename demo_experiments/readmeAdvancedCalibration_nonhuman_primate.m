@@ -202,7 +202,7 @@ try
         % keypresses from leaking through to matlab
         ListenChar(2);
     end
-    tobii.calVal{1} = EThndl.calibrateAdvanced([wpntP wpntO],[],calController);
+    tobii.calVal{1} = EThndl.calibrateAdvanced([wpntP wpntO],[],[],calController);
     ListenChar(0);
     
     % prep stimuli (get rabbits) - preload these before the trials to
