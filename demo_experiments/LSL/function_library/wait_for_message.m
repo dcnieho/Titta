@@ -31,7 +31,7 @@ while true
     for i=inlets_to_go
         msg = inlets{i,2}.pull_sample(0.0);
 
-        if ~isempty(msg) && startsWith(msg{1},prefix)
+        if ~isempty(msg) && (strcmp(msg{1},prefix) || startsWith(msg{1},[char(prefix) ',']))
             inlets_to_go(inlets_to_go==i) = [];
             the_msg = msg{1}(length(prefix)+1:end);
             if isempty(the_msg)

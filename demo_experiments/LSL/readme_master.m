@@ -30,6 +30,7 @@
 % mix Python and MATLAB clients and masters.
 
 clear all
+KbName('UnifyKeyNames');    % so that key names, e.g. escape to cancel a wait, are the same on all platforms
 
 % Locate the demo dependencies relative to this script.
 here = fileparts(mfilename('fullpath'));

@@ -102,9 +102,6 @@ ballVel = ([cosd(randAng) -sind(randAng); sind(randAng) cosd(randAng)]*ballVel.'
 
 
 %% run
-% TODO: known issue: ball can get stuck in paddle. check order of update
-% operations each frame
-
 try 
     demoState = Titta.ui.displayGuard();
     % init
@@ -179,6 +176,19 @@ try
         
         flips(end+1) = Screen('Flip',wpnt);
         
+        % update ball, against the paddle as currently shown on the screen
+        [collided,colPos] = ball.update([blocks worldBounds paddle],1:length(blocks));
+        blocks(collided) = [];
+        if isempty(blocks)
+            % all blocks gone, done
+            qWin = true;
+            break;
+        end
+        if ~isempty(colPos) && any(colPos(:,2)==YMAX)
+            % ball went off bottom of screen, you lost
+            break;
+        end
+        
         % update paddle
         % 1. get eye data, determine how far to move
         samp    = EThndl.buffer.consumeN('gaze');
@@ -199,19 +209,8 @@ try
             % 3. update its position
             paddlePos = paddlePos+trans;
             paddle.translate([trans 0]);
-        end
-        
-        % update ball
-        [collided,colPos] = ball.update([blocks worldBounds paddle],1:length(blocks));
-        blocks(collided) = [];
-        if isempty(blocks)
-            % all blocks gone, done
-            qWin = true;
-            break;
-        end
-        if ~isempty(colPos) && any(colPos(:,2)==YMAX)
-            % ball went off bottom of screen, you lost
-            break;
+            % 4. it may have moved onto the ball
+            ball.liftOut(paddle);
         end
     end
     

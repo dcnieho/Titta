@@ -134,7 +134,7 @@ try
     ListenChar(0);
     
     % precompute target trajectory
-    nFrame = hz*dur;
+    nFrame = round(hz*dur);
     stim.t = linspace(0,dur,nFrame);
     stim.x = linspace(range(1),range(2),nFrame) * winRect(3);
     stim.y = (diff(range)/2 * sin(cps*2*pi*stim.t+phase_off) + mean(range)) * winRect(4);

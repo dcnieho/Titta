@@ -292,6 +292,18 @@ try
 catch me
     clear demoState
     if exist('EThndl','var'), EThndl.deInit(); end
+    if exist('TalkToProLabInstance','var')
+        % stop the recording if one is ongoing. It can then still be
+        % finalized or discarded in Pro Lab
+        try
+            if ~isempty(TalkToProLabInstance.recordingID)
+                TalkToProLabInstance.stopRecording();
+            end
+        catch stopError
+            warning('Titta:ProLab','Could not stop the Pro Lab recording: %s',stopError.message)
+        end
+        TalkToProLabInstance.disconnect();
+    end
     rethrow(me)
 end
 clear demoState

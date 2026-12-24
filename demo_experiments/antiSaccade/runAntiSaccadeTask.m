@@ -69,7 +69,7 @@ settings = antiSaccadeParameters(doDemo,useProLab);
 %     of these variables:
 % settings.proLab.projectName
 % settings.proLab.participant
-% settings.proLab.RecordingName
+% settings.proLab.recordingName
 % 2.5 furthermore the first time you run with pro lab integration, you must
 %     set this to upload the stimuli. after that, set it back to false.
 % settings.proLab.doDryRun = true;

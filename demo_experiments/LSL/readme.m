@@ -31,6 +31,7 @@
 
 clear all
 sca
+KbName('UnifyKeyNames');    % for correct operation of the setup/calibration interface and for cancelling waits with escape, calling this is required
 
 
 DEBUGlevel              = 0;
@@ -124,7 +125,6 @@ try
     % renderer is the default on all operating systems, so this is more of
     % a "better safe than sorry" setting.
     Screen('Preference', 'TextRenderer', 1);
-    KbName('UnifyKeyNames');    % for correct operation of the setup/calibration interface, calling this is required
     
     % prep stimuli (get Wally)
     wallies = Titta.ui.loadStimuliFromFolder(here,{wallyFaceImgFile,wallyImgFile},wpnt,winRect(3:4));

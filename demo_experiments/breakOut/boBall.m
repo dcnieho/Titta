@@ -26,6 +26,7 @@ classdef boBall < handle
             whichCollided = [];
             colPos        = [];
             dtUsed        = 0;
+            qActive       = true(1,length(collObjects));    % false once hit, keeps indices into collObjects valid
             while true
                 % already update velocities for all of timestep left. this is
                 % conservative, check if collision can occur in this interval
@@ -41,13 +42,14 @@ classdef boBall < handle
                 intDt   = inf;
                 intPos  = [];
                 obj     = nan;
-                for o=1:length(collObjects)
+                for o=find(qActive)
                     % early out when collision with this object is not
-                    % possible
+                    % possible. Only count motion toward the object: a ball
+                    % moving away from its middle can still hit its end
                     b_oVec = this.pos-collObjects(o).AABBmid;
                     dist = norm(b_oVec);
                     qInside = dist<collObjects(o).AABBhalfSize-this.r;
-                    if ~qInside && dist>collObjects(o).AABBhalfSize-dot(this.vel*(this.dt-dtUsed),b_oVec./dist)+this.r
+                    if ~qInside && dist>collObjects(o).AABBhalfSize+max(0,-dot(this.vel*(this.dt-dtUsed),b_oVec./dist))+this.r
                         continue;
                     end
                     for l=1:length(collObjects(o).edges)
@@ -64,11 +66,9 @@ classdef boBall < handle
                 % plot speed vector
                 if hasCollision
                     % remove object collided with from set if we should
-                    qObj = obj==idxReportAndRemove;
-                    if any(qObj)
+                    if any(obj==idxReportAndRemove)
                         whichCollided = [whichCollided obj]; %#ok<AGROW>
-                        idxReportAndRemove(qObj) = [];
-                        collObjects(qObj) = [];
+                        qActive(obj)  = false;
                     end
                     
                     % note collision position
@@ -112,6 +112,23 @@ classdef boBall < handle
                 if abs(dtUsed-this.dt)<this.dt*0.000001 % check if timestep is over
                     break;
                 end
+            end
+        end
+        
+        function liftOut(this,obj)
+            % if obj was moved onto the ball, put the ball on top of it,
+            % moving up. update() can't resolve an existing overlap
+            above       = [this.pos(1) min(obj.vertices(:,2))-2*this.r];
+            t           = inf;
+            qTouching   = inpolygon(this.pos(1),this.pos(2),obj.vertices(:,1),obj.vertices(:,2));
+            for l=1:length(obj.edges)
+                qTouching = qTouching || DistanceFrom(this.pos,obj.edges(l))<this.r;
+                % drop ball from above to find where it lands
+                t = min([t WhenMovingCircleWillIntersectLineSegment(above,this.r,[0 1],obj.edges(l),inf)]);
+            end
+            if qTouching
+                this.pos(2) = above(2)+t-.001;  % just free of the surface
+                this.vel(2) = -abs(this.vel(2));
             end
         end
     end

@@ -24,7 +24,7 @@ function antiSaccadeProLabIntegration(varargin)
 %    its framerate (sv.scr.framerate) and other settings match your setup.
 % 3) First, the stimuli need to be uploaded to Pro Lab. Below, set
 %    sv.proLab.doDryRun to true and run this code.
-% 4) Once finished, set sv.doDryRun back to false. You are now ready to run
+% 4) Once finished, set sv.proLab.doDryRun back to false. You are now ready to run
 %    the demo. Check that the correct eye tracker is set with the command
 %    Titta.getDefaults('Tobii Pro Spectrum') below.
 % 5) By default, this code runs a brief demo instead of the protocol
@@ -415,6 +415,18 @@ try
 catch me
     clear demoState
     if exist('EThndl','var'), EThndl.deInit(); end
+    if exist('TalkToProLabInstance','var')
+        % stop the recording if one is ongoing. It can then still be
+        % finalized or discarded in Pro Lab
+        try
+            if ~isempty(TalkToProLabInstance.recordingID)
+                TalkToProLabInstance.stopRecording();
+            end
+        catch stopError
+            warning('Titta:ProLab','Could not stop the Pro Lab recording: %s',stopError.message)
+        end
+        TalkToProLabInstance.disconnect();
+    end
     rethrow(me)
 end
 % shut down
