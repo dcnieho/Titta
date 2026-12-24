@@ -165,7 +165,6 @@ try
     EThndl.buffer.start('gaze');
     % also start Pro Lab recording
     fprintf('Current Pro Lab state: %s\n',TalkToProLabInstance.getExternalPresenterState()); % just to show this function in the API as well, startRecording() by default checks state first
-    TalkToProLabInstance.bufferEvents = true; % transmit after timing-critical flips
     TalkToProLabInstance.startRecording(TobiiProLabRecordingName,RectWidth(winRect),RectHeight(winRect));
     % send info about validation quality to Pro Lab
     % if you have information about your participant, its a good idea to
@@ -226,15 +225,14 @@ try
         stimFName = fullfile(rabbits(1).fInfo.folder,rabbits(1).fInfo.name);
         konijnMediaID = TalkToProLabInstance.uploadMedia(stimFName,'konijntjes_nonblur');
     end
-    % send stimulus events to Pro Lab, delinianating what happened when in
-    % time
+    % Send the original flip times between trials. Pro Lab requests wait
+    % for a response and may also trigger clock synchronization.
     TalkToProLabInstance.sendStimulusEvent(fixMediaID,[],startT);
     TalkToProLabInstance.sendStimulusEvent(konijnMediaID,rabbits(1).scrRect,imgT,endT,bgClr);
     
     % slightly less precise ISI is fine..., about 1s give or take a frame
     % or continue immediately if the above upload actions took longer than
     % a second.
-    TalkToProLabInstance.flushEvents(); % send events now during non-timing critical section
     WaitSecs(1-(GetSecs-endT));
     
     % repeat the above but show a different image. lets also record some

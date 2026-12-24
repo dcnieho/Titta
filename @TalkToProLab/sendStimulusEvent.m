@@ -1,4 +1,4 @@
-function sendStimulusEvent(this,mediaID,mediaPosition,startTimeStamp,endTimeStamp,background,qDoTimeConversion)
+function sendStimulusEvent(this,mediaID,mediaPosition,startTimeStamp,endTimeStamp,background)
     % mediaPosition, endTimeStamp, background are optional, can be
     % left empty or not provided in call
     % NB: startTimeStamp and endTimeStamp should be provided in
@@ -6,11 +6,6 @@ function sendStimulusEvent(this,mediaID,mediaPosition,startTimeStamp,endTimeStam
     % will be converted to Pro Lab time, and if needed synchronized
     % to function correctly when running a two-computer setup. See
     % notes in TalkToProLab constructor.
-    % qDoTimeConversion (from s to ms) is for internal use, do not
-    % set it unless you know what you are doing.
-    if nargin<7 || qDoTimeConversion
-        qDoTimeConversion = true;
-    end
     request = struct('operation','SendStimulusEvent',...
         'recording_id',this.recordingID,...
         'media_id',mediaID);
@@ -27,12 +22,10 @@ function sendStimulusEvent(this,mediaID,mediaPosition,startTimeStamp,endTimeStam
             );
     end
     % 2. start time
-    st = startTimeStamp;
+    st = this.localBoundary(startTimeStamp);
     et = int64(-1);
-    if qDoTimeConversion, st = this.localBoundary(st); end
     if nargin>4 && ~isempty(endTimeStamp)
-        et = endTimeStamp;
-        if qDoTimeConversion, et = this.localBoundary(et); end
+        et = this.localBoundary(endTimeStamp);
         assert(et>st,'Stimulus end must follow its start')
     end
     if nargin>5 && ~isempty(background)
@@ -45,12 +38,5 @@ function sendStimulusEvent(this,mediaID,mediaPosition,startTimeStamp,endTimeStam
         request.background = background;
     end
 
-    % send
-    if qDoTimeConversion
-        this.submit(request,int64([st et]));
-    else
-        % Filler timestamps are already in Pro Lab time.
-        times = int64([st et]);
-        this.transmit(request,times,times);
-    end
+    this.submit(request,int64([st et]));
 end

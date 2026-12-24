@@ -12,9 +12,6 @@
 
 classdef DummyMode < handle
     
-    properties
-        bufferEvents = false;
-    end
     properties (SetAccess=protected)
         projectID       = '';
         participantID   = '';
@@ -155,14 +152,12 @@ classdef DummyMode < handle
         function discardRecording(~)
         end
         
-        function sendStimulusEvent(~,~,~,~,~,~,~)
+        function sendStimulusEvent(~,~,~,~,~,~)
         end
         
         function sendCustomEvent(~,~,~,~)
         end
 
-        function flushEvents(~)
-        end
         function hist = getSyncHistory(~)
             hist = [];
         end

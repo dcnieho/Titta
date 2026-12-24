@@ -201,7 +201,6 @@ try
     ListenChar(0);
     EThndl.buffer.start('gaze');
     if ~sv.proLab.doDryRun
-        TalkToProLabInstance.bufferEvents = true; % transmit after timing-critical flips
         TalkToProLabInstance.startRecording(sv.proLab.recordingName,sv.scr.rect(1),sv.scr.rect(2));
     end
     
@@ -259,9 +258,6 @@ try
                 AOIvertsR = bsxfun(@plus,maxFixDistPix*[cos(angs); sin(angs)],sv.scr.center(:));
                 TalkToProLabInstance.attachAOIToImage('fixationPoint','fixationPoint',[255 0 0],AOIvertsR);
             end
-        else
-            % notify pro lab of stimulus onset
-            TalkToProLabInstance.sendStimulusEvent(fixID,[0 0 sv.scr.rect],data.trials(p).fixOnsetT,[]);
         end
         
         % draw saccade (anti-)target after delayT
@@ -330,8 +326,6 @@ try
                     tarID = rightPID;
                 end
             end
-            % notify pro lab of stimulus onset
-            TalkToProLabInstance.sendStimulusEvent(tarID,[0 0 sv.scr.rect],data.trials(p).targetOnsetT,[]);
         end
         
         % clear after sv.targetDuration
@@ -344,9 +338,16 @@ try
                 screenShot = Screen('GetImage', wpnt);
                 blankID = TalkToProLabInstance.uploadMedia(screenShot,'blank');
             end
-        elseif p~=length(data.trials)
-            % notify pro lab of stimulus onset
-            TalkToProLabInstance.sendStimulusEvent(blankID,[0 0 sv.scr.rect],data.trials(p).targetOffsetT,[]);
+        else
+            % Send events during the intertrial interval. Pro Lab requests
+            % can trigger clock synchronization and wait for a response, so
+            % this may interfere with frame-level timing: not something to
+            % do in the middle of the trial
+            TalkToProLabInstance.sendStimulusEvent(fixID,[0 0 sv.scr.rect],data.trials(p).fixOnsetT,[]);
+            TalkToProLabInstance.sendStimulusEvent(tarID,[0 0 sv.scr.rect],data.trials(p).targetOnsetT,[]);
+            if p~=length(data.trials)
+                TalkToProLabInstance.sendStimulusEvent(blankID,[0 0 sv.scr.rect],data.trials(p).targetOffsetT,[]);
+            end
         end
         
         if data.trials(p).qTraining && sv.practiceFeedback.enabled && ~sv.proLab.doDryRun
@@ -359,7 +360,6 @@ try
 
         % break if after last of block and not training.
         if data.trials(p).qLastOfBlock && ~data.trials(p).qTraining && p~=length(data.trials) && ~sv.proLab.doDryRun
-            TalkToProLabInstance.flushEvents(); % send the completed block before the break countdown
             EThndl.sendMessage('BREAK START');
             breakOnset = displaybreak(sv.breakT/1000,wpnt,addToStruct(sv.text,'color',[200 0 0 255]),'space',@EThndl.sendMessage);
             clearTime = Screen('Flip',wpnt);
@@ -404,7 +404,6 @@ try
     if ~sv.proLab.doDryRun
         TalkToProLabInstance.sendStimulusEvent(blankID,[0 0 sv.scr.rect],data.trials(p).targetOffsetT,endT);  % last event must have an end time
         TalkToProLabInstance.stopRecording();
-        TalkToProLabInstance.flushEvents(); % send the final block after recording stops
         TalkToProLabInstance.finalizeRecording();
     end
     

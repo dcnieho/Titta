@@ -12,17 +12,10 @@
 
 classdef TalkToProLab < handle
     properties (Access = protected, Hidden = true)
-        stimTimeStamps
-        localStimuli    % sorted columns [start; end] for pending and acknowledged stimuli
-        boundaries
-        queuedEvents = {}
-        nextEvent = 1
+        stimTimeStamps  % acknowledged columns [local start; local end; remote start; remote end]
+        boundaries      % local to Pro Lab timestamps for acknowledged events
         localBoundaries
         synchronizer;
-    end
-
-    properties
-        bufferEvents = false; % defer network work until flushEvents or finalization
     end
 
     properties (SetAccess=protected)
@@ -47,12 +40,12 @@ classdef TalkToProLab < handle
             % When connected to Pro Lab on a remote computer, timestamps
             % provided to sendStimulusEvent and sendCustomEvent will be
             % automatically converted from the local computer's clock to
-            % the Pro Lab computer's clock. This conversation requires the
+            % the Pro Lab computer's clock. This conversion requires the
             % clocks of the two computers to be synced, which will be done
-            % automatically whenever needed (automatically determined by
-            % the sync code). Depending on network performance, such a sync
-            % will take about 60 ms or more. Be aware of these possible
-            % slowdowns when calling sendStimulusEvent and sendCustomEvent.
+            % when an event is sent and synchronization is due. Both
+            % event methods wait for a response. Send events between
+            % trials using the original flip times to avoid delaying
+            % timing-critical screen updates.
             if nargin<2 || isempty(IPorFQDN)
                 IPorFQDN = 'localhost';
             end
@@ -179,9 +172,8 @@ classdef TalkToProLab < handle
         discardRecording(this)
 
         % Events and synchronization
-        sendStimulusEvent(this,mediaID,mediaPosition,startTimeStamp,endTimeStamp,background,qDoTimeConversion)
+        sendStimulusEvent(this,mediaID,mediaPosition,startTimeStamp,endTimeStamp,background)
         sendCustomEvent(this,timestamp,eventType,value)
-        flushEvents(this)
         hist = getSyncHistory(this)
     end
 
@@ -189,9 +181,8 @@ classdef TalkToProLab < handle
         t = localBoundary(this,ptb)
         resetEvents(this)
         submit(this,request,times)
-        remote = remoteTimes(this,times)
-        [ts,gaps] = flushPending(this,final)
-        transmit(this,request,times,remote)
+        remote = remoteTimes(this,times,i)
+        transmit(this,request,remote)
     end
 
     methods (Static)

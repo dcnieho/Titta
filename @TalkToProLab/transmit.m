@@ -1,5 +1,5 @@
-function transmit(this,request,times,remote)
-    if isscalar(times)
+function transmit(this,request,remote)
+    if isscalar(remote)
         request.timestamp = remote;
     else
         request.start_timestamp = remote(1);
@@ -7,5 +7,4 @@ function transmit(this,request,times,remote)
     end
     this.clientEP.send(request);
     waitForResponse(this.clientEP,request.operation);
-    if numel(times)==2, this.stimTimeStamps.append([times remote]); end
 end

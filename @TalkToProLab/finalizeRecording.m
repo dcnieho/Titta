@@ -3,7 +3,8 @@ function finalizeRecording(this)
     % resolve gaps first based on record of timeStamps sent to
     % Tobii Pro Lab
     fillerName  = '!!emptyIntervalFiller!!';
-    [ts,iGap] = this.flushPending(true);
+    ts = this.stimTimeStamps.';
+    iGap = stimulusGaps(ts(:,3:4));
     if ~isempty(iGap)
         mediaID = this.findMedia(fillerName);
         % see if we already have our fake filler media in this
@@ -13,10 +14,11 @@ function finalizeRecording(this)
             mediaID = this.uploadMedia(zeros(10,10,'uint8'),fillerName);
         end
         % now plug the gaps
-        for g=1:length(iGap)
-            st = ts(iGap(g)  ,2);   % start time of gap filler is end time of previous
-            et = ts(iGap(g)+1,1);   % end time of gap filler is start time of next
-            this.sendStimulusEvent(mediaID,[],st,et,[],false);
+        % Submit the original local boundaries. Both have already been
+        % acknowledged, so their exact Pro Lab timestamps will be reused.
+        request = struct('operation','SendStimulusEvent','recording_id',this.recordingID,'media_id',mediaID);
+        for g=iGap.'
+            this.submit(request,[ts(g,2) ts(g+1,1)]);
         end
     end
 
