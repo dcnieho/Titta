@@ -8,7 +8,7 @@ function img = drawAOIsOnImage(img,q,clr,t)
 % rest or the image remains untouched. The edge of the AOI will be written
 % with transparency t(2), the rest with t(1).
 
-assert(all(AltSize(img,[1 2])==size(q)),'image and mask do not match in size')
+assert(isequal([size(img,1) size(img,2)],size(q)),'image and mask do not match in size')
 if size(img,3)==1
     img = repmat(img,[1 1 3]);
 end

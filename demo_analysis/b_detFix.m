@@ -1,3 +1,6 @@
+function b_detFix(myDir)
+% Classify fixations with I2MC.
+%
 % this demo code is part of Titta, a toolbox providing convenient access to
 % eye tracking functionality using Tobii eye trackers
 %
@@ -9,16 +12,17 @@
 % for creating Psychtoolbox and Psychopy experiments with Tobii eye
 % trackers. Behavior Research Methods.
 % doi: https://doi.org/10.3758/s13428-020-01358-8
+%
+% b_detFix() uses the demo_analysis folder. b_detFix(MYDIR) uses another
+% folder with the same layout (data, stimuli, AOIs, results).
 
-clear variables
 %%% it furthermore uses I2MC, make sure you downloaded it and placed it in
 %%% /function_library/I2MC
 
-dbstop if error % for debugging: trigger a debug point when an error occurs
-
 % setup directories
-myDir = fileparts(mfilename('fullpath'));
-dirs.funclib    = fullfile(myDir,'function_library');
+here = fileparts(mfilename('fullpath'));
+if nargin<1, myDir = here; end
+dirs.funclib    = fullfile(here,'function_library');
 dirs.mat        = fullfile(myDir,'data','mat');
 dirs.samplesO   = fullfile(myDir,'data','samples_ophak');
 dirs.fix        = fullfile(myDir,'data','fixDet');
@@ -27,6 +31,7 @@ dirs.out        = fullfile(myDir,'results');
 if ~isfolder(dirs.fix), mkdir(dirs.fix); end
 if ~isfolder(dirs.out), mkdir(dirs.out); end
 originalPath = path;
+restorePath = onCleanup(@() path(originalPath));
 addpath(genpath(dirs.funclib));
 
 %%% params
@@ -136,4 +141,4 @@ for p=1:nfiles
     end
 end
 fclose(fid);
-path(originalPath);
+end

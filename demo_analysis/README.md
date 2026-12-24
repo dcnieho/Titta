@@ -1,5 +1,7 @@
 The files in this folder demonstrate performing fixation classification on the data recorded with the readme scripts using I2MC (https://github.com/royhessels/I2MC). First follow the instructions in `demo_analysis/function_library/I2MC/get_I2MC.txt`, then place the `.mat` or `.h5` session files recorded with any of the [`demo_experiments/readme*.m`](../demo_experiments) files in the folder [`demo_analysis/data/mat`](data/mat), and finally run the scripts in the following order:
 
+Each script is a function that can be run without inputs. To analyze another folder with the same layout, pass that folder as input, e.g. `b_detFix(folder)`.
+
 If both exports have the same base name, the MAT recording is used once.
 
 1. `a_ophakker.m`
@@ -25,4 +27,4 @@ The example AOIs in the folder `AOIs` were drawn on the two images used in the `
 
 ## Networked eye tracking with LSL
 
-Run [showGaze.m](LSL/showGaze.m) to compare the local and remote gaze traces recorded by the [LSL experiment](../demo_experiments/LSL/README.md). The script reads `demo_experiments/LSL/t.mat` directly. Set `file` to replay a different recording or enable `saveVideo` to export trial videos beside the script.
+Run [showGaze.m](LSL/showGaze.m) to compare the local and remote gaze traces recorded by the [LSL experiment](../demo_experiments/LSL/README.md). It shows the most recent `t*.mat` file in `demo_experiments/LSL`. Call `showGaze(file)` to replay a different recording, or enable `saveVideo` in the function to export trial videos beside the script.

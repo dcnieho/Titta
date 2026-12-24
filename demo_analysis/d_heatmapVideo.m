@@ -1,8 +1,14 @@
+function d_heatmapVideo(root)
 % Group gaze heatmap videos. Samples require only the session MAT files.
-clear variables
-root = fileparts(mfilename('fullpath'));
+%
+% d_heatmapVideo() uses the demo_analysis folder. d_heatmapVideo(ROOT) uses another
+% folder with the same layout (data, stimuli, AOIs, results).
+
+here = fileparts(mfilename('fullpath'));
+if nargin<1, root = here; end
 originalPath = path;
-addpath(fullfile(root,'function_library'));
+restorePath = onCleanup(@() path(originalPath));
+addpath(fullfile(here,'function_library'));
 opt = heatmapOptions();
 opt.source = 'samples';          % 'samples' or 'fixations'
 opt.mode = 'window';             % 'window' or 'cumulative'
@@ -12,4 +18,4 @@ opt.fps = 30;
 opt.scale = 1;
 opt.timecode = true;
 exportHeatmaps(root,opt,true);
-path(originalPath);
+end

@@ -56,9 +56,9 @@ if size(datx,2)>1
 end
 [hr,hrl] = plot2D(rawpos,res,img,[],rdat{:});
 % plot fixations
-rdat = {{1,inr,datx(:,1),daty(:,1),'Color',[.4 .4 1]}};
+rdat = {{1,inr,datx(:,1),daty(:,1),'Color',[1 .4 .4]}};
 if size(datx,2)>1
-    rdat = {rdat{1}; {1,inr,datx(:,2),daty(:,2),'Color',[1 .4 .4]}};
+    rdat = {rdat{1}; {1,inr,datx(:,2),daty(:,2),'Color',[.4 .4 1]}};
 end
 [hf,hfr,hfi] = plot2D(fixpos,res,img,{1,'raw'},...
     ... % draw very faint raw data first as background

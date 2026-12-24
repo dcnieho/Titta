@@ -1,3 +1,6 @@
+function a_ophakker(myDir)
+% Cut recordings up into trials.
+%
 % this demo code is part of Titta, a toolbox providing convenient access to
 % eye tracking functionality using Tobii eye trackers
 %
@@ -9,14 +12,14 @@
 % for creating Psychtoolbox and Psychopy experiments with Tobii eye
 % trackers. Behavior Research Methods.
 % doi: https://doi.org/10.3758/s13428-020-01358-8
-
-clear variables
-
-dbstop if error % for debugging: trigger a debug point when an error occurs
+%
+% a_ophakker() uses the demo_analysis folder. a_ophakker(MYDIR) uses another
+% folder with the same layout (data, stimuli, AOIs, results).
 
 % setup directories
-myDir = fileparts(mfilename('fullpath'));
-dirs.funclib    = fullfile(myDir,'function_library');
+here = fileparts(mfilename('fullpath'));
+if nargin<1, myDir = here; end
+dirs.funclib    = fullfile(here,'function_library');
 % Put the MAT files saved by the readme demos in demo_analysis/data/mat.
 dirs.mat        = fullfile(myDir,'data','mat');
 dirs.msgsO      = fullfile(myDir,'data','msgs_ophak');
@@ -26,6 +29,7 @@ if ~isfolder(dirs.msgsO),       mkdir(dirs.msgsO);      end
 if ~isfolder(dirs.samplesO),    mkdir(dirs.samplesO);   end
 if ~isfolder(dirs.stims),       mkdir(dirs.stims);      end
 originalPath = path;
+restorePath = onCleanup(@() path(originalPath));
 addpath(genpath(dirs.funclib));
 
 %%% cut up the data file into tasks
@@ -90,5 +94,4 @@ for p=1:nfiles
         end
     end
 end
-
-path(originalPath);
+end

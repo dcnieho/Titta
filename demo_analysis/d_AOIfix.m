@@ -1,3 +1,6 @@
+function d_AOIfix(myDir)
+% Determine which AOIs the fixations are in.
+%
 % this demo code is part of Titta, a toolbox providing convenient access to
 % eye tracking functionality using Tobii eye trackers
 %
@@ -9,14 +12,14 @@
 % for creating Psychtoolbox and Psychopy experiments with Tobii eye
 % trackers. Behavior Research Methods.
 % doi: https://doi.org/10.3758/s13428-020-01358-8
-
-clear variables
-
-dbstop if error % for debugging: trigger a debug point when an error occurs
+%
+% d_AOIfix() uses the demo_analysis folder. d_AOIfix(MYDIR) uses another
+% folder with the same layout (data, stimuli, AOIs, results).
 
 % setup directories
-myDir = fileparts(mfilename('fullpath'));
-dirs.funclib    = fullfile(myDir,'function_library');
+here = fileparts(mfilename('fullpath'));
+if nargin<1, myDir = here; end
+dirs.funclib    = fullfile(here,'function_library');
 dirs.mat        = fullfile(myDir,'data','mat');
 dirs.fix        = fullfile(myDir,'data','fixDet');
 dirs.msgsO      = fullfile(myDir,'data','msgs_ophak');
@@ -24,6 +27,7 @@ dirs.AOIfix     = fullfile(myDir,'data','AOIfix');
 dirs.AOIs       = fullfile(myDir,'AOIs');
 if ~isfolder(dirs.AOIfix), mkdir(dirs.AOIfix); end
 originalPath = path;
+restorePath = onCleanup(@() path(originalPath));
 addpath(genpath(dirs.funclib));
 
 %*****************************************************************
@@ -110,6 +114,4 @@ for p=1:nfiles
     end
     fclose(fid);
 end
-
-
-path(originalPath);
+end

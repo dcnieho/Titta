@@ -1,8 +1,14 @@
+function c_scanpath(root)
 % Save one scanpath per presentation, including repeated stimuli.
-clear variables
-root = fileparts(mfilename('fullpath'));
+%
+% c_scanpath() uses the demo_analysis folder. c_scanpath(ROOT) uses another
+% folder with the same layout (data, stimuli, AOIs, results).
+
+here = fileparts(mfilename('fullpath'));
+if nargin<1, root = here; end
 originalPath = path;
-addpath(genpath(fullfile(root,'function_library')));
+restorePath = onCleanup(@() path(originalPath));
+addpath(genpath(fullfile(here,'function_library')));
 window = [0 inf];                % ms from stimulus onset
 sizeByDuration = true;
 radius = 18;                     % image pixels for a 200 ms fixation
@@ -35,4 +41,4 @@ for trial=analysisTrials(root,true,false,false)
     end
     imwrite(img,fullfile(out,[trial.id '.png']));
 end
-path(originalPath);
+end

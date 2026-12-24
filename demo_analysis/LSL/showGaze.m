@@ -1,11 +1,20 @@
+function showGaze(file)
 % Compare local and remote participants in a recording from readme.m.
-clear variables
+% FILE defaults to the most recent recording made with that demo.
 here = fileparts(mfilename('fullpath'));
-file = fullfile(here,'..','..','demo_experiments','LSL','t.mat');
+if nargin<1
+    folder = fullfile(here,'..','..','demo_experiments','LSL');
+    found = dir(fullfile(folder,'t*.mat'));
+    found = found(~cellfun(@isempty,regexp({found.name},'^t(_\d+)?\.mat$','once')));
+    assert(~isempty(found),'No recording found in %s',folder)
+    [~,newest] = max([found.datenum]);
+    file = fullfile(folder,found(newest).name);
+end
 showPaths = true;
 saveVideo = false;
 fps = 30;
 originalPath = path;
+restorePath = onCleanup(@() path(originalPath));
 addpath(fullfile(here,'..','function_library'),fullfile(here,'..','..'));
 fields = intersect(who('-file',file),{'remoteGaze','data','expt','messages','settings','calibration','remoteCalibratedEyes'});
 s = load(file,fields{:});
@@ -78,7 +87,7 @@ for r=1:numel(on)
             @(time) replayFrame(img,traces,origin,colors,time));
     end
 end
-path(originalPath);
+end
 
 function img = replayFrame(img,traces,origin,colors,time)
 for k=1:numel(traces)

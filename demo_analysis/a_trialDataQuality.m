@@ -1,8 +1,14 @@
+function a_trialDataQuality(root)
 % Trial data quality from the original recording, including empty trials.
-clear variables
-root = fileparts(mfilename('fullpath'));
+%
+% a_trialDataQuality() uses the demo_analysis folder. a_trialDataQuality(ROOT) uses another
+% folder with the same layout (data, stimuli, AOIs, results).
+
+here = fileparts(mfilename('fullpath'));
+if nargin<1, root = here; end
 originalPath = path;
-addpath(fullfile(root,'function_library'));
+restorePath = onCleanup(@() path(originalPath));
+addpath(fullfile(here,'function_library'));
 out = fullfile(root,'results');
 if ~isfolder(out), mkdir(out); end
 files = sessionFiles(fullfile(root,'data','mat'));
@@ -22,4 +28,4 @@ end
 result = cell2table(rows,'VariableNames',{'Subject','RunNr','Stimulus','Eye','DurationMs',...
     'Frequency','ExpectedSamples','ReceivedSamples','ValidSamples','MissingPct','InvalidPct','DataLossPct'});
 writetable(result,fullfile(out,'trialDataQuality.tsv'),'FileType','text','Delimiter','tab');
-path(originalPath);
+end
