@@ -1,5 +1,19 @@
-function loadOtherCal(obj,cal,calNo,skipCheck,alsoSwitchMode)
-    if ~isempty(cal.cal.computedCal)    % empty when doing zero-point calibration. There is nothing to load or change then anyway, so is ok to skip. NB: rethink if user ever gains interface for changing number of calibration points
+function issuedLoad = loadOtherCal(obj,cal,calNo,skipCheck,alsoSwitchMode)
+    % Returns whether an ApplyCalibrationData action was issued. When
+    % false, the requested calibration is already active upon return.
+    issuedLoad = ~isempty(cal.cal.computedCal);
+    if ~issuedLoad
+        % Zero-point calibration: there is no data to load. Reentering
+        % calibration mode clears any applied calibration.
+        obj.sendMessage(sprintf('LOAD CALIBRATION (%s), calibration no. %d (default, no calibration points)',getEyeLbl(cal.eye),calNo));
+        if ~strcmp(cal.eye,obj.calibrationEye)
+            obj.switchCalibrationEye(cal.eye);
+        end
+        if any(obj.calibratedEyes)
+            obj.doLeaveCalibrationMode();
+            obj.doEnterCalibrationMode();
+        end
+    else
         obj.sendMessage(sprintf('LOAD CALIBRATION (%s), calibration no. %d',getEyeLbl(cal.eye),calNo));
 
         % first check we're in right calibration mode

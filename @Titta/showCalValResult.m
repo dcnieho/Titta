@@ -47,49 +47,7 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
     but(9)  = Titta.ui.PTBButton(obj.settings.UI.button.val.toggPlot ,      qHasValData      , wpnt(end), funs, obj.settings.UI.button.margins);
 
     % position them
-    % 1. below screen
-    butRectsBase= cat(1,but([but(1:4).visible]).rect);
-    if ~isempty(butRectsBase)
-        buttonOff   = obj.scrInfo.resolution{end}(1)*0.04;
-        yposBase    = obj.scrInfo.resolution{end}(2)-8;
-        buttonWidths= butRectsBase(:,3)-butRectsBase(:,1);
-        totWidth    = sum(buttonWidths)+(length(buttonWidths)-1)*buttonOff;
-        xpos        = [zeros(size(buttonWidths)).'; buttonWidths.']+[0 ones(1,length(buttonWidths)-1); zeros(1,length(buttonWidths))]*buttonOff;
-        xpos        = cumsum(xpos(:))-totWidth/2+obj.scrInfo.resolution{end}(1)/2;
-        butRects(:,[1 3]) = [xpos(1:2:end) xpos(2:2:end)];
-        butRects(:,2)     = yposBase-butRectsBase(:,4)+butRectsBase(:,2);
-        butRects(:,4)     = yposBase;
-        idx = find((1:length(but))<=4&[but.visible]);
-        for b=1:length(idx)
-            but(idx(b)).rect = butRects(b,:);
-        end
-    end
-
-    % 2. left side
-    prevPos = nan;
-    for b=7:9
-        if but(b).visible
-            % position it
-            if isnan(prevPos)
-                prevPos = OffsetRect(but(b).rect,-but(b).rect(1)+5,-but(b).rect(2)+5);
-            else
-                yPos    = prevPos(4)-but(b).rect(2)+15;
-                prevPos = OffsetRect(but(b).rect,-but(b).rect(1)+5,yPos);
-            end
-            but(b).rect = prevPos;
-        end
-    end
-
-    % 3. atop screen
-    but5LPos = max([but(7).rect(3)-but(7).rect(1),but(8).rect(3)-but(8).rect(1),but(9).rect(3)-but(9).rect(1)])+30;
-    if but(5).visible
-        but(5).rect     = OffsetRect(but(5).rect,-but(5).rect(1)+but5LPos,-but(5).rect(2)+5);
-    end
-    but5RPos = but(5).rect(3)-but(5).rect(1)+but5LPos;
-    but6LPos = min(obj.scrInfo.resolution{end}(1)-[but5RPos, but(6).rect(3)-but(6).rect(1)+30]);
-    if but(6).visible
-        but(6).rect     = OffsetRect(but(6).rect,-but(6).rect(1)+but6LPos,-but(6).rect(2)+5);
-    end
+    layoutButtons(but,obj.scrInfo.resolution{end});
 
     % check shiftable button accelerators do not conflict with
     % built in ones
@@ -127,8 +85,8 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
 
     % setup message for participant if we have an operator screen
     if qHasOperatorScreen && ~isempty(obj.settings.UI.val.waitMsg.string)
-        Screen('TextFont',  wpnt(end), obj.settings.UI.val.waitMsg.font, obj.settings.UI.val.waitMsg.style);
-        Screen('TextSize',  wpnt(end), obj.settings.UI.val.waitMsg.size);
+        Screen('TextFont',  wpnt(1), obj.settings.UI.val.waitMsg.font, obj.settings.UI.val.waitMsg.style);
+        Screen('TextSize',  wpnt(1), obj.settings.UI.val.waitMsg.size);
         waitTextCache = obj.getTextCache(wpnt(1),obj.settings.UI.val.waitMsg.string,[0 0 obj.scrInfo.resolution{1}],'baseColor',obj.settings.UI.val.waitMsg.color);
     end
 
@@ -137,7 +95,12 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
     fixPosO = bsxfun(@plus,fixPos*obj.scrInfo.sFac,obj.scrInfo.offset);
 
     % prep colors
-    eyeClrs             = cellfun(@(x) obj.getColorForWindow(x,wpnt(end)),obj.settings.UI.operator.val.eyeColors,'uni',false);
+    if qHasOperatorScreen
+        eyeClrs         = obj.settings.UI.operator.val.eyeColors;
+    else
+        eyeClrs         = obj.settings.UI.val.eyeColors;
+    end
+    eyeClrs             = cellfun(@(x) obj.getColorForWindow(x,wpnt(end)),eyeClrs,'uni',false);
     menuBgClr           = obj.getColorForWindow(obj.settings.UI.val.menu.bgColor,wpnt(end));
     menuItemClr         = obj.getColorForWindow(obj.settings.UI.val.menu.itemColor      ,wpnt(end));
     menuItemClrActive   = obj.getColorForWindow(obj.settings.UI.val.menu.itemColorActive,wpnt(end));
@@ -198,7 +161,7 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
             if qSelectedCalChanged && ~qAwaitingCalChange
                 % load requested cal
                 priorEye = obj.calibrationEye;
-                obj.loadOtherCal(cal{newSelection},newSelection,true,true);
+                qIssuedLoad = obj.loadOtherCal(cal{newSelection},newSelection,true,true);
                 qSelectedCalChanged = false;
                 qAwaitingCalChange = true;
             else
@@ -206,7 +169,12 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
             end
             if qAwaitingCalChange || qUpdateNow
                 if qAwaitingCalChange
-                    result = obj.pollCalibration('ApplyCalibrationData');
+                    if qIssuedLoad
+                        result = obj.pollCalibration('ApplyCalibrationData');
+                    else
+                        % already active, there was nothing to load
+                        result = struct('workItem',struct('action','ApplyCalibrationData'),'status',0);
+                    end
                 end
                 if qUpdateNow || (~isempty(result) && strcmp(result.workItem.action,'ApplyCalibrationData'))
                     if ~qUpdateNow && result.status~=0      % TOBII_RESEARCH_STATUS_OK
@@ -225,11 +193,6 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
                         [iVal,qHasValData,selectedEyes] = validationInfo(cal{selection});
                         if ~qHasCal && qShowCal
                             qShowCal            = false;
-                            % toggle selection menu to trigger updating of
-                            % cursors, but make sure menu doesn't actually
-                            % open by temporarily changing its state
-                            qToggleSelectMenu   = true;
-                            qSelectMenuOpen     = ~qSelectMenuOpen;
                         end
                         if ~qHasTrackerSpacePos
                             but(7).visible    = false;
@@ -246,6 +209,13 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
                         else
                             but(9).visible    = obj.settings.UI.button.val.toggPlot.visible;
                         end
+                        layoutButtons(but,obj.scrInfo.resolution{end});
+                        % toggle selection menu to trigger updating of
+                        % button rects and cursors, but make sure menu
+                        % doesn't actually change by temporarily changing
+                        % its state
+                        qToggleSelectMenu   = true;
+                        qSelectMenuOpen     = ~qSelectMenuOpen;
                     end
                     % update info text
                     % text only changes when calibration selection changes,
@@ -705,6 +675,52 @@ function [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
         obj.buffer.clearTimeRange('gaze',gazeStartT);
     end
     HideCursor;
+end
+
+function layoutButtons(but,res)
+    % 1. below screen
+    butRectsBase= cat(1,but([but(1:4).visible]).rect);
+    if ~isempty(butRectsBase)
+        buttonOff   = res(1)*0.04;
+        yposBase    = res(2)-8;
+        buttonWidths= butRectsBase(:,3)-butRectsBase(:,1);
+        totWidth    = sum(buttonWidths)+(length(buttonWidths)-1)*buttonOff;
+        xpos        = [zeros(size(buttonWidths)).'; buttonWidths.']+[0 ones(1,length(buttonWidths)-1); zeros(1,length(buttonWidths))]*buttonOff;
+        xpos        = cumsum(xpos(:))-totWidth/2+res(1)/2;
+        butRects(:,[1 3]) = [xpos(1:2:end) xpos(2:2:end)];
+        butRects(:,2)     = yposBase-butRectsBase(:,4)+butRectsBase(:,2);
+        butRects(:,4)     = yposBase;
+        idx = find((1:length(but))<=4&[but.visible]);
+        for b=1:length(idx)
+            but(idx(b)).rect = butRects(b,:);
+        end
+    end
+
+    % 2. left side
+    prevPos = nan;
+    for b=7:9
+        if but(b).visible
+            % position it
+            if isnan(prevPos)
+                prevPos = OffsetRect(but(b).rect,-but(b).rect(1)+5,-but(b).rect(2)+5);
+            else
+                yPos    = prevPos(4)-but(b).rect(2)+15;
+                prevPos = OffsetRect(but(b).rect,-but(b).rect(1)+5,yPos);
+            end
+            but(b).rect = prevPos;
+        end
+    end
+
+    % 3. atop screen
+    but5LPos = max([but(7).rect(3)-but(7).rect(1),but(8).rect(3)-but(8).rect(1),but(9).rect(3)-but(9).rect(1)])+30;
+    if but(5).visible
+        but(5).rect     = OffsetRect(but(5).rect,-but(5).rect(1)+but5LPos,-but(5).rect(2)+5);
+    end
+    but5RPos = but(5).rect(3)-but(5).rect(1)+but5LPos;
+    but6LPos = min(res(1)-[but5RPos, but(6).rect(3)-but(6).rect(1)+30]);
+    if but(6).visible
+        but(6).rect     = OffsetRect(but(6).rect,-but(6).rect(1)+but6LPos,-but(6).rect(2)+5);
+    end
 end
 
 function [idx,hasData,eyes] = validationInfo(attempt)

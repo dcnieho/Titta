@@ -45,7 +45,7 @@ function [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalA
             pointsSDK = points;
         end
         paceIntervalTicks   = ceil(obj.settings.cal.paceDuration   *fs);
-        out.pointStatus     = {};
+        out                 = newCalRecord('standardCal');
         extraInp            = {};
         if ~strcmp(obj.calibrationEye,'both')
             extraInp        = {obj.calibrationEye};
@@ -60,12 +60,11 @@ function [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalA
         end
         paceIntervalTicks   = ceil(obj.settings.val.paceDuration   *fs);
         tick0v              = nan;
-        out.gazeData        = [];
+        out                 = newCalRecord('standardVal');
         stage               = 'val';
     end
     nPoint = size(points,1);
     if nPoint==0
-        out.status = 1;
         return;
     end
     if qShowEyeImage && ~obj.settings.cal.doRecordEyeImages
@@ -123,13 +122,9 @@ function [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalA
     end
     qStartOfSequence = tick==-1;        % are we at the start of a calibrate/validate sequence?
 
-    % prepare output
-    out.status = 1; % calibration went ok, unless otherwise stated
-
     % clear screen, anchor timing, get ready for displaying calibration points
+    % NB: out.status is already 1: calibration went ok, unless otherwise stated
     out.flips    = flipT;
-    out.pointPos = [];
-    out.pointTs  = [];
 
     currentPoint    = 0;
     needManualAccept= @(cp) obj.settings.cal.autoPace==0 || (obj.settings.cal.autoPace==1 && qStartOfSequence && cp==1);

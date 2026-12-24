@@ -302,13 +302,13 @@ function [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
         if obj.settings.UI.setup.showInstruction && ~qHideSetup
             str = obj.settings.UI.setup.instruct.strFun(headP.avgX,headP.avgY,headP.avgDist,obj.settings.UI.setup.referencePos(1),obj.settings.UI.setup.referencePos(2),obj.settings.UI.setup.referencePos(3));
             if ~isempty(str)
-                DrawFormattedText(wpnt(1),str,'center',.05*obj.scrInfo.resolution{1}(2),obj.settings.UI.setup.instruct.color,[],[],[],obj.settings.UI.setup.instruct.vSpacing);
+                DrawFormattedText(wpnt(1),str,'center',.05*obj.scrInfo.resolution{1}(2),obj.getColorForWindow(obj.settings.UI.setup.instruct.color,wpnt(1)),[],[],[],obj.settings.UI.setup.instruct.vSpacing);
             end
         end
         if qHasOperatorScreen && obj.settings.UI.operator.setup.showInstruction
             str = obj.settings.UI.operator.setup.instruct.strFun(headP.avgX,headP.avgY,headP.avgDist,obj.settings.UI.setup.referencePos(1),obj.settings.UI.setup.referencePos(2),obj.settings.UI.setup.referencePos(3));
             if ~isempty(str)
-                DrawFormattedText(wpnt(2),str,'center',.05*obj.scrInfo.resolution{2}(2),obj.settings.UI.setup.instruct.color,[],[],[],obj.settings.UI.setup.instruct.vSpacing);
+                DrawFormattedText(wpnt(2),str,'center',.05*obj.scrInfo.resolution{2}(2),obj.getColorForWindow(obj.settings.UI.operator.setup.instruct.color,wpnt(2)),[],[],[],obj.settings.UI.operator.setup.instruct.vSpacing);
             end
         end
         % draw reference and head indicators

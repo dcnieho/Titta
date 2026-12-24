@@ -59,6 +59,8 @@ classdef PTBButton < handle
                 this.unfinishedSetup.textColor  = setup.textColor;
                 this.unfinishedSetup.fillColor  = setup.fillColor;
                 this.unfinishedSetup.edgeColor  = setup.edgeColor;
+                this.unfinishedSetup.font       = {Screen('TextFont',wpnt), Screen('TextStyle',wpnt)};
+                this.unfinishedSetup.fontSize   = Screen('TextSize',wpnt);
             end
             
             this.dropShadowClr = this.funs.colorGetter([0 0 0 127]);
@@ -84,9 +86,18 @@ classdef PTBButton < handle
         
         function set.visible(this,val)
             this.visible = ~~val;
-            if this.visible && isempty(this.normalState) && ~isempty(this.unfinishedSetup)
-                % first time becomes visible, do setup
-                this.setupButton(this.wpnt,this.unfinishedSetup);
+            if this.visible && ~isempty(this.unfinishedSetup)
+                % first time becomes visible, do setup using the font that
+                % was active when the button was created
+                setup   = this.unfinishedSetup;
+                this.unfinishedSetup = [];
+                oldFont = {Screen('TextFont',this.wpnt), Screen('TextStyle',this.wpnt)};
+                oldSize = Screen('TextSize',this.wpnt);
+                Screen('TextFont',this.wpnt,setup.font{:});
+                Screen('TextSize',this.wpnt,setup.fontSize);
+                this.setupButton(this.wpnt,setup);
+                Screen('TextFont',this.wpnt,oldFont{:});
+                Screen('TextSize',this.wpnt,oldSize);
             end
         end
         

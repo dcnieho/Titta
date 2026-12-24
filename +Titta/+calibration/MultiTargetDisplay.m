@@ -78,6 +78,16 @@ classdef MultiTargetDisplay < handle
             assert(sum(qPoint)==1,'point %d not known',pointId);
             obj.pointShown(qPoint) = false;
         end
+
+        function showPoint(obj, pointId)
+            % show a point again after hidePoint(). Without pointId, show
+            % all points. Points that are not on the display are ignored.
+            if nargin<2
+                obj.pointShown(:) = true;
+            else
+                obj.pointShown(pointId==obj.pointIds) = true;
+            end
+        end
         
         function qAllowAcceptKey = doDraw(obj,wpnt,drawCmd,currentPoint,pos,~,~)
             % last two inputs, tick (monotonously increasing integer) and

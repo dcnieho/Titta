@@ -326,7 +326,7 @@ classdef ETHead < handle
         
         function draw(this)
             if ~isempty(this.headPos)
-                oris = [this.yaw this.pitch].*[this.yawFac this.pitchFac];
+                oris = [this.drawYaw this.pitch].*[this.yawFac this.pitchFac];
                 
                 % draw grid on head
                 if this.drawGrid && ~isempty(this.gridVerts)

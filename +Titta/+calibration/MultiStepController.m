@@ -325,6 +325,9 @@ classdef MultiStepController < handle
                             break;
                         end
                     end
+                    % the point has to be collected again, so make sure it
+                    % is visible
+                    obj.calDisplay.showPoint(currentPoint);
                 case 'cal_compute_and_apply'
                     % new calibration computed (may have failed)
                     obj.lastUpdate = {event,callResult};
@@ -344,6 +347,7 @@ classdef MultiStepController < handle
                         obj.log_to_cmd('calibration clear result received');
                     end
                     obj.calPointsState = cellfun(@(x) repmat(obj.pointStateEnum.nothing, 1, size(x,1)),obj.calPoss,'uni',false);
+                    obj.calDisplay.showPoint();
                     obj.shouldClearCal = false;
                 case {'cal_finished','val_finished'}
                     % interface exited from calibration or validation

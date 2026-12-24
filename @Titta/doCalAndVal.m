@@ -1,6 +1,6 @@
 function out = doCalAndVal(obj,wpnt,kCal,out)
     % determine if calibrating or revalidating
-    qDoCal = ~isfield(out,'cal');
+    qDoCal = ~hasValue(out,'cal');
 
     % get data streams started
     out.eye = obj.calibrationEye;
@@ -9,11 +9,7 @@ function out = doCalAndVal(obj,wpnt,kCal,out)
         calStartT   = obj.sendMessage(sprintf('START CALIBRATION ROUTINE (%s), calibration no. %d',eyeLbl,kCal));
         iVal        = 1;
     else
-        if isfield(out,'val')
-            iVal = length(out.val)+1;
-        else
-            iVal = 1;
-        end
+        iVal = length(out.val)+1;
         valStartT = obj.sendMessage(sprintf('START VALIDATION ROUTINE (%s), calibration no. %d, validation no. %d',eyeLbl,kCal,iVal));
     end
     obj.buffer.start('gaze');
@@ -58,15 +54,13 @@ function out = doCalAndVal(obj,wpnt,kCal,out)
                 end
             else
                 % can't actually calibrate if user requested no
-                % calibration points, so just make these fields
+                % calibration points: result and computedCal stay
                 % empty in that case.
-                out.cal.result = [];
-                out.cal.computedCal = [];
                 obj.sendMessage(sprintf('NO CALIBRATION POINTS, DEFAULT APPLIED (%s), calibration no. %d',eyeLbl,kCal));
             end
         end
         obj.sendMessage(sprintf('STOP CALIBRATION ROUTINE (%s), calibration no. %d',eyeLbl,kCal));
-        if isfield(out.cal,'flips')
+        if ~isempty(out.cal.flips)
             calLastFlip = {tick,out.cal.flips(end)};
         else
             calLastFlip = {-1};

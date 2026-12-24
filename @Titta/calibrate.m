@@ -261,6 +261,7 @@ function out = calibrate(obj,wpnt,eye,flag,previousCalibs)
             else
                 kCal = length(out.attempt)+1;
             end
+            out.attempt{kCal}           = newCalRecord('standardAttempt');
             out.attempt{kCal}.timestamp = datestr(now,'yyyy-mm-dd HH:MM:SS.FFF');
             out.attempt{kCal}.device    = obj.settings.tracker;
         end
@@ -304,11 +305,15 @@ function out = calibrate(obj,wpnt,eye,flag,previousCalibs)
                 qHasEnteredCalMode = true;
             end
             out.attempt{kCal} = obj.doCalAndVal(wpnt,kCal,out.attempt{kCal});
+            % A successful calibration is active on the tracker from here
+            % on, also when the operator leaves during its validation.
+            if hasValue(out.attempt{kCal},'cal') && out.attempt{kCal}.cal.status==1
+                currentSelection = kCal;
+            end
             % check returned action state
             switch out.attempt{kCal}.status
                 case 1
                     % all good, continue
-                    currentSelection = kCal;
                 case 2
                     % skip setup
                     out.wasSkipped  = true;
@@ -317,7 +322,7 @@ function out = calibrate(obj,wpnt,eye,flag,previousCalibs)
                 case -1
                     % restart calibration
                     startScreen = 0;
-                    qNewCal     = ~(isfield(out.attempt{kCal},'cal') && out.attempt{kCal}.cal.status==1);   % new calibration unless we have a successful calibration already, then we're restarting a validation
+                    qNewCal     = ~(hasValue(out.attempt{kCal},'cal') && out.attempt{kCal}.cal.status==1);   % new calibration unless we have a successful calibration already, then we're restarting a validation
                     continue;
                 case -3
                     % go to setup

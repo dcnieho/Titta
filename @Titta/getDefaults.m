@@ -538,13 +538,13 @@ function settings = getDefaults(tracker)
     settings.advcal.cal.pointPos            = Titta.getCalValPoints('calibration');
     settings.advcal.cal.paceDuration        = 0.8;                      % minimum duration (s) that each point is shown
     settings.advcal.cal.pointNotifyFunction = [];                       % function that is called upon each calibration point completing
-    settings.advcal.cal.useExtendedNotify   = false;                    % if true, settings.advcal.cal.pointNotifyFunction is also called to report on other calibration actions (point discarding, compute and apply, loading of stored calibration, mode switch to validation, accept)
+    settings.advcal.cal.useExtendedNotify   = false;                    % if true, settings.advcal.cal.pointNotifyFunction is also called to report on other calibration actions. See the table of controller events in readme.md
     settings.advcal.cal.autoCalibrate       = false;                    % if true, a calibration attempt is automatically done when no more point collections or discards are queued up. If false, you have to do calibration attempts manually by pressing the calibrate button (by default invisible, see settings.UI.button.advcal.calibrate.visible)
     settings.advcal.val.pointPos            = Titta.getCalValPoints('validation');
     settings.advcal.val.paceDuration        = 0.8;                      % minimum duration (s) that each point is shown
     settings.advcal.val.collectDuration     = 0.5;
     settings.advcal.val.pointNotifyFunction = [];                       % function that is called upon each validation point completing (note that validation doesn't check fixation, purely based on time)
-    settings.advcal.val.useExtendedNotify   = false;                    % if true, settings.advcal.val.pointNotifyFunction is also called to report on other validation actions (mode switch to calibration, accept)
+    settings.advcal.val.useExtendedNotify   = false;                    % if true, settings.advcal.val.pointNotifyFunction is also called to report on other validation actions. See the table of controller events in readme.md
 
     settings.debugMode                  = false;                        % for use with PTB's PsychDebugWindowConfiguration. e.g. does not hide cursor
 end

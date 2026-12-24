@@ -361,7 +361,7 @@ classdef Titta < handle
         result = waitCalibration(obj,action)
         result = pollCalibration(obj,action)
         switchCalibrationEye(obj,eye)
-        loadOtherCal(obj,cal,calNo,skipCheck,alsoSwitchMode)
+        issuedLoad = loadOtherCal(obj,cal,calNo,skipCheck,alsoSwitchMode)
         out = logCalib(obj,out)
         beginEyeHistory(obj,eye,previous)
         setCalibratedEyes(obj,eyes)

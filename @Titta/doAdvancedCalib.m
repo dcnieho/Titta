@@ -197,8 +197,8 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
     menuItemClr         = obj.getColorForWindow(obj.settings.UI.advcal.menu.itemColor      ,wpnt(end));
     menuItemClrActive   = obj.getColorForWindow(obj.settings.UI.advcal.menu.itemColorActive,wpnt(end));
     hoverBgClr          = obj.getColorForWindow(obj.settings.UI.advcal.hover.bgColor,wpnt(end));
-    refClrP             = obj.getColorForWindow(obj.settings.UI.advcal.refCircleClr,wpnt(1));
-    refClrO             = obj.getColorForWindow(obj.settings.UI.advcal.participant.refCircleClr,wpnt(2));
+    refClrP             = obj.getColorForWindow(obj.settings.UI.advcal.participant.refCircleClr,wpnt(1));
+    refClrO             = obj.getColorForWindow(obj.settings.UI.advcal.refCircleClr,wpnt(2));
     headBgClrO          = obj.getColorForWindow(obj.settings.UI.advcal.hover.bgColor,wpnt(2));
     for w=length(wpnt):-1:1
         onlineGazeClr(:,w) = cellfun(@(x) obj.getColorForWindow(x,wpnt(w)),obj.settings.UI.advcal.onlineGaze.eyeColors,'uni',false);
@@ -344,6 +344,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
             else
                 kCal = length(out.attempt)+1;
             end
+            out.attempt{kCal}           = newCalRecord('advancedAttempt');
             out.attempt{kCal}.timestamp = datestr(now,'yyyy-mm-dd HH:MM:SS.FFF');
             out.attempt{kCal}.device    = obj.settings.tracker;
             out.attempt{kCal}.eye       = obj.calibrationEye;
@@ -413,8 +414,8 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                         % on
                         if qAutoActive && ~qHasAutoVal
                             qAutoActive = false;
-                            if isa(obj.settings.advcal.val.pointNotifyFunction,'function_handle') && obj.settings.advcal.val.useExtendedNotify
-                                obj.settings.advcal.val.pointNotifyFunction(obj,[],[],[],stage,'cal_deactivate',[]);
+                            if isa(obj.settings.advcal.cal.pointNotifyFunction,'function_handle') && obj.settings.advcal.cal.useExtendedNotify
+                                obj.settings.advcal.cal.pointNotifyFunction(obj,[],[],[],stage,'cal_deactivate',[]);
                             end
                         end
                         % if wanted, notify user callback of mode
@@ -538,7 +539,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                     % find the active/last valid validation for this
                     % calibration, if any
                     valStr = 'no validation available';
-                    if isfield(out.attempt{whichAttempt},'val')
+                    if hasValue(out.attempt{whichAttempt},'val')
                         idx = nan;
                         for p=length(out.attempt{whichAttempt}.val):-1:1
                             if ~isnan(out.attempt{whichAttempt}.val{p}.point(1)) && out.attempt{whichAttempt}.val{p}.whichCal==whichCal && ~out.attempt{whichAttempt}.val{p}.wasCancelled && ~out.attempt{whichAttempt}.val{p}.wasDiscarded
@@ -694,7 +695,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                             % the SDK responds, independently of the current menu selection.
                             loadAttempt = whichAttempt;
                             loadCal = whichCal;
-                            if isempty(requestCal) || ~isfield(requestCal{end},'computedCal') || isempty(requestCal{end}.computedCal)
+                            if isempty(requestCal) || ~hasValue(requestCal{end},'computedCal')
                                 error('Titta:CalibrationPayload','No saved calibration data to apply.')
                             end
                             priorEye = obj.calibrationEye;
@@ -730,6 +731,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                     if whichCal==0 || ~isempty(callResult)
                         if whichCal>0, obj.setCalibratedEyes(Titta.snapshotEyes(requestCal{end})); end
                         kCal = length(out.attempt)+1;
+                        out.attempt{kCal}           = newCalRecord('advancedAttempt');
                         out.attempt{kCal}.timestamp = datestr(now,'yyyy-mm-dd HH:MM:SS.FFF');
                         out.attempt{kCal}.device    = obj.settings.tracker;
                         out.attempt{kCal}.eye       = out.attempt{whichAttempt}.eye;
@@ -749,11 +751,11 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                             % as below we set state according to
                             % old val, and deleting after would
                             % thus be too late
-                            if isfield(out.attempt{whichAttempt},'val')
-                                out.attempt{whichAttempt} = rmfield(out.attempt{whichAttempt},'val');
+                            if hasValue(out.attempt{whichAttempt},'val')
+                                out.attempt{whichAttempt}.val = {};
                             end
                         end
-                        if isfield(out.attempt{whichAttempt},'val')
+                        if hasValue(out.attempt{whichAttempt},'val')
                             qFound  = false(1,size(vPointsP,1));
                             vals    = out.attempt{whichAttempt}.val;
                             oidx    = nan;
@@ -771,15 +773,15 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                                     % copy over all fields
                                     out.attempt{kCal}.val{oidx} = vals{p};
                                     out.attempt{kCal}.val{oidx}.whichCal = calAction;
-                                    if ~qKeepAll && isfield(out.attempt{kCal}.val{oidx},'allPoints')
-                                        out.attempt{kCal}.val{oidx} = rmfield(out.attempt{kCal}.val{oidx},'allPoints');
+                                    if ~qKeepAll
+                                        out.attempt{kCal}.val{oidx}.allPoints = [];
                                     end
                                     oidx = oidx-1;
                                     qKeepAll = false;
                                 end
                             end
                         end
-                        if isfield(out.attempt{kCal},'val')
+                        if hasValue(out.attempt{kCal},'val')
                             valAction = length(out.attempt{kCal}.val);
                         else
                             valAction = 0;
@@ -798,7 +800,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                         cPointsP(:,end-[1 0]) = 0;
                         cPointsP(usedCalibrationPoints,end) = 1;
                         vPointsP(:,end-[1 0]) = 0;
-                        if isfield(out.attempt{kCal},'val')
+                        if hasValue(out.attempt{kCal},'val')
                             vPointsP(out.attempt{kCal}.val{end}.allPoints.pointPos(:,1),end) = 1;
                         end
                         if strcmp(stage,'cal')
@@ -885,7 +887,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
             % plot
             if calibrationStatus~=3  % no lines when loading cal
                 if strcmp(stage,'cal')
-                    if isfield(out.attempt{kCal},'cal') && isfield(out.attempt{kCal}.cal{calAction},'computeResult')
+                    if hasValue(out.attempt{kCal},'cal') && hasValue(out.attempt{kCal}.cal{calAction},'computeResult')
                         myCal       = out.attempt{kCal}.cal{calAction}.computeResult;
                         pointIdxs   = getWhichCalibrationPoints(pointsP(:,1:2),myCal.points);
                         attemptEyes = Titta.eyeMask(out.attempt{kCal}.eye);
@@ -905,7 +907,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                             linesForPoints{pointIdxs(p)} = point;
                         end
                     end
-                elseif isfield(out.attempt{kCal},'val')
+                elseif hasValue(out.attempt{kCal},'val')
                     % collect latest gaze data for each point, if
                     % any
                     strSetup        = fieldnames(obj.buffer.peekN('gaze',0)).';     % get what fields gazeData has
@@ -916,7 +918,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                     whichCal        = getLastAdvancedCal(out.attempt{kCal});
                     for p=length(out.attempt{kCal}.val):-1:1
                         idx = out.attempt{kCal}.val{p}.point(1);
-                        if ~isnan(idx) && ~qFound(idx) && isfield(out.attempt{kCal}.val{p},'gazeData') && out.attempt{kCal}.val{p}.whichCal==whichCal && ~out.attempt{kCal}.val{p}.wasCancelled && ~out.attempt{kCal}.val{p}.wasDiscarded
+                        if ~isnan(idx) && ~qFound(idx) && hasValue(out.attempt{kCal}.val{p},'gazeData') && out.attempt{kCal}.val{p}.whichCal==whichCal && ~out.attempt{kCal}.val{p}.wasCancelled && ~out.attempt{kCal}.val{p}.wasDiscarded
                             % we don't yet have validation data for
                             % this point, and it is for the current
                             % calibration -> collect
@@ -1079,11 +1081,12 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                 obj.buffer.calibrationDiscardData(pointsP(whichPointDiscard,1:2),extraInp{:});
                 pointsP(whichPointDiscard,end)              = 5;    %#ok<AGROW> % status: discarding
                 obj.sendMessage(sprintf('POINT DISCARDING %d (%.0f %.0f, in tracker space: %.3f %.3f)',whichPointDiscard,pointsP(whichPointDiscard,[3:4 1:2])));
+                out.attempt{kCal}.cal{calAction}            = newCalRecord('advancedCal');
                 out.attempt{kCal}.cal{calAction}.point      = pointsP(whichPointDiscard,[5 3 4 1 2]);
                 out.attempt{kCal}.cal{calAction}.timestamp  = datestr(now,'yyyy-mm-dd HH:MM:SS.FFF');
                 discardList(1)                              = [];
                 qUpdatePointHover                           = true;
-            elseif isfield(out.attempt{kCal},'val')
+            elseif hasValue(out.attempt{kCal},'val')
                 valAction                                   = valAction+1;
                 obj.sendMessage(sprintf('POINT DISCARDING %d (%.0f %.0f, in tracker space: %.3f %.3f)',whichPointDiscard,pointsP(whichPointDiscard,[3:4 1:2])));
                 % for validation, find the point in question and
@@ -1104,7 +1107,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                 end
 
                 % need to update lines display
-                out.attempt{kCal}.val{valAction}.point      = nan(1,5);         % dummy point
+                out.attempt{kCal}.val{valAction}            = newCalRecord('advancedVal');    % point stays nan: dummy point
                 out.attempt{kCal}.val{valAction}.whichCal   = out.attempt{kCal}.val{valAction-1}.whichCal;
                 out.attempt{kCal}.val{valAction}.timestamp  = datestr(now,'yyyy-mm-dd HH:MM:SS.FFF');
                 qUpdateLineDisplay                          = true;
@@ -1131,10 +1134,12 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
             end
             if strcmp(stage,'cal')
                 calAction                                   = calAction+1;
+                out.attempt{kCal}.cal{calAction}            = newCalRecord('advancedCal');
                 out.attempt{kCal}.cal{calAction}.point      = pointsP(whichPoint,[5 3 4 1 2]);
                 out.attempt{kCal}.cal{calAction}.timestamp  = datestr(now,'yyyy-mm-dd HH:MM:SS.FFF');
             else
                 valAction                                   = valAction+1;
+                out.attempt{kCal}.val{valAction}            = newCalRecord('advancedVal');
                 out.attempt{kCal}.val{valAction}.point      = pointsP(whichPoint,[5 3 4 1 2]);
                 % store for which calibration this validation is:
                 % find last successful calibration (a calibration
@@ -1186,7 +1191,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
             % prepare text
             Screen('TextFont', wpnt(end), obj.settings.UI.advcal.hover.text.font, obj.settings.UI.advcal.hover.text.style);
             Screen('TextSize', wpnt(end), obj.settings.UI.advcal.hover.text.size);
-            if strcmp(stage,'val') && isfield(out.attempt{kCal},'val') && isfield(out.attempt{kCal}.val{valAction},'allPoints')
+            if strcmp(stage,'val') && hasValue(out.attempt{kCal},'val') && hasValue(out.attempt{kCal}.val{valAction},'allPoints')
                 myVal = out.attempt{kCal}.val{valAction}.allPoints;
                 % see if we have info for the requested point
                 idx = find(myVal.pointPos(:,1)==pointToShowInfoFor,1);
@@ -1215,14 +1220,12 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                 if ~isempty(callResult) && strcmp(callResult.workItem.action,'DiscardData')
                     pointsP(whichPointDiscard,end-[1 0]) = 0;        % status: not collected
                     out.attempt{kCal}.cal{calAction}.discardStatus = callResult;
-                    out.attempt{kCal}.cal{calAction}.wasCancelled = false;
-                    out.attempt{kCal}.cal{calAction}.wasDiscarded = false;
                     obj.sendMessage(sprintf('POINT DISCARDED %d (%.0f %.0f, in tracker space: %.3f %.3f)',whichPointDiscard,pointsP(whichPointDiscard,[3:4 1:2])));
 
                     % find which point we just discarded, mark it
                     % as such
                     for p=length(out.attempt{kCal}.cal):-1:1
-                        if out.attempt{kCal}.cal{p}.point(1)==whichPointDiscard && ~out.attempt{kCal}.cal{p}.wasCancelled && ~out.attempt{kCal}.cal{p}.wasDiscarded && ~isfield(out.attempt{kCal}.cal{p},'discardStatus')
+                        if out.attempt{kCal}.cal{p}.point(1)==whichPointDiscard && ~out.attempt{kCal}.cal{p}.wasCancelled && ~out.attempt{kCal}.cal{p}.wasDiscarded && ~hasValue(out.attempt{kCal}.cal{p},'discardStatus')
                             out.attempt{kCal}.cal{p}.wasDiscarded = true;
                             break;
                         end
@@ -1284,8 +1287,6 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                         obj.sendMessage(sprintf('POINT COLLECTING %d (%.0f %.0f, in tracker space: %.3f %.3f)',whichPoint,pointsP(whichPoint,[3:4 1:2])));
                         pointStateLastCal(whichPoint)   = 0; %#ok<AGROW>    % denote that no calibration data available for this point (either not yet collected so its true, or this recollection discards previous)
                         nCollectionTries                = 1;
-                        out.attempt{kCal}.cal{calAction}.wasCancelled = false;
-                        out.attempt{kCal}.cal{calAction}.wasDiscarded = false;
                         qUpdatePointHover               = true;
                         qBreakOutOfDisplayLoop = true;
                     else
@@ -1319,8 +1320,6 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                 else
                     if isnan(tick0v)
                         tick0v = out.flips(end);
-                        out.attempt{kCal}.val{valAction}.wasCancelled = false;
-                        out.attempt{kCal}.val{valAction}.wasDiscarded = false;
                         pointsP(whichPoint,end) = 3;        % status: collecting
                         qUpdatePointHover       = true;
                         obj.sendMessage(sprintf('POINT COLLECTING %d (%.0f %.0f, in tracker space: %.3f %.3f)',whichPoint,pointsP(whichPoint,[3:4 1:2])));
@@ -1871,7 +1870,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                     facO        = min(scaleFacs);
                     refSzO      = ovalVSz*obj.scrInfo.resolution{2}(2)*facO;
                 end
-                refPosO     = updateHeadDragResize(headORect,obj.scrInfo.resolution{2},facO,headO,refSzO,obj.settings.UI.setup.headCircleEdgeWidth);
+                refPosO     = updateHeadDragResize(headORect,obj.scrInfo.resolution{2},facO,headO,refSzO,obj.settings.UI.advcal.headCircleEdgeWidth);
                 % also update cursor rects
                 headRects   = getSelectionRects(headORect,3,obj.settings.UI.cursor);
                 cursor.cursorRects(1:size(headRects,2)) = num2cell(headRects,1);
@@ -2110,7 +2109,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                             scaleFacs           = [RectWidth(headORect)/obj.scrInfo.resolution{2}(1) RectHeight(headORect)/obj.scrInfo.resolution{2}(2)];
                             facO                = min(scaleFacs);
                             refSzO              = ovalVSz*obj.scrInfo.resolution{2}(2)*facO;
-                            refPosO             = updateHeadDragResize(headORect,obj.scrInfo.resolution{2},facO,headO,refSzO,obj.settings.UI.setup.headCircleEdgeWidth);
+                            refPosO             = updateHeadDragResize(headORect,obj.scrInfo.resolution{2},facO,headO,refSzO,obj.settings.UI.advcal.headCircleEdgeWidth);
                             qUpdateCursors      = true;
                             qBreakOutOfDisplayLoop = true;
                         elseif ~isempty(pointList) || ~isnan(whichPoint)
@@ -2189,7 +2188,7 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
                         else
                             qProcessDoCal = true;
                         end
-                    elseif any(strcmpi(keys,obj.settings.UI.button.advcal.discard.accelerator)) && strcmp(stage,'cal')
+                    elseif any(strcmpi(keys,obj.settings.UI.button.advcal.discard.accelerator)) && strcmp(stage,'cal') && ~shiftIsDown
                         qProcessClearCal = true;
                     end
                 end
@@ -2434,11 +2433,12 @@ headO.headCircleEdgeWidth = headCircleEdgeWidth*fac;
 end
 
 function whichCal = getLastAdvancedCal(attempt)
-% no valid calibration: denoted by cal==0
+% no valid calibration: denoted by cal==0. NB: nan (used at start for
+% [attempt cal]) means that no attempt was selected at all
 whichCal = 0;
-if isfield(attempt,'cal')
+if hasValue(attempt,'cal')
     for c=length(attempt.cal):-1:1
-        if isfield(attempt.cal{c},'computeResult') && ~isempty(attempt.cal{c}.computeResult.points)
+        if hasValue(attempt.cal{c},'computeResult') && ~isempty(attempt.cal{c}.computeResult.points)
             whichCal = c;
             break;
         end
@@ -2463,7 +2463,7 @@ count   = 0;
 % find cal actions for points
 for c=whichCal:-1:1
     idx = out.attempt{kCal}.cal{c}.point(1);
-    if isnan(idxs(idx)) && ~out.attempt{kCal}.cal{c}.wasCancelled && ~out.attempt{kCal}.cal{c}.wasDiscarded && ((isfield(out.attempt{kCal}.cal{c},'collectStatus') && out.attempt{kCal}.cal{c}.collectStatus.status==0) || (isfield(out.attempt{kCal}.cal{c},'discardStatus') && out.attempt{kCal}.cal{c}.discardStatus.status==0))
+    if isnan(idxs(idx)) && ~out.attempt{kCal}.cal{c}.wasCancelled && ~out.attempt{kCal}.cal{c}.wasDiscarded && ((hasValue(out.attempt{kCal}.cal{c},'collectStatus') && out.attempt{kCal}.cal{c}.collectStatus.status==0) || (hasValue(out.attempt{kCal}.cal{c},'discardStatus') && out.attempt{kCal}.cal{c}.discardStatus.status==0))
         idxs(idx)   = c;
         count       = count+1;
     end
@@ -2473,6 +2473,7 @@ fields = {'point','timestamp','wasCancelled','wasDiscarded','collectStatus','dis
 [~,i] = sort(idxs);
 cals = cell(1,count);
 for c=1:count
+    cals{c} = newCalRecord('advancedCal');
     for f=1:length(fields)
         if isfield(out.attempt{kCal}.cal{idxs(i(c))},fields{f})
             cals{c}.(fields{f}) = out.attempt{kCal}.cal{idxs(i(c))}.(fields{f});
