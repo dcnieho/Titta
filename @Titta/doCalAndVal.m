@@ -1,6 +1,6 @@
 function out = doCalAndVal(obj,wpnt,kCal,out)
     % determine if calibrating or revalidating
-    qDoCal = ~hasValue(out,'cal');
+    qDoCal = ~Titta.detail.hasValue(out,'cal');
 
     % get data streams started
     out.eye = obj.calibrationEye;

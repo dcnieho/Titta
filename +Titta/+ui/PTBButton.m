@@ -6,6 +6,7 @@ classdef PTBButton < handle
         visible;
         rect;
         drawDropShadow = true;
+        enabled = true;         % if false, button is drawn greyed out. NB: caller should ignore clicks
     end
     
     properties (SetAccess=private)
@@ -22,6 +23,7 @@ classdef PTBButton < handle
         funs;
         textRect;           % base rect of text
         dropShadowClr;
+        disabledClr;
     end
     
     methods
@@ -64,6 +66,7 @@ classdef PTBButton < handle
             end
             
             this.dropShadowClr = this.funs.colorGetter([0 0 0 127]);
+            this.disabledClr = this.funs.colorGetter([127 127 127 160]);
         end
         
         function rect = get.rect(this)
@@ -111,7 +114,7 @@ classdef PTBButton < handle
             states = {'normalState','hoverState','activeState'};
             if qActive
                 state = 3;
-            elseif Titta.ui.inRect(mousePos(:),this.rect(:))
+            elseif this.enabled && Titta.ui.inRect(mousePos(:),this.rect(:))
                 state = 2;
             else
                 state = 1;
@@ -147,6 +150,10 @@ classdef PTBButton < handle
             Screen('FrameRect',this.wpnt,eclr,drawRect,edgeWidth);
             % draw text
             this.funs.textCacheDrawer(this.(states{state}).tCache,extraIn{:});
+            if ~this.enabled
+                % grey out
+                Screen('FillRect',this.wpnt,this.disabledClr,drawRect);
+            end
         end
     end
     

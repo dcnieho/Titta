@@ -372,6 +372,11 @@ classdef Titta < handle
         [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalAttempt)
         [cal,selection] = showCalValResult(obj,wpnt,cal,selection)
         out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
+        ui = setupAdvancedUI(obj,wpnt,controller)
+        ui = updateAdvancedUI(obj,wpnt,ui,state)
+        ui = drawAdvancedUI(obj,wpnt,ui,state,controller,tick)
+        ui = handleAdvancedInput(obj,wpnt,ui,state)
+        runAdvancedRequests(obj,wpnt,state,drawFunction)
         [status,tick] = drawValidationDataPlots(obj,wpnt,valData,forAdvanced,controller,tick)
 
         % Graphics and interaction

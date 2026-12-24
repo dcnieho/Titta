@@ -195,13 +195,13 @@ Finally, an automated calibration controller class has been developed that uses 
 |`cal_cleared`|`cal`|Calibration was cleared|`[]`|
 |`cal_finished`, `val_finished`|current mode|Interface is closing|Output of `calibrateAdvanced()`|
 
-A controller's `tick()` returns a cell array of commands. Commands for a mode other than the current one are ignored.
+A controller's `tick()` returns a cell array of commands. Commands for a mode other than the current one are ignored. A command that is not possible yet because the interface is busy, for example clearing while the eye tracker computes a calibration, is carried out as soon as it is possible. It is dropped if the operator starts a new calibration, loads a snapshot, changes mode or switches the controller off before that.
 
 |Command|Action|
 |---|---|
 |`{stage,'collect_point',pointID,posNorm}`|Show the point and collect data for it. Ignored if the point is already queued, shown or collecting|
-|`{stage,'discard_point',pointID,posNorm}`|Cancel the point if it is queued or shown, else discard its data. Always answered with a `cal_discard` or `val_discard` event|
-|`{'cal','compute_and_apply'}`|Compute and apply a calibration|
+|`{stage,'discard_point',pointID,posNorm}`|Cancel the point if it is queued or shown, and discard any data it already has. Always answered with a `cal_discard` or `val_discard` event|
+|`{'cal','compute_and_apply'}`|Compute and apply a calibration. If nothing changed since the last computation, that result is reported again|
 |`{'cal','clear'}`|Clear the calibration|
 |`{stage,'disable_controller'}`|Switch the controller off|
 

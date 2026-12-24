@@ -45,7 +45,7 @@ function [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalA
             pointsSDK = points;
         end
         paceIntervalTicks   = ceil(obj.settings.cal.paceDuration   *fs);
-        out                 = newCalRecord('standardCal');
+        out                 = Titta.detail.newCalRecord('standardCal');
         extraInp            = {};
         if ~strcmp(obj.calibrationEye,'both')
             extraInp        = {obj.calibrationEye};
@@ -60,7 +60,7 @@ function [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalA
         end
         paceIntervalTicks   = ceil(obj.settings.val.paceDuration   *fs);
         tick0v              = nan;
-        out                 = newCalRecord('standardVal');
+        out                 = Titta.detail.newCalRecord('standardVal');
         stage               = 'val';
     end
     nPoint = size(points,1);

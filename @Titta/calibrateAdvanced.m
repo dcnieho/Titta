@@ -73,6 +73,12 @@ function out = calibrateAdvanced(obj,wpnt,eye,previousCalibs,controller)
     %    the previous action is finished. E.g., rapidly pressing 3,
     %    1, 5 while in calibration mode will cause calibration data
     %    to be acquired for points 3, 1 and 5 in one sequence.
+    %    If a point that already has data is queued or shown again,
+    %    the first discard only cancels that and keeps the data. A
+    %    second discard removes the data. Clearing, changing eye,
+    %    loading a snapshot and continuing cancel all queued points.
+    %    Actions that are not possible while the eye tracker is busy
+    %    are ignored, and their buttons are greyed out.
     %
     %    The following configurable key combinations are available:
     %      e         - toggle eye images, if available
