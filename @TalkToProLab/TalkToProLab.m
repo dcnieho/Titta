@@ -13,6 +13,7 @@
 classdef TalkToProLab < handle
     properties (Access = protected, Hidden = true)
         stimTimeStamps
+        localStimuli    % sorted columns [start; end] for pending and acknowledged stimuli
         boundaries
         queuedEvents = {}
         nextEvent = 1
