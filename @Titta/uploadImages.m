@@ -56,10 +56,10 @@ function [szs,poss,eyeImageRect] = uploadImages(obj,image,szs,poss,eyeImageRect,
                 eyeImageRect(:,r) = [x y x+szs(1,r) y+szs(2,r)].';
             end
             % since leftmost on sensor is right eye (looking from other
-            % perspective), flip image positions. We want the screen to be like
-            % a mirror, with left eye displayed left of the right eye on both
-            % canvasses
-            eyeImageRect([1 3],[idx otherRegionIdx]) = fliplr(eyeImageRect([1 3],[idx otherRegionIdx]));
+            % perspective), mirror image positions around the middle of the
+            % canvas. We want the screen to be like a mirror, with left eye
+            % displayed left of the right eye on both canvasses
+            eyeImageRect([1 3],[idx otherRegionIdx]) = canvasSize(1)-eyeImageRect([3 1],[idx otherRegionIdx]);
         else
             % if this is the only image, simply center it on canvas
             if isempty(canvasSize)
