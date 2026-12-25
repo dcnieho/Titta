@@ -69,7 +69,7 @@ Each new session in `/calibration` includes `calibrated_eyes`, the final `system
 
 ## Representation for independent writers
 
-- The root and each structured group have a `fields` attribute containing the ordered original field names as a vector of variable-length UTF-8 strings. The sentinel for no fields is one empty string. Child keys follow `@Titta/private/tittaH5Names.m`. Names that collide or become empty are rejected.
+- The root and each structured group have a `fields` attribute containing the ordered original field names as a vector of variable-length UTF-8 strings. The sentinel for no fields is one empty string. Child keys follow `@Titta/private/tittaH5Names.m`. For example, `cameraID` is stored as `camera_id` and `acc1D` as `acc_1d`. Names that collide or become empty are rejected.
 - Each serialized child carries a one-element UTF-8 attribute `kind`. Raw byte payload `image/data` is the exception. `shape`, where present, is a uint64 vector of original MATLAB dimensions. Preserve singleton and zero dimensions. These attributes enable reconstruction of heterogeneous MATLAB containers.
 - `struct` is a scalar group. `struct_array` and `cell` have `shape` and one-based indexed children in MATLAB linear order. Struct arrays also have `fields`. Each notification payload is a child of `value`, including empty values.
 - `records` stores a struct array by column with `fields` and `shape`. `messages` and `images` use the special layouts above. `table` stores named columns, `fields`, `shape` and `row_names` (one empty string if absent). Save table contents rather than custom MATLAB table properties.
