@@ -160,6 +160,74 @@ For validation, by default, 0.5 s of gaze data is collected per validation point
 |RMS (precision)|`RMS1D`|RMS in Titta refers to RMS-S2S precision, or "the root mean square of the displacement between successive gaze positions", which loosely speaking gives an indication of how spiky the gaze signal is ([Niehorster, Zemblys et al., 2020](https://doi.org/10.3758/s13428-020-01400-9)).|
 |Data loss|`dataLoss`|One minus the number of valid samples divided by the expected count at the nominal sampling frequency. This includes missing and invalid samples. Stored and displayed as a percentage. An empty interval has 100% loss.|
 
+### Calibration displays
+
+By default, calibration and validation points are shown as simple fixation points. To show something else, set `settings.cal.drawFunction` for `Titta.calibrate()`, or `settings.advcal.drawFunction` for `Titta.calibrateAdvanced()`. Titta comes with several displays that you can use as they are in your studies:
+
+|Class|What is shown|Demo|
+|---|---|---|
+|`Titta.calibration.AnimatedDisplay`|A fixation point that moves from point to point and then shrinks|[`readmeMinimal.m`](/demo_experiments/readmeMinimal.m)|
+|`Titta.calibration.ImageDisplay`|Images or animated GIFs|[`readmeImageCal.m`](/demo_experiments/readmeImageCal.m)|
+|`Titta.calibration.VideoDisplay`|Videos|[`readmeVideoCal.m`](/demo_experiments/readmeVideoCal.m)|
+|`Titta.calibration.MultiTargetDisplay`|All points of a calibration step together, one of which is active|[`readmeAdvancedCalibration_auto.m`](/demo_experiments/readmeAdvancedCalibration_auto.m)|
+
+For example:
+
+```matlab
+calViz = Titta.calibration.AnimatedDisplay();
+settings.cal.drawFunction = @calViz.doDraw;
+```
+
+#### Making your own display
+
+If your participants or research question need a different target, you can write your own display. The [classes above](/%2BTitta/%2Bcalibration) also serve as examples to start from. This class shows a dot that shrinks at each point:
+
+```matlab
+classdef ShrinkingDot < handle
+    properties
+        duration = .5;  % s
+        color    = 255;
+    end
+    properties (Access=private)
+        startT;
+    end
+    methods
+        function ready = doDraw(obj,wpnt,drawCmd,pointID,pos,tick,stage)
+            if ismember(drawCmd,{'sequenceCleanUp','fullCleanUp'})
+                return
+            end
+            if ismember(drawCmd,{'new','redo'})
+                obj.startT = GetSecs();
+            end
+            progress = min((GetSecs()-obj.startT)/obj.duration,1);
+            radius   = 30-25*progress;
+            Screen('gluDisk',wpnt,obj.color,pos(1),pos(2),radius);
+            ready    = progress==1;     % collect data once the dot is small
+        end
+    end
+end
+```
+
+Save it as `ShrinkingDot.m` on the MATLAB path, and use it in the same way as the displays that come with Titta:
+
+```matlab
+calViz = ShrinkingDot();
+settings.cal.drawFunction = @calViz.doDraw;
+```
+
+Titta calls the function for each frame in which a point is shown, after filling the window with the background color. The function only draws, Titta flips the window. Its inputs are:
+
+|Input|Contents|
+|---|---|
+|`wpnt`|Window pointer of the participant screen|
+|`drawCmd`|<ul><li>`new`: first frame of a point</li><li>`draw`: the frames after that</li><li>`redo`: the operator wants to start over with this point</li><li>`sequenceCleanUp`: the next point does not follow on from the last one, so do not move there from it</li><li>`fullCleanUp`: calibration or validation ended or was stopped. Release what is no longer needed, such as textures. This can be sent more than once, and more points can follow later</li></ul>|
+|`pointID`|Row of the point in `pointPos` in the settings|
+|`pos`|Position `[x y]` of the point in pixels, from the top left of the window|
+|`tick`|Frame counter|
+|`stage`|`cal` or `val`|
+
+For the two cleanup commands, the last four inputs are `nan` and no output is requested. Otherwise, return `true` if collecting data for the point may start, and `false` if the participant cannot fixate it yet, for example because it is still moving.
+
 ### Advanced calibration
 
 The two supplied controllers support offline replay. Instantiate a controller with an empty tracker and reward provider, configure the same points and resolution, then call `[commands,on] = controller.advance(frame)`. The returned values are the requested Titta commands and reward state. Live experiments continue to use `tick()`.
@@ -323,7 +391,7 @@ Which of the below options are available depends on the eye tracker model. The `
 |`settings.cal.fixFrontSize`|Size (pixels) of small circle in fixation cross.|
 |`settings.cal.fixBackColor`|Color (RGB, 0-255) of large circle in fixation cross.|
 |`settings.cal.fixFrontColor`|Color (RGB, 0-255) of small circle in fixation cross.|
-|`settings.cal.drawFunction`|Function to be called to draw calibration screen. See the `Titta.calibration.AnimatedDisplay` class packaged with Titta for an example.|
+|`settings.cal.drawFunction`|Function that draws the calibration and validation points on the participant screen, for example `@calViz.doDraw`. If empty, simple fixation points are shown. See [Calibration displays](#calibration-displays).|
 |`settings.cal.doRecordEyeImages`|If true, eye images are recorded during calibration and validation, if supported by the eye tracker.|
 |`settings.cal.doRecordExtSignal`|If true, external signals are recorded during calibration and validation, if supported by the eye tracker.|
 |`settings.cal.pointNotifyFunction`|If provided, this callback is called for each calibration point when collecting data for the point completes (either successfully or failed). Called as `fun(titta, pointID, posNorm, posPix, 'cal', result)`, where `pointID` is the row of the point in `settings.cal.pointPos`.|
