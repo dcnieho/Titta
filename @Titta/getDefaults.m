@@ -366,14 +366,14 @@ function settings = getDefaults(tracker)
     % settings for when using a two-screen setup, so you can change
     % look of participant screen and operator screen separately
     settings.UI.operator.setup                  = rmfield(settings.UI.setup,{'referencePos','fixBackSize','fixFrontSize','fixBackColor','fixFrontColor','showFixPoints','menu'});
-    settings.UI.operator.setup.instruct.strFun  = @(x,y,z,rx,ry,rz) sprintf('Position:\nX: %.1f cm, should be: %.1f cm\nY: %.1f cm, should be: %.1f cm\nDistance: %.1f cm, should be: %.1f cm',x,rx,y,ry,z,rz);
+    settings.UI.operator.setup.instruct.strFun  = @(x,y,z,rx,ry,rz) sprintf('Position:\n%s',positionText('should be',[x y z],[rx ry rz]));
     settings.UI.operator.setup.eyeImageMargin   = 50;                   % distance between the eye images on the operator display during setup, cal and validation
     settings.UI.operator.cal                    = rmfield(settings.cal   ,{'pointPos','pointPosTrackerSpace','autoPace','paceDuration','doRandomPointOrder','drawFunction','doRecordEyeImages','doRecordExtSignal','pointNotifyFunction'});
     settings.UI.operator.cal.eyeColors          = settings.UI.val.eyeColors;
     settings.UI.operator.val                    = rmfield(settings.UI.val,{'avg','waitMsg','hover','menu'});
     settings.UI.operator.gazeHistoryDuration    = 0.5;                  % length of history (s) of gaze position data to show to operator
 
-    settings.UI.advcal.instruct.strFun  = @(x,y,z,rx,ry,rz) sprintf('X: %.1f cm, target: %.1f cm\nY: %.1f cm, target: %.1f cm\nDistance: %.1f cm, target: %.1f cm',x,rx,y,ry,z,rz);
+    settings.UI.advcal.instruct.strFun  = @(x,y,z,rx,ry,rz) positionText('target',[x y z],[rx ry rz]);
     settings.UI.advcal.instruct.font    = sansFont;
     settings.UI.advcal.instruct.size    = 32;
     settings.UI.advcal.instruct.color   = 0;                            % only for messages on the screen, doesn't affect buttons
@@ -547,4 +547,14 @@ function settings = getDefaults(tracker)
     settings.advcal.val.useExtendedNotify   = false;                    % if true, settings.advcal.val.pointNotifyFunction is also called to report on other validation actions. See the table of controller events in readme.md
 
     settings.debugMode                  = false;                        % for use with PTB's PsychDebugWindowConfiguration. e.g. does not hide cursor
+end
+
+function str = positionText(label,pos,ref)
+% Position of the head (x, y, distance in cm), with the reference position if there is one
+lines = {'X','Y','Distance'};
+for k=1:3
+    lines{k} = sprintf('%s: %.1f cm',lines{k},pos(k));
+    if ~isnan(ref(k)), lines{k} = sprintf('%s, %s: %.1f cm',lines{k},label,ref(k)); end
+end
+str = strjoin(lines,newline);
 end
