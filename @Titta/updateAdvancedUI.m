@@ -49,26 +49,15 @@ function ui = updateAdvancedUI(obj,wpnt,ui,state)
     ui.eyeIm.qToggle = false;
 
     % setup menu, if any
-    if ui.menu.qUpdate
-        if strcmp(ui.menu.open,'eye')
-            ui.menu.backRect    = ui.eyeMenu.backRect;
-            ui.menu.rects       = ui.eyeMenu.rects;
-            ui.menu.cache       = ui.eyeMenu.cache;
-            ui.menu.activeItem  = strcmp({'both','left','right'},obj.calibrationEye);
-            ui.menu.sel         = find(ui.menu.activeItem);
-        elseif strcmp(ui.menu.open,'snap')
-            ui = setupSnapshotMenu(obj,wpnt,ui,state);
+    if ui.qUpdateMenu
+        if ui.eyeMenu.isOpen
+            ui.eyeMenu.active = find(strcmp({'both','left','right'},obj.calibrationEye));
+            ui.eyeMenu.open();
+        elseif ui.snapMenu.isOpen
+            setupSnapshotMenu(obj,wpnt,ui.snapMenu,state);
         end
-        ui.menu.qUpdate     = false;
-        ui.menu.qUpdateArrow= ~isempty(ui.menu.open);
+        ui.qUpdateMenu      = false;
         ui.qUpdateCursors   = true;
-    end
-    if ui.menu.qUpdateArrow
-        % setup arrow that can be moved with arrow keys
-        rect    = ui.menu.rects(ui.menu.sel,:);
-        rect(3) = rect(1)+ui.menu.margin+20;
-        ui.menu.arrowCache  = obj.getTextCache(wpnt(end),' <color=ff0000>-><color>',rect);
-        ui.menu.qUpdateArrow= false;
     end
 
     if changes.lines
@@ -98,8 +87,8 @@ function ui = updateAdvancedUI(obj,wpnt,ui,state)
         if ui.head.show
             [ui.head.selRects,headCursors] = headSelectionRects(ui.head.rect,3,obj.settings.UI.cursor);
         end
-        if ~isempty(ui.menu.open)
-            otherRects  = ui.menu.rects.';
+        if ~isempty(ui.menu)
+            otherRects  = ui.menu.rects;
         else
             otherRects  = [ui.allButRects(:,[ui.but.visible] & [ui.but.enabled]) ui.selRects];
         end
@@ -193,18 +182,14 @@ function ui = updateAdvancedUI(obj,wpnt,ui,state)
 end
 
 
-function ui = setupSnapshotMenu(obj,wpnt,ui,state)
+function setupSnapshotMenu(obj,wpnt,menu,state)
     % this menu's length may change, have to generate each time it opens
     set     = obj.settings.UI.advcal.menu;
     nElem   = size(state.snapshots,1)+1;  % always have the "add snapshot" button at the end
-    [ui.menu.backRect,ui.menu.rects] = advancedMenuRects(nElem,900,ui.menu,obj.scrInfo.center{end});
-    % text in each rect
-    Screen('TextFont', wpnt(end), set.text.font, set.text.style);
-    Screen('TextSize', wpnt(end), set.text.size);
-    ui.menu.cache = [];
-    for c=nElem:-1:1
+    strs    = cell(1,nElem);
+    for c=1:nElem
         if c==nElem
-            str = '(+): add snapshot';
+            strs{c} = '(+): add snapshot';
         else
             [whichAttempt,whichCal,cals] = state.snapshots{c,:};
 
@@ -238,17 +223,13 @@ function ui = setupSnapshotMenu(obj,wpnt,ui,state)
             if ~isempty(myVal)
                 valStr = getValidationMenuText(state.attempts{whichAttempt}.eye, set.text.eyeColors, myVal);
             end
-            str = sprintf('(%d): %s, cal points: [%s], %s',c,eyeStr,calStr(1:end-1),valStr);
+            strs{c} = sprintf('(%d): %s, cal points: [%s], %s',c,eyeStr,calStr(1:end-1),valStr);
         end
-        ui.menu.cache = [obj.getTextCache(wpnt(end),str,ui.menu.rects(c,:),'baseColor',set.text.color) ui.menu.cache];
     end
 
-    % highlight snapshot of the currently active calibration, if any
-    ui.menu.sel         = state.currentSnapshot();
-    ui.menu.activeItem  = (1:nElem)==ui.menu.sel;
-    if isnan(ui.menu.sel)
-        ui.menu.sel     = nElem;
-    end
+    Screen('TextFont', wpnt(end), set.text.font, set.text.style);
+    Screen('TextSize', wpnt(end), set.text.size);
+    menu.setItems(strs,state.currentSnapshot());    % highlight the currently active calibration, if any
 end
 
 

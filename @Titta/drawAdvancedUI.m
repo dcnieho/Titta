@@ -85,11 +85,11 @@ function ui = drawAdvancedUI(obj,wpnt,ui,state,controller,tick)
         obj.drawCachedText(ui.auto.cache);
     end
     % draw buttons
-    ui.but(1).draw(ui.mousePos,strcmp(ui.menu.open,'eye'));
+    ui.but(1).draw(ui.mousePos,ui.eyeMenu.isOpen);
     ui.but(2).draw(ui.mousePos,ui.eyeIm.show);
     ui.but(3).draw(ui.mousePos);
     ui.but(4).draw(ui.mousePos);
-    ui.but(5).draw(ui.mousePos,strcmp(ui.menu.open,'snap'));
+    ui.but(5).draw(ui.mousePos,ui.snapMenu.isOpen);
     ui.but(6).draw(ui.mousePos,state.controllerActive);
     ui.but(7).draw(ui.mousePos,ui.head.show);
     ui.but(8).draw(ui.mousePos,ui.gaze.show);
@@ -204,26 +204,8 @@ function ui = drawAdvancedUI(obj,wpnt,ui,state,controller,tick)
     end
 
 
-    % if selection menu open, draw on top
-    if ~isempty(ui.menu.open)
-        % menu background
-        Screen('FillRect',wpnt(end),ui.clr.menuBg,ui.menu.backRect);
-        % menuRects, inactive and currently active
-        if any(~ui.menu.activeItem)
-            Screen('FillRect',wpnt(end),ui.clr.menuItem      ,ui.menu.rects(~ui.menu.activeItem,:).');
-        end
-        if any(ui.menu.activeItem)
-            Screen('FillRect',wpnt(end),ui.clr.menuItemActive,ui.menu.rects( ui.menu.activeItem,:).');
-        end
-        % text in each rect
-        for c=1:length(ui.menu.cache)
-            obj.drawCachedText(ui.menu.cache(c));
-        end
-        if ~state.can('load')
-            % items cannot be chosen now
-            Screen('FillRect',wpnt(end),ui.clr.disabled,ui.menu.rects.');
-        end
-        % arrow
-        obj.drawCachedText(ui.menu.arrowCache);
+    % if menu open, draw on top
+    if ~isempty(ui.menu)
+        ui.menu.draw(state.can('load'));    % greyed out if items cannot be chosen now
     end
 end

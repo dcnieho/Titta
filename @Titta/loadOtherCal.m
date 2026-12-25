@@ -1,38 +1,26 @@
-function issuedLoad = loadOtherCal(obj,cal,calNo,skipCheck,alsoSwitchMode)
+function [issuedLoad,clearedPrevious] = loadOtherCal(obj,cal,calNo,skipCheck,alsoSwitchMode)
     % Returns whether an ApplyCalibrationData action was issued. When
     % false, the requested calibration is already active upon return.
-    issuedLoad = ~isempty(cal.cal.computedCal);
+    % clearedPrevious tells whether calibration mode was reentered, so that
+    % the eye tracker no longer has the calibration that was active before.
+    issuedLoad      = ~isempty(cal.cal.computedCal);
+    clearedPrevious = false;
     if ~issuedLoad
         % Zero-point calibration: there is no data to load. Reentering
-        % calibration mode clears any applied calibration.
+        % calibration mode clears any applied calibration, for both eyes. So
+        % don't do that when only the other eye is calibrated.
         obj.sendMessage(sprintf('LOAD CALIBRATION (%s), calibration no. %d (default, no calibration points)',getEyeLbl(cal.eye),calNo));
-        if ~strcmp(cal.eye,obj.calibrationEye)
-            obj.switchCalibrationEye(cal.eye);
-        end
-        if any(obj.calibratedEyes)
+        clearedPrevious = obj.switchCalibrationEye(cal.eye);
+        if any(obj.calibratedEyes & Titta.eyeMask(cal.eye))
             obj.doLeaveCalibrationMode();
             obj.doEnterCalibrationMode();
+            clearedPrevious = true;
         end
     else
         obj.sendMessage(sprintf('LOAD CALIBRATION (%s), calibration no. %d',getEyeLbl(cal.eye),calNo));
 
-        % first check we're in right calibration mode
         if nargin>4 && ~isempty(alsoSwitchMode) && alsoSwitchMode
-            % check that current calibration mode matches that
-            % of the calibration selected to be loaded.
-            % If not exit, calibration mode and reenter the
-            % correct one
-            if ~strcmp(cal.eye,obj.calibrationEye)
-                % first change eye to be calibrated
-                obj.changeAndCheckCalibEyeMode(cal.eye);
-                obj.sendMessage(sprintf('CHANGE SETUP to %s',getEyeLbl(obj.calibrationEye)));
-                % now also change mode in all cases (as this
-                % also wipes state clean, so also wanted when
-                % we remain monocular, but switch from left to
-                % right eye)
-                obj.doLeaveCalibrationMode();
-                obj.doEnterCalibrationMode();
-            end
+            clearedPrevious = obj.switchCalibrationEye(cal.eye);
         end
 
         % load previous calibration

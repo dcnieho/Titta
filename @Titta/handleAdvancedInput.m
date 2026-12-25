@@ -35,7 +35,7 @@ function ui = handleAdvancedInput(obj,wpnt,ui,state)
 
     % check if hovering over point for which we have info, and no menus open
     which = find(Titta.ui.inRect(ui.mousePos,ui.hoverRects),1);
-    if isempty(which) || ~isempty(ui.menu.open)
+    if isempty(which) || ~isempty(ui.menu)
         which = nan;
     end
     if ~isequaln(ui.hover.point,which)
@@ -48,18 +48,15 @@ end
 
 function ui = handleClick(ui,state,shiftIsDown)
     ui.qUpdate = true;
-    wasOpen = ui.menu.open;
-    if ~isempty(ui.menu.open)
-        if any(Titta.ui.inRect(ui.mousePos,[ui.menu.rects.' ui.menu.backRect.']))
-            item = find(Titta.ui.inRect(ui.mousePos,ui.menu.rects.'),1);
-            if ~isempty(item)
-                ui = chooseMenuItem(ui,state,item);
-            end
+    eyeMenuWasOpen  = ui.eyeMenu.isOpen;
+    snapMenuWasOpen = ui.snapMenu.isOpen;
+    if ~isempty(ui.menu)
+        [ui,action] = handleMenu(ui,state,@(m) m.click(ui.mousePos));
+        if ~strcmp(action,'closed')
             return
         end
-        % pressed outside the menu: close it, and check below if one of the
+        % pressed outside the menu, which closed it: check below if one of the
         % buttons was pressed
-        ui = toggleMenu(ui,ui.menu.open);
     end
 
     qOnHead     = Titta.ui.inRect(ui.mousePos,ui.head.selRects);
@@ -77,8 +74,8 @@ function ui = handleClick(ui,state,shiftIsDown)
     elseif ~isempty(button)
         switch button
             case 1
-                if ~strcmp(wasOpen,'eye') && state.can('changeEye')     % if was open, we just closed it
-                    ui = toggleMenu(ui,'eye');
+                if ~eyeMenuWasOpen && state.can('changeEye')   % if was open, we just closed it
+                    ui = openMenu(ui,ui.eyeMenu);
                 end
             case 2
                 ui.eyeIm.qToggle = true;
@@ -87,8 +84,8 @@ function ui = handleClick(ui,state,shiftIsDown)
             case 4
                 state.perform(struct('type','finish','status',1));
             case 5
-                if ~strcmp(wasOpen,'snap') && state.can('load')
-                    ui = toggleMenu(ui,'snap');
+                if ~snapMenuWasOpen && state.can('load')
+                    ui = openMenu(ui,ui.snapMenu);
                 end
             case 6
                 state.perform(struct('type','toggleController'));
@@ -131,28 +128,8 @@ function ui = handleKey(obj,wpnt,ui,state,keys,shiftIsDown)
         takeScreenshot(wpnt(2));
 
     % a menu is open
-    elseif ~isempty(ui.menu.open)
-        if is('escape') || (strcmp(ui.menu.open,'eye') && isAcc('changeEye')) || (strcmp(ui.menu.open,'snap') && isAcc('snapshot'))
-            ui = toggleMenu(ui,ui.menu.open);
-        elseif ~isempty(digit)
-            item = str2double(digit(1));
-            if item<=size(ui.menu.rects,1)-strcmp(ui.menu.open,'snap')      % last item in snapshot menu is chosen with +
-                ui = chooseMenuItem(ui,state,item);
-            end
-        elseif any(keys=='+') && strcmp(ui.menu.open,'snap')
-            ui = chooseMenuItem(ui,state,size(ui.menu.rects,1));
-        elseif any(strcmpi(keys,{'kp_enter','return','enter'})) % possible return key names (also include numpad's enter)
-            ui = chooseMenuItem(ui,state,ui.menu.sel);
-        elseif strncmpi(keys,'up',2)
-            % up arrow key (test so round-about because KbName could return
-            % both 'up' and 'UpArrow', depending on platform and mode)
-            ui.menu.sel = max(ui.menu.sel-1,1);
-            ui.menu.qUpdateArrow = true;
-        elseif strncmpi(keys,'down',4)
-            % down key
-            ui.menu.sel = min(ui.menu.sel+1,size(ui.menu.rects,1));
-            ui.menu.qUpdateArrow = true;
-        end
+    elseif ~isempty(ui.menu)
+        ui = handleMenu(ui,state,@(m) m.key(keys));
 
     % user-defined accelerators and other logic
     elseif is('escape')
@@ -176,7 +153,7 @@ function ui = handleKey(obj,wpnt,ui,state,keys,shiftIsDown)
         state.perform(struct('type','finish','status',1));
     elseif isAcc('changeEye') && ui.qCanDoMonocularCalib && ~shiftIsDown
         if state.can('changeEye')
-            ui = toggleMenu(ui,'eye');
+            ui = openMenu(ui,ui.eyeMenu);
         end
     elseif isAcc('toggEyeIm') && ui.qHasEyeIm && ~shiftIsDown
         ui.eyeIm.qToggle = true;
@@ -184,7 +161,7 @@ function ui = handleKey(obj,wpnt,ui,state,keys,shiftIsDown)
         state.perform(struct('type','toggleStage'));
     elseif isAcc('snapshot') && ~shiftIsDown
         if state.can('load')
-            ui = toggleMenu(ui,'snap');
+            ui = openMenu(ui,ui.snapMenu);
         end
     elseif isAcc('toggHead')
         ui = toggleHead(ui,shiftIsDown);
@@ -219,31 +196,41 @@ function pressCalibrate(state,shiftIsDown)
     end
 end
 
-function ui = toggleMenu(ui,which)
-    if strcmp(ui.menu.open,which)
-        which = '';
-    end
-    ui.menu.open    = which;
-    ui.menu.qUpdate = true;
+function ui = openMenu(ui,menu)
+    menu.open();
+    ui.menu         = menu;
+    ui.qUpdateMenu  = true;
 end
 
-function ui = chooseMenuItem(ui,state,item)
-    % choose item in menu, and close the menu. If the action is not possible
-    % now, the menu stays open
-    if strcmp(ui.menu.open,'eye')
+function [ui,action] = handleMenu(ui,state,input)
+    % pass input to the menu that is open, and carry out the operator's choice
+    [action,item] = input(ui.menu);
+    if strcmp(action,'chosen')
+        [qClose,ui.qUpdateMenu] = chooseMenuItem(ui,state,item);
+        if qClose
+            ui.menu.close();
+        end
+    end
+    if ~ui.menu.isOpen
+        ui.menu         = [];
+        ui.qUpdateMenu  = true;
+    end
+end
+
+function [qClose,qNewItems] = chooseMenuItem(ui,state,item)
+    % If the action is not possible now, the menu stays open
+    qNewItems   = false;
+    if ui.eyeMenu.isOpen
         eyes    = {'both','left','right'};
-        isDone  = strcmp(eyes{item},state.eye) || state.perform(struct('type','changeEye','eye',eyes{item}));
+        qClose  = strcmp(eyes{item},state.eye) || state.perform(struct('type','changeEye','eye',eyes{item}));
     elseif item==size(state.snapshots,1)+1
         % save current state to new snapshot, don't close menu when doing so
         state.perform(struct('type','saveSnapshot'));
-        ui.menu.qUpdate = true;
-        return
+        qClose      = false;
+        qNewItems   = true;
     else
         % load another snapshot
-        isDone  = item==state.currentSnapshot() || state.perform(struct('type','load','row',item));
-    end
-    if isDone
-        ui = toggleMenu(ui,ui.menu.open);
+        qClose  = item==state.currentSnapshot() || state.perform(struct('type','load','row',item));
     end
 end
 

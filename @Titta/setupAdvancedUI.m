@@ -124,27 +124,18 @@ function ui = setupAdvancedUI(obj,wpnt,controller)
     assert(~ismember(obj.settings.UI.button.advcal.calibrate.accelerator,{'escape','s','d','o'}),'settings.UI.button.advcal.calibrate.accelerator cannot be one of ''escape'', ''s'', ''d'', or ''o'', that would conflict with built-in accelerators')
 
     % setup menus
-    ui.menu.margin      = 10;
-    ui.menu.pad         = 3;
-    ui.menu.elemHeight  = 45;
+    ui.eyeMenu              = Titta.ui.Menu(obj.settings.UI.advcal.menu,300,obj.scrInfo.center{end},wpnt(end),funs);
+    ui.eyeMenu.closeKeys    = obj.settings.UI.button.advcal.changeEye.accelerator;
     if ui.qCanDoMonocularCalib
         Screen('TextFont', wpnt(end), obj.settings.UI.advcal.menu.text.font, obj.settings.UI.advcal.menu.text.style);
         Screen('TextSize', wpnt(end), obj.settings.UI.advcal.menu.text.size);
-        [ui.eyeMenu.backRect,ui.eyeMenu.rects] = advancedMenuRects(3,300,ui.menu,obj.scrInfo.center{end});
-        strs = {'(1) both eyes','(2) left eye','(3) right eye'};
-        for c=1:3
-            ui.eyeMenu.cache(c) = obj.getTextCache(wpnt(end),strs{c},ui.eyeMenu.rects(c,:),'baseColor',obj.settings.UI.advcal.menu.text.color);
-        end
+        ui.eyeMenu.setItems({'(1) both eyes','(2) left eye','(3) right eye'},find(strcmp({'both','left','right'},obj.calibrationEye)));
     end
-    ui.menu.open        = '';       % 'eye' or 'snap' if a menu is open
-    ui.menu.backRect    = [];
-    ui.menu.rects       = [];
-    ui.menu.cache       = [];
-    ui.menu.sel         = 0;        % item with the arrow
-    ui.menu.activeItem  = [];       % which item is the current state
-    ui.menu.arrowCache  = [];
-    ui.menu.qUpdateArrow= false;
-    ui.menu.qUpdate     = false;    % contents need updating
+    ui.snapMenu             = Titta.ui.Menu(obj.settings.UI.advcal.menu,900,obj.scrInfo.center{end},wpnt(end),funs);
+    ui.snapMenu.closeKeys   = obj.settings.UI.button.advcal.snapshot.accelerator;
+    ui.snapMenu.lastItemKey = '+';      % to add a snapshot
+    ui.menu                 = [];       % the menu that is open, if any
+    ui.qUpdateMenu          = false;    % opened, closed or contents need updating
 
     % fixation targets on operator screen, and text caches for numbering them
     off = obj.settings.UI.advcal.fixBackSize*obj.scrInfo.sFac*1.7/2*[1 1]*sqrt(2)/2;
@@ -168,10 +159,6 @@ function ui = setupAdvancedUI(obj,wpnt,controller)
     ui.clr.bgP              = obj.getColorForWindow(obj.settings.advcal.bgColor,wpnt(1));
     ui.clr.bgO              = obj.getColorForWindow(obj.settings.UI.advcal.bgColor,wpnt(2));
     ui.clr.eyes             = cellfun(@(x) obj.getColorForWindow(x,wpnt(end)),obj.settings.UI.advcal.eyeColors,'uni',false);
-    ui.clr.menuBg           = obj.getColorForWindow(obj.settings.UI.advcal.menu.bgColor,wpnt(end));
-    ui.clr.menuItem         = obj.getColorForWindow(obj.settings.UI.advcal.menu.itemColor      ,wpnt(end));
-    ui.clr.menuItemActive   = obj.getColorForWindow(obj.settings.UI.advcal.menu.itemColorActive,wpnt(end));
-    ui.clr.disabled         = obj.getColorForWindow([127 127 127 160],wpnt(end));
     ui.clr.hoverBg          = obj.getColorForWindow(obj.settings.UI.advcal.hover.bgColor,wpnt(end));
     ui.clr.refP             = obj.getColorForWindow(obj.settings.UI.advcal.participant.refCircleClr,wpnt(1));
     ui.clr.refO             = obj.getColorForWindow(obj.settings.UI.advcal.refCircleClr,wpnt(2));

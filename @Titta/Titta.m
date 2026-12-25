@@ -360,8 +360,8 @@ classdef Titta < handle
         issuedLeave = doLeaveCalibrationMode(obj)
         result = waitCalibration(obj,action)
         result = pollCalibration(obj,action)
-        switchCalibrationEye(obj,eye)
-        issuedLoad = loadOtherCal(obj,cal,calNo,skipCheck,alsoSwitchMode)
+        cleared = switchCalibrationEye(obj,eye)
+        [issuedLoad,clearedPrevious] = loadOtherCal(obj,cal,calNo,skipCheck,alsoSwitchMode)
         out = logCalib(obj,out)
         beginEyeHistory(obj,eye,previous)
         setCalibratedEyes(obj,eyes)
@@ -370,6 +370,7 @@ classdef Titta < handle
         [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
         out = doCalAndVal(obj,wpnt,kCal,out)
         [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalAttempt)
+        [out,tick,flipT] = computeCalibration(obj,wpnt,out,drawFrame,eyeIms,tick,flipT)
         [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
         out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
         ui = setupAdvancedUI(obj,wpnt,controller)
@@ -378,6 +379,8 @@ classdef Titta < handle
         ui = handleAdvancedInput(obj,wpnt,ui,state)
         runAdvancedRequests(obj,wpnt,state,drawFunction)
         [status,tick] = drawValidationDataPlots(obj,wpnt,valData,forAdvanced,controller,tick)
+        data = prepareValidationPlotData(obj,valData,forAdvanced)
+        plotData = layoutValidationPlots(obj,wpnt,data,axes,plotSettings,forAdvanced)
 
         % Graphics and interaction
         state = getScreenInfo(obj,wpnt)

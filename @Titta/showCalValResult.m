@@ -28,6 +28,10 @@ function [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
         % select and load last successful calibration
         selection = iValidCals(end);
         obj.loadOtherCal(cal{selection},selection,false,true);
+    elseif ~isempty(selection) && ismember(selection,iValidCals)
+        % Setup may have changed the collection eye without clearing the
+        % selected calibration. Use its original eye for revalidation.
+        obj.switchCalibrationEye(cal{selection}.eye);
     end
     qHasCal                 = ~isempty(cal{selection}.cal.result);
     qHasMultipleValidCals   = ~isempty(iValidCals) && ~isscalar(iValidCals);
@@ -46,45 +50,36 @@ function [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
     but(4)  = Titta.ui.PTBButton(obj.settings.UI.button.val.selcal   , qHasMultipleValidCals , wpnt(end), funs, obj.settings.UI.button.margins);
     but(5)  = Titta.ui.PTBButton(obj.settings.UI.button.val.setup    ,         true          , wpnt(end), funs, obj.settings.UI.button.margins);
     but(6)  = Titta.ui.PTBButton(obj.settings.UI.button.val.toggGaze ,         true          , wpnt(end), funs, obj.settings.UI.button.margins);
-    but(7)  = Titta.ui.PTBButton(obj.settings.UI.button.val.toggSpace, qHasTrackerSpacePos   , wpnt(end), funs, obj.settings.UI.button.margins);
-    but(8)  = Titta.ui.PTBButton(obj.settings.UI.button.val.toggCal  ,        qHasCal        , wpnt(end), funs, obj.settings.UI.button.margins);
-    but(9)  = Titta.ui.PTBButton(obj.settings.UI.button.val.toggPlot ,      qHasValData      , wpnt(end), funs, obj.settings.UI.button.margins);
+    but(7)  = Titta.ui.PTBButton(obj.settings.UI.button.val.toggSpace,         true          , wpnt(end), funs, obj.settings.UI.button.margins);
+    but(8)  = Titta.ui.PTBButton(obj.settings.UI.button.val.toggCal  ,         true          , wpnt(end), funs, obj.settings.UI.button.margins);
+    but(9)  = Titta.ui.PTBButton(obj.settings.UI.button.val.toggPlot ,         true          , wpnt(end), funs, obj.settings.UI.button.margins);
 
-    % position them
-    layoutButtons(but,obj.scrInfo.resolution{end});
+    % show those that can be used, and position them
+    updateButtons(but,obj.settings.UI.button.val,obj.scrInfo.resolution{end},qHasTrackerSpacePos,qHasCal,qHasValData);
 
     % check shiftable button accelerators do not conflict with
     % built in ones
     assert(~qHasOperatorScreen || ~ismember(obj.settings.UI.button.val.toggGaze.accelerator,{'escape','s','d','o'}),'settings.UI.button.val.toggGaze.accelerator cannot be one of ''escape'', ''s'', ''d'', or ''o'', that would conflict with built-in accelerators')
 
 
-    % setup menu, if any
+    % setup menu for choosing calibration
+    menu            = Titta.ui.Menu(obj.settings.UI.val.menu,900,obj.scrInfo.center{end},wpnt(end),funs);
+    menu.closeKeys  = obj.settings.UI.button.val.selcal.accelerator;
     if qHasMultipleValidCals
-        margin          = 10;
-        pad             = 3;
-        height          = 45;
-        nElem           = length(iValidCals);
-        totHeight       = nElem*(height+pad)-pad;
-        width           = 900;
-        % menu background
-        menuBackRect    = [-.5*width+obj.scrInfo.center{end}(1)-margin -.5*totHeight+obj.scrInfo.center{end}(2)-margin .5*width+obj.scrInfo.center{end}(1)+margin .5*totHeight+obj.scrInfo.center{end}(2)+margin];
-        % menuRects
-        menuRects       = repmat([-.5*width+obj.scrInfo.center{end}(1) -height/2+obj.scrInfo.center{end}(2) .5*width+obj.scrInfo.center{end}(1) height/2+obj.scrInfo.center{end}(2)],nElem,1);
-        menuRects       = menuRects+bsxfun(@times,[height*([0:nElem-1]+.5)+[0:nElem-1]*pad-totHeight/2].',[0 1 0 1]); %#ok<NBRAK>
-        % text in each rect
-        Screen('TextFont',  wpnt(end), obj.settings.UI.val.menu.text.font, obj.settings.UI.val.menu.text.style);
-        Screen('TextSize',  wpnt(end), obj.settings.UI.val.menu.text.size);
-        for c=nElem:-1:1
+        strs = cell(1,length(iValidCals));
+        for c=1:length(iValidCals)
             % find the active/last valid validation for this
             % calibration
             aVal = Titta.latestValidation(cal{iValidCals(c)});
             if isfield(cal{iValidCals(c)}.val{aVal},'acc1D')
-                str = sprintf('(%d): %s',c,getValidationMenuText(cal{iValidCals(c)}.eye, obj.settings.UI.val.menu.text.eyeColors, cal{iValidCals(c)}.val{aVal}));
+                strs{c} = sprintf('(%d): %s',c,getValidationMenuText(cal{iValidCals(c)}.eye, obj.settings.UI.val.menu.text.eyeColors, cal{iValidCals(c)}.val{aVal}));
             else
-                str = sprintf('(%d): no validation was performed',c);
+                strs{c} = sprintf('(%d): no validation was performed',c);
             end
-            menuTextCache(c) = obj.getTextCache(wpnt(end),str,menuRects(c,:),'baseColor',obj.settings.UI.val.menu.text.color);
         end
+        Screen('TextFont',  wpnt(end), obj.settings.UI.val.menu.text.font, obj.settings.UI.val.menu.text.style);
+        Screen('TextSize',  wpnt(end), obj.settings.UI.val.menu.text.size);
+        menu.setItems(strs,find(selection==iValidCals));
     end
 
     % setup message for participant if we have an operator screen
@@ -105,9 +100,6 @@ function [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
         eyeClrs         = obj.settings.UI.val.eyeColors;
     end
     eyeClrs             = cellfun(@(x) obj.getColorForWindow(x,wpnt(end)),eyeClrs,'uni',false);
-    menuBgClr           = obj.getColorForWindow(obj.settings.UI.val.menu.bgColor,wpnt(end));
-    menuItemClr         = obj.getColorForWindow(obj.settings.UI.val.menu.itemColor      ,wpnt(end));
-    menuItemClrActive   = obj.getColorForWindow(obj.settings.UI.val.menu.itemColorActive,wpnt(end));
     hoverBgClr          = obj.getColorForWindow(obj.settings.UI.val.hover.bgColor,wpnt(end));
     onlineGazeClr(:,1)  = cellfun(@(x) obj.getColorForWindow(x,wpnt(1)),obj.settings.UI.val.onlineGaze.eyeColors,'uni',false);
     bgClrP              = obj.getColorForWindow(obj.settings.UI.val.bgColor,wpnt(1));
@@ -117,16 +109,15 @@ function [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
     end
 
     qDoneCalibSelection = false;
-    qToggleSelectMenu   = true;
-    qSelectMenuOpen     = true;     % gets set to false on first draw as toggle above is true (hack to make sure we're set up on first entrance of draw loop)
-    qChangeMenuArrow    = false;
+    qUpdateCursors      = true;
     qToggleGaze         = false;
     qShowGazeToAll      = false;
     qShowGaze           = false;
     qUpdateCalDisplay   = true;
-    qSelectedCalChanged = false;
-    qAwaitingCalChange  = false;
-    qRestoringCal       = false;
+    % switching calibration: selection is the confirmed one, whose data is shown.
+    % It only changes when the new one is active on the eye tracker
+    newSelection        = [];       % calibration requested by operator, if any
+    pendingLoad         = [];       % see startLoad(). Empty if not switching
     qCalLost            = false;
     qShowCal            = false;
     qShowInTrackerSpace = false;
@@ -161,156 +152,80 @@ function [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
             qToggleGaze = false;
         end
 
-        % setup fixation point positions for cal or val
-        if qUpdateCalDisplay || qSelectedCalChanged || qAwaitingCalChange
-            qUpdateNow = false;
-            if qSelectedCalChanged && ~qAwaitingCalChange
-                % load requested cal
-                priorEye = obj.calibrationEye;
-                qIssuedLoad = obj.loadOtherCal(cal{newSelection},newSelection,true,true);
-                qSelectedCalChanged = false;
-                qAwaitingCalChange = true;
-            else
-                qUpdateNow = ~qAwaitingCalChange;
+        % switch calibration
+        if ~isempty(newSelection)
+            if newSelection~=selection
+                pendingLoad = startLoad(obj,cal,newSelection,false);
             end
-            if qAwaitingCalChange || qUpdateNow
-                if qAwaitingCalChange
-                    if qIssuedLoad
-                        result = obj.pollCalibration('ApplyCalibrationData');
-                    else
-                        % already active, there was nothing to load
-                        result = struct('workItem',struct('action','ApplyCalibrationData'),'status',0);
-                    end
+            newSelection = [];
+        end
+        if ~isempty(pendingLoad)
+            [qLoaded,result] = checkLoad(obj,pendingLoad);
+            if ~isempty(result) && ~qLoaded
+                warning('Titta:ApplyFailed','Error loading calibration: %s',result.statusString)
+                obj.sendMessage(sprintf('CALIBRATION LOAD FAILED: %s',result.statusString));
+                if pendingLoad.isRestore
+                    % eye tracker has no calibration, back to setup
+                    qCalLost = true;
+                    status   = -3;
+                    break;
+                elseif pendingLoad.qClearedPrevious
+                    % the calibration we had is gone, load it again (this also
+                    % switches back to its eye)
+                    pendingLoad = startLoad(obj,cal,selection,true);
+                    % Poll an issued restore on the next iteration so even
+                    % an immediate failure goes through the handler above.
+                    qLoaded = ~pendingLoad.qIssued;
+                else
+                    % The previous snapshot is still active. Undo any
+                    % change of collection eye within monocular mode.
+                    obj.switchCalibrationEye(cal{selection}.eye);
+                    pendingLoad = [];
                 end
-                if qUpdateNow || (~isempty(result) && strcmp(result.workItem.action,'ApplyCalibrationData'))
-                    if ~qUpdateNow && result.status~=0      % TOBII_RESEARCH_STATUS_OK
-                        warning('Titta:ApplyFailed','Error loading calibration: %s',result.statusString)
-                        obj.sendMessage(sprintf('CALIBRATION LOAD FAILED: %s',result.statusString));
-                        if qRestoringCal
-                            % eye tracker has no calibration, back to setup
-                            qCalLost = true;
-                            status   = -3;
-                            break;
-                        end
-                        newSelection = selection;
-                        if ~strcmp(obj.calibrationEye,priorEye)
-                            % the calibration we had was lost when changing
-                            % eye, load it again (this also switches back to
-                            % its eye)
-                            qRestoringCal = true;
-                            qIssuedLoad   = obj.loadOtherCal(cal{selection},selection,true,true);
-                            continue;
-                        end
-                        % else, eye tracker still has the previous calibration
-                        qAwaitingCalChange = false;
-                    end
-                    if qAwaitingCalChange
-                        % calibration change has come through, make
-                        % needed updates
-                        selection           = newSelection;
-                        obj.setCalibratedEyes(Titta.snapshotEyes(cal{selection}.cal));
-                        qAwaitingCalChange  = false;
-                        qRestoringCal       = false;
-                        qHasCal             = ~isempty(cal{selection}.cal.result);
-                        [iVal,qHasValData,selectedEyes] = validationInfo(cal{selection});
-                        if ~qHasCal && qShowCal
-                            qShowCal            = false;
-                        end
-                        if ~qHasTrackerSpacePos
-                            but(7).visible    = false;
-                        else
-                            but(7).visible    = obj.settings.UI.button.val.toggSpace.visible;
-                        end
-                        if ~qHasCal
-                            but(8).visible    = false;
-                        else
-                            but(8).visible    = obj.settings.UI.button.val.toggCal.visible;
-                        end
-                        if ~qHasValData
-                            but(9).visible    = false;
-                        else
-                            but(9).visible    = obj.settings.UI.button.val.toggPlot.visible;
-                        end
-                        layoutButtons(but,obj.scrInfo.resolution{end});
-                        % toggle selection menu to trigger updating of
-                        % button rects and cursors, but make sure menu
-                        % doesn't actually change by temporarily changing
-                        % its state
-                        qToggleSelectMenu   = true;
-                        qSelectMenuOpen     = ~qSelectMenuOpen;
-                    end
-                    % update info text
-                    % text only changes when calibration selection changes,
-                    % but putting these lines in the above if makes logic
-                    % more complicated. Now we regenerate the same text
-                    % when switching between viewing calibration and
-                    % validation output, thats an unimportant price to pay
-                    % for simpler logic
-                    Screen('TextFont', wpnt(end), obj.settings.UI.val.avg.text.font, obj.settings.UI.val.avg.text.style);
-                    Screen('TextSize', wpnt(end), obj.settings.UI.val.avg.text.size);
-                    if ~isempty(iVal) && isfield(cal{selection}.val{iVal},'acc1D')
-                        valText = getAverageDataQualityText(cal{selection}.eye, obj.settings.UI.val.avg.text.eyeColors, cal{selection}.val{iVal});
-                    else
-                        valText = sprintf('no validation was performed');
-                        qShowCal = true;
-                    end
-                    valInfoTopTextCache = obj.getTextCache(wpnt(end),valText,OffsetRect([-5 0 5 10],obj.scrInfo.resolution{end}(1)/2,.02*obj.scrInfo.resolution{end}(2)),'vSpacing',obj.settings.UI.val.avg.text.vSpacing,'yalign','top','xlayout','left','baseColor',obj.settings.UI.val.avg.text.color);
-
-                    % get info about where points were on screen
-                    if qShowCal
-                        pointPosTemp    = cal{selection}.cal.pointPos;
-                        tobiiPoints     = cat(2,cal{selection}.cal.result.points.position).'; % these are in some order different from presentation, we need to reorder pointPos to match
-                        pointPos        = zeros(size(tobiiPoints,1),5);
-                        for p=1:size(tobiiPoints,1)
-                            [~,i] = min(hypot(pointPosTemp(:,4)-tobiiPoints(p,1),pointPosTemp(:,5)-tobiiPoints(p,2)));
-                            pointPos(p,:) = pointPosTemp(i,:);
-                        end
-                    else
-                        pointPos = cal{selection}.val{iVal}.pointPos;
-                    end
-                    % pointPos now contains: [ID pos_screen_pix_x pos_screen_pix_y pos_tracker_norm_x pos_tracker_norm_y]
-                    % convert all to norm to work with
-                    pointPos    = [pointPos(:,1) bsxfun(@rdivide,pointPos(:,2:3),obj.scrInfo.resolution{1}) pointPos(:,4:5)];
-                    nPoints     = size(pointPos,1);
-                    if qShowInTrackerSpace
-                        pointPosPix = bsxfun(@times,pointPos(:,4:5),obj.scrInfo.resolution{1});
-                    else
-                        pointPosPix = bsxfun(@times,pointPos(:,2:3),obj.scrInfo.resolution{1});
-                    end
-                    calValPos   = bsxfun(@plus,pointPosPix*obj.scrInfo.sFac,obj.scrInfo.offset);
-
-                    if qHasTrackerSpacePos || (~qShowCal && qHasValData)
-                        % get rects around validation points
-                        calValRects = zeros(nPoints,4);
-                        for p=1:nPoints
-                            calValRects(p,:)= CenterRectOnPointd([0 0 fixPointRectSz fixPointRectSz],calValPos(p,1),calValPos(p,2));
-                        end
-
-                        % update info displays
-                        infoBoxRects        = nan(  nPoints,4);
-                        infoShowRects       = nan(  nPoints,4);
-                        qStickyShowPointInfo= false(nPoints,1);
-                        pointTextCache      = cell( nPoints,1);
-                    else
-                        calValRects   = [];
-                        infoShowRects = [];
-                    end
-
-                    qUpdateCalDisplay   = false;
+            end
+            if qLoaded
+                selection   = pendingLoad.target;
+                menu.active = find(selection==iValidCals);
+                if pendingLoad.qIssued  % else nothing was loaded, and calibratedEyes is already correct
+                    obj.setCalibratedEyes(Titta.snapshotEyes(cal{selection}.cal));
                 end
+                pendingLoad = [];
+                qHasCal     = ~isempty(cal{selection}.cal.result);
+                [iVal,qHasValData,selectedEyes] = validationInfo(cal{selection});
+                qShowCal    = qShowCal && qHasCal;
+                updateButtons(but,obj.settings.UI.button.val,obj.scrInfo.resolution{end},qHasTrackerSpacePos,qHasCal,qHasValData);
+                qUpdateCalDisplay   = true;
+                qUpdateCursors      = true;
             end
         end
 
+        % update what is shown when the calibration or the view changed
+        if qUpdateCalDisplay
+            [valInfoTopTextCache,pointPos,calValPos,qShowCal] = calValDisplay(obj,wpnt,cal{selection},iVal,qShowCal && qHasCal,qShowInTrackerSpace);
+            nPoints     = size(pointPos,1);
+            calValRects = [];
+            if qHasTrackerSpacePos || (~qShowCal && qHasValData)
+                % get rects around points, info is shown when hovering over them
+                calValRects = zeros(nPoints,4);
+                for p=1:nPoints
+                    calValRects(p,:)= CenterRectOnPointd([0 0 fixPointRectSz fixPointRectSz],calValPos(p,1),calValPos(p,2));
+                end
+            end
+            % reset info displays
+            infoBoxRects        = nan(  nPoints,4);
+            infoShowRects       = nan(  nPoints,4);
+            qStickyShowPointInfo= false(nPoints,1);
+            pointTextCache      = cell( nPoints,1);
+            qUpdateCalDisplay   = false;
+        end
+
         % setup cursors
-        if qToggleSelectMenu
+        if qUpdateCursors
+            qUpdateCursors      = false;
             butRects            = cat(1,but.rect);
-            currentMenuSel      = find(selection==iValidCals);
-            qSelectMenuOpen     = ~qSelectMenuOpen;
-            qChangeMenuArrow    = qSelectMenuOpen;  % if opening, also set arrow, so this should also be true
-            qToggleSelectMenu   = false;
-            if qSelectMenuOpen
-                cursors.rect    = [menuRects.' butRects(1:3,:).'];
-                cursors.cursor  = repmat(obj.settings.UI.cursor.clickable,1,size(menuRects,1)+3); % clickable items
+            if menu.isOpen
+                cursors.rect    = [menu.rects butRects(1:3,:).'];
+                cursors.cursor  = repmat(obj.settings.UI.cursor.clickable,1,size(menu.rects,2)+3); % clickable items
             else
                 cursors.rect    = butRects.';
                 cursors.cursor  = repmat(obj.settings.UI.cursor.clickable,1,length(cursors.rect));      % clickable items
@@ -321,13 +236,6 @@ function [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
             % NB: don't reset cursor to invisible here as it will then flicker every
             % time you click something. default behaviour is good here
             cursor = Titta.ui.cursorUpdater(cursors);
-        end
-        if qChangeMenuArrow
-            % setup arrow that can be moved with arrow keys
-            rect = menuRects(currentMenuSel,:);
-            rect(3) = rect(1)+RectWidth(rect)*.07;
-            menuActiveCache = obj.getTextCache(wpnt(end),' <color=ff0000>-><color>',rect);
-            qChangeMenuArrow = false;
         end
 
         % setup overlay with data quality info for specific point
@@ -421,26 +329,14 @@ function [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
             but(1).draw(mousePos);
             but(2).draw(mousePos);
             but(3).draw(mousePos);
-            but(4).draw(mousePos,qSelectMenuOpen);
+            but(4).draw(mousePos,menu.isOpen);
             but(5).draw(mousePos);
             but(6).draw(mousePos,qShowGaze);
             but(7).draw(mousePos,qShowInTrackerSpace);
             but(8).draw(mousePos,qShowCal);
             but(9).draw(mousePos);
-            % if selection menu open, draw on top
-            if qSelectMenuOpen
-                % menu background
-                Screen('FillRect',wpnt(end),menuBgClr,menuBackRect);
-                % menuRects, inactive and currently active
-                qActive = iValidCals==selection;
-                Screen('FillRect',wpnt(end),menuItemClr      ,menuRects(~qActive,:).');
-                Screen('FillRect',wpnt(end),menuItemClrActive,menuRects( qActive,:).');
-                % text in each rect
-                for c=1:length(iValidCals)
-                    obj.drawCachedText(menuTextCache(c));
-                end
-                obj.drawCachedText(menuActiveCache);
-            end
+            % if menu open, draw on top
+            menu.draw();
             % show info for validation point, if wanted
             if ~isempty(infoShowRects) && any(~isnan(infoShowRects(:,1)))
                 for ip = 1:size(infoShowRects,1)
@@ -495,8 +391,20 @@ function [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
             if qHasOperatorScreen
                 Screen('Flip',wpnt(2),[],[],2);
             end
-            if qAwaitingCalChange
-                % break out of draw loop
+            if ~isempty(pendingLoad)
+                % waiting for the eye tracker. Ignore all input, except for a
+                % full stop. Break out of draw loop to check on the load
+                [mx,my,~,keyCode,shiftIsDown] = obj.getNewMouseKeyPress(wpnt(end));
+                if any(keyCode) && shiftIsDown && any(strcmpi(KbName(keyCode),'escape'))
+                    % Leaving joins the SDK worker anyway. Account for the
+                    % pending apply before cleanup records the aborted session.
+                    result = obj.waitCalibration('ApplyCalibrationData');
+                    if result.status==0
+                        obj.setCalibratedEyes(Titta.snapshotEyes(cal{pendingLoad.target}.cal));
+                    end
+                    status = -5;
+                    qDoneCalibSelection = true;
+                end
                 break;
             end
 
@@ -505,52 +413,57 @@ function [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
             % update cursor look if needed
             cursor.update(mx,my);
             if any(buttons)
-                % don't care which button for now. determine if clicked on either
-                % of the buttons
-                if qSelectMenuOpen
-                    iIn = find(Titta.ui.inRect([mx my],[menuRects.' menuBackRect.']),1);   % press on button is also in rect of whole menu, so we get multiple returns here in this case. ignore all but first, which is the actual menu button pressed
-                    if ~isempty(iIn) && iIn<=length(iValidCals)
-                        newSelection        = iValidCals(iIn);
-                        qSelectedCalChanged = selection~=newSelection;
-                        qToggleSelectMenu   = true;
-                        break;
-                    else
-                        qToggleSelectMenu   = true;
-                        break;
-                    end
+                % don't care which button for now. determine if clicked on the
+                % menu or either of the buttons
+                [menuAction,item] = menu.click([mx my]);
+                if strcmp(menuAction,'chosen')
+                    newSelection    = iValidCals(item);
+                    menu.close();
+                    qUpdateCursors  = true;
+                    break;
+                elseif strcmp(menuAction,'handled')
+                    % a click in the menu never reaches a button underneath it
+                    break;
+                elseif strcmp(menuAction,'closed')
+                    % clicked outside the menu: also handle the button that was
+                    % clicked, if any
+                    qUpdateCursors  = true;
                 end
-                if ~qSelectMenuOpen || qToggleSelectMenu     % if menu not open or menu closing because pressed outside the menu, check if pressed any of these menu buttons
-                    qIn = Titta.ui.inRect([mx my],butRects.');
-                    if any(qIn)
-                        if qIn(1)
-                            status = -1;
-                            qDoneCalibSelection = true;
-                        elseif qIn(2)
-                            status = -2;
-                            qDoneCalibSelection = true;
-                        elseif qIn(3)
-                            status = 1;
-                            qDoneCalibSelection = true;
-                        elseif qIn(4)
-                            qToggleSelectMenu   = true;
-                        elseif qIn(5)
-                            status = -3;
-                            qDoneCalibSelection = true;
-                        elseif qIn(6)
-                            qToggleGaze         = true;
-                            qShowGazeToAll      = shiftIsDown;
-                        elseif qIn(7)
-                            qUpdateCalDisplay   = true;
-                            qShowInTrackerSpace = ~qShowInTrackerSpace;
-                        elseif qIn(8)
-                            qUpdateCalDisplay   = true;
-                            qShowCal            = ~qShowCal;
-                        elseif qIn(9)
-                            qShowPlotOverlay    = true;
+                qIn = Titta.ui.inRect([mx my],butRects.');
+                if any(qIn)
+                    if qIn(1)
+                        status = -1;
+                        qDoneCalibSelection = true;
+                    elseif qIn(2)
+                        status = -2;
+                        qDoneCalibSelection = true;
+                    elseif qIn(3)
+                        status = 1;
+                        qDoneCalibSelection = true;
+                    elseif qIn(4)
+                        if ~strcmp(menuAction,'closed')     % if menu was open, we just closed it
+                            menu.open();
+                            qUpdateCursors  = true;
                         end
-                        qStickyShowPointInfo(:) = false;
-                        break;
+                    elseif qIn(5)
+                        status = -3;
+                        qDoneCalibSelection = true;
+                    elseif qIn(6)
+                        qToggleGaze         = true;
+                        qShowGazeToAll      = shiftIsDown;
+                    elseif qIn(7)
+                        qUpdateCalDisplay   = true;
+                        qShowInTrackerSpace = ~qShowInTrackerSpace;
+                    elseif qIn(8)
+                        qUpdateCalDisplay   = true;
+                        qShowCal            = ~qShowCal;
+                    elseif qIn(9)
+                        qShowPlotOverlay    = true;
                     end
+                    qStickyShowPointInfo(:) = false;
+                    break;
+                elseif strcmp(menuAction,'closed')
+                    break;
                 end
             elseif any(keyCode)
                 keys = KbName(keyCode);
@@ -577,45 +490,16 @@ function [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
                 end
 
                 % user-defined accelerators
-                if qSelectMenuOpen
-                    if any(strcmpi(keys,'escape')) || any(strcmpi(keys,obj.settings.UI.button.val.selcal.accelerator))
-                        qToggleSelectMenu = true;
-                        break;
-                    elseif ismember(keys(1),{'1','2','3','4','5','6','7','8','9'})  % key 1 is '1!', for instance, so check if 1 is contained instead if strcmp
-                        requested           = str2double(keys(1));
-                        if requested<=length(iValidCals)
-                            newSelection        = iValidCals(requested);
-                            qSelectedCalChanged = selection~=newSelection;
-                            qToggleSelectMenu   = true;
-                        end
-                        break;
-                    elseif any(ismember(lower(keys),{'kp_enter','return','enter'})) % lowercase versions of possible return key names (also include numpad's enter)
-                        newSelection        = iValidCals(currentMenuSel);
-                        qSelectedCalChanged = selection~=newSelection;
-                        qToggleSelectMenu   = true;
-                        break;
-                    else
-                        if ~iscell(keys), keys = {keys}; end
-                        if any(cellfun(@(x) ~isempty(strfind(lower(x(1:min(2,end))),'up')),keys))
-                            % up arrow key (test so round-about
-                            % because KbName could return both 'up'
-                            % and 'UpArrow', depending on platform
-                            % and mode)
-                            if currentMenuSel>1
-                                currentMenuSel   = currentMenuSel-1;
-                                qChangeMenuArrow = true;
-                                break;
-                            end
-                        elseif any(cellfun(@(x) ~isempty(strfind(lower(x(1:min(4,end))),'down')),keys))
-                            % down key
-                            if currentMenuSel<length(iValidCals)
-                                currentMenuSel   = currentMenuSel+1;
-                                qChangeMenuArrow = true;
-                                break;
-                            end
-                        end
-                    end
-                else
+                [menuAction,item] = menu.key(keys);
+                if strcmp(menuAction,'chosen')
+                    newSelection    = iValidCals(item);
+                    menu.close();
+                    qUpdateCursors  = true;
+                    break;
+                elseif strcmp(menuAction,'closed')
+                    qUpdateCursors  = true;
+                    break;
+                elseif strcmp(menuAction,'none')
                     if any(strcmpi(keys,obj.settings.UI.button.val.continue.accelerator)) && ~shiftIsDown
                         status = 1;
                         qDoneCalibSelection = true;
@@ -637,7 +521,8 @@ function [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
                         qStickyShowPointInfo(:) = false;
                         break;
                     elseif any(strcmpi(keys,obj.settings.UI.button.val.selcal.accelerator)) && ~shiftIsDown && qHasMultipleValidCals
-                        qToggleSelectMenu   = true;
+                        menu.open();
+                        qUpdateCursors      = true;
                         qStickyShowPointInfo(:) = false;
                         break;
                     elseif any(strcmpi(keys,obj.settings.UI.button.val.toggGaze.accelerator))
@@ -665,7 +550,7 @@ function [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
             % check if hovering over point for which we have info
             if ~isempty(calValRects)
                 iIn = find(Titta.ui.inRect([mx my],calValRects.'));
-                if ~isempty(iIn) && ~qSelectMenuOpen
+                if ~isempty(iIn) && ~menu.isOpen
                     % see if new point
                     if isnan(infoShowRects(iIn,1))
                         openInfoForPoint = iIn;
@@ -697,6 +582,77 @@ function [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
         obj.buffer.clearTimeRange('gaze',gazeStartT);
     end
     HideCursor;
+end
+
+%%% switching calibration
+function pending = startLoad(obj,cal,target,isRestore)
+% Start loading calibration target. If that fails, pending tells what to do:
+%   isRestore           this was an attempt to restore the previous calibration
+%   qClearedPrevious    the previous calibration has been cleared, since
+%                       calibration mode was reentered. If false, the eye
+%                       tracker still uses it when loading fails
+% qIssued is false if there was nothing to load, as for a calibration without
+% points. Target is then already active.
+pending = struct('target',target,'isRestore',isRestore,'qClearedPrevious',false,'qIssued',false);
+[pending.qIssued,pending.qClearedPrevious] = obj.loadOtherCal(cal{target},target,true,true);
+end
+
+function [qLoaded,result] = checkLoad(obj,pending)
+% result is that from the eye tracker, empty if there is none (yet)
+result  = [];
+qLoaded = ~pending.qIssued;
+if pending.qIssued
+    result  = obj.pollCalibration('ApplyCalibrationData');
+    qLoaded = ~isempty(result) && result.status==0;     % TOBII_RESEARCH_STATUS_OK
+end
+end
+
+%%% updating what is shown
+function [textCache,pointPos,pixPos,qShowCal] = calValDisplay(obj,wpnt,attempt,iVal,qShowCal,qInTrackerSpace)
+% textCache is the text at the top of the screen. pointPos contains for each
+% point: [ID pos_screen_norm_x pos_screen_norm_y pos_tracker_norm_x
+% pos_tracker_norm_y]. pixPos is where to draw them. If there is no validation,
+% calibration data is shown, if any.
+Screen('TextFont', wpnt(end), obj.settings.UI.val.avg.text.font, obj.settings.UI.val.avg.text.style);
+Screen('TextSize', wpnt(end), obj.settings.UI.val.avg.text.size);
+if ~isempty(iVal) && isfield(attempt.val{iVal},'acc1D')
+    str = getAverageDataQualityText(attempt.eye, obj.settings.UI.val.avg.text.eyeColors, attempt.val{iVal});
+else
+    str = 'no validation was performed';
+    qShowCal = ~isempty(attempt.cal.result);
+end
+textCache = obj.getTextCache(wpnt(end),str,OffsetRect([-5 0 5 10],obj.scrInfo.resolution{end}(1)/2,.02*obj.scrInfo.resolution{end}(2)),'vSpacing',obj.settings.UI.val.avg.text.vSpacing,'yalign','top','xlayout','left','baseColor',obj.settings.UI.val.avg.text.color);
+
+% get info about where points were on screen
+% contains: [ID pos_screen_pix_x pos_screen_pix_y pos_tracker_norm_x pos_tracker_norm_y]
+if qShowCal
+    tobiiPoints = cat(2,attempt.cal.result.points.position).';  % these are in some order different from presentation, we need to reorder pointPos to match
+    pointPos    = zeros(size(tobiiPoints,1),5);
+    for p=1:size(tobiiPoints,1)
+        [~,i] = min(hypot(attempt.cal.pointPos(:,4)-tobiiPoints(p,1),attempt.cal.pointPos(:,5)-tobiiPoints(p,2)));
+        pointPos(p,:) = attempt.cal.pointPos(i,:);
+    end
+elseif ~isempty(iVal) && ~isempty(attempt.val{iVal}.pointPos)
+    pointPos = attempt.val{iVal}.pointPos;
+else
+    pointPos = zeros(0,5);      % neither calibration nor validation points
+end
+% convert all to norm to work with
+pointPos(:,2:3) = bsxfun(@rdivide,pointPos(:,2:3),obj.scrInfo.resolution{1});
+if qInTrackerSpace
+    pixPos = bsxfun(@times,pointPos(:,4:5),obj.scrInfo.resolution{1});
+else
+    pixPos = bsxfun(@times,pointPos(:,2:3),obj.scrInfo.resolution{1});
+end
+pixPos = bsxfun(@plus,pixPos*obj.scrInfo.sFac,obj.scrInfo.offset);
+end
+
+function updateButtons(but,settings,res,qHasTrackerSpacePos,qHasCal,qHasValData)
+% show those buttons that can be used for the selected calibration
+but(7).visible = settings.toggSpace.visible && qHasTrackerSpacePos;
+but(8).visible = settings.toggCal  .visible && qHasCal;
+but(9).visible = settings.toggPlot .visible && qHasValData;
+layoutButtons(but,res);
 end
 
 function layoutButtons(but,res)

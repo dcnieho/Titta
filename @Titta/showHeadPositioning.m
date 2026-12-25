@@ -72,30 +72,15 @@ function [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
     % setup fixation points in the corners of the screen
     fixPos = ([-1 -1; -1 1; 1 1; 1 -1]*.9/2+.5) .* repmat(obj.scrInfo.resolution{1},4,1);
 
-    % setup menu, if any
-    currentMenuItem = 0;
+    % setup menu for choosing eye(s) to calibrate
+    eyes            = {'both','left','right'};
     qCalReset       = false;
+    menu            = Titta.ui.Menu(obj.settings.UI.setup.menu,300,obj.scrInfo.center{end},wpnt(end),funs);
+    menu.closeKeys  = obj.settings.UI.button.setup.changeeye.accelerator;
     if qCanDoMonocularCalib
-        margin          = 10;
-        pad             = 3;
-        height          = 45;
-        nElem           = 3;
-        totHeight       = nElem*(height+pad)-pad;
-        width           = 300;
-        % menu background
-        menuBackRect    = [-.5*width+obj.scrInfo.center{end}(1)-margin -.5*totHeight+obj.scrInfo.center{end}(2)-margin .5*width+obj.scrInfo.center{end}(1)+margin .5*totHeight+obj.scrInfo.center{end}(2)+margin];
-        % menuRects
-        menuRects       = repmat([-.5*width+obj.scrInfo.center{end}(1) -height/2+obj.scrInfo.center{end}(2) .5*width+obj.scrInfo.center{end}(1) height/2+obj.scrInfo.center{end}(2)],nElem,1);
-        menuRects       = menuRects+bsxfun(@times,[height*([0:nElem-1]+.5)+[0:nElem-1]*pad-totHeight/2].',[0 1 0 1]); %#ok<NBRAK>
-        % text in each rect
         Screen('TextFont',  wpnt(end), obj.settings.UI.setup.menu.text.font, obj.settings.UI.setup.menu.text.style);
         Screen('TextSize',  wpnt(end), obj.settings.UI.setup.menu.text.size);
-        menuTextCache(1)= obj.getTextCache(wpnt(end), '(1) both eyes',menuRects(1,:),'baseColor',obj.settings.UI.val.menu.text.color);
-        menuTextCache(2)= obj.getTextCache(wpnt(end), '(2) left eye' ,menuRects(2,:),'baseColor',obj.settings.UI.val.menu.text.color);
-        menuTextCache(3)= obj.getTextCache(wpnt(end),'(3) right eye' ,menuRects(3,:),'baseColor',obj.settings.UI.val.menu.text.color);
-
-        % get current state
-        currentMenuItem = find(ismember({'both','left','right'},obj.calibrationEye));
+        menu.setItems({'(1) both eyes','(2) left eye','(3) right eye'},find(strcmp(eyes,obj.calibrationEye)));
     end
 
     % setup text for positioning message
@@ -106,16 +91,9 @@ function [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
         Screen('TextSize',  wpnt(2), obj.settings.UI.operator.setup.instruct.size);
     end
 
-    % setup colors
-    menuBgClr           = obj.getColorForWindow(obj.settings.UI.setup.menu.bgColor        ,wpnt(end));
-    menuItemClr         = obj.getColorForWindow(obj.settings.UI.setup.menu.itemColor      ,wpnt(end));
-    menuItemClrActive   = obj.getColorForWindow(obj.settings.UI.setup.menu.itemColorActive,wpnt(end));
-
     % get tracking status and visualize
-    qToggleSelectMenu   = true;
-    qSelectMenuOpen     = true;     % gets set to false on first draw as toggle above is true (hack to make sure we're set up on first entrance of draw loop)
-    qChangeMenuArrow    = false;
-    qSelectedEyeChanged = false;
+    qUpdateCursors      = true;
+    newEye              = '';           % eye(s) chosen by operator, if changed
     qToggleEyeImage     = qHasOperatorScreen;  % eye images default off if single screen, default on if have operator screen
     qShowEyeImage       = false;
     szs                 = zeros(2,4);
@@ -205,38 +183,22 @@ function [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
         end
 
         % update calibration mode
-        if qSelectedEyeChanged
-            switch currentMenuSel
-                case 1
-                    mode = 'both';
-                case 2
-                    mode = 'left';
-                case 3
-                    mode = 'right';
-            end
-            obj.changeAndCheckCalibEyeMode(mode);
-            obj.sendMessage(sprintf('CHANGE SETUP to %s',getEyeLbl(obj.calibrationEye)));
-            % exit and reenter calibration mode, if needed
-            if obj.doLeaveCalibrationMode()     % returns false if we weren't in calibration mode to begin with
-                obj.doEnterCalibrationMode();
-                qCalReset = true;               % reentering calibration mode clears whatever was already loaded
-            end
+        if ~isempty(newEye)
+            cleared = obj.switchCalibrationEye(newEye);
+            qCalReset = qCalReset || cleared;
             % update states of this screen
-            currentMenuItem = currentMenuSel;
+            menu.active     = find(strcmp(eyes,obj.calibrationEye));
             headP.crossEye  = getDisabledEyeIndex(obj.calibrationEye);
             headO.crossEye  = headP.crossEye;
-            qSelectedEyeChanged = false;
+            newEye          = '';
         end
 
         % setup cursors
-        if qToggleSelectMenu
-            qSelectMenuOpen     = ~qSelectMenuOpen;
-            qChangeMenuArrow    = qSelectMenuOpen;  % if opening, also set arrow, so this should also be true
-            qToggleSelectMenu   = false;
-            currentMenuSel      = currentMenuItem;
-            if qSelectMenuOpen
-                cursors.rect    = menuRects.';
-                cursors.cursor  = repmat(obj.settings.UI.cursor.clickable,1,size(menuRects,1));     % clickable items
+        if qUpdateCursors
+            qUpdateCursors      = false;
+            if menu.isOpen
+                cursors.rect    = menu.rects;
+                cursors.cursor  = repmat(obj.settings.UI.cursor.clickable,1,size(menu.rects,2));    % clickable items
             else
                 cursors.rect    = butRects;
                 cursors.cursor  = repmat(obj.settings.UI.cursor.clickable,1,length(cursors.rect));  % clickable items
@@ -247,14 +209,6 @@ function [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
             % NB: don't reset cursor to invisible here as it will then flicker every
             % time you click something. default behaviour is good here
             cursor = Titta.ui.cursorUpdater(cursors);
-        end
-
-        if qChangeMenuArrow
-            % setup arrow that can be moved with arrow keys
-            rect = menuRects(currentMenuSel,:);
-            rect(3) = rect(1)+RectWidth(rect)*.07;
-            menuActiveCache = obj.getTextCache(wpnt(end),' <color=ff0000>-><color>',rect);
-            qChangeMenuArrow = false;
         end
 
         % get latest data from eye-tracker
@@ -330,7 +284,7 @@ function [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
         end
 
         % draw buttons
-        but(1).draw([mx my],qSelectMenuOpen);
+        but(1).draw([mx my],menu.isOpen);
         but(2).draw([mx my],qShowEyeImage);
         but(3).draw([mx my]);
         but(4).draw([mx my]);
@@ -340,20 +294,8 @@ function [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
             obj.drawFixPoints(wpnt(1),fixPos,obj.settings.UI.setup.fixBackSize,obj.settings.UI.setup.fixFrontSize,obj.settings.UI.setup.fixBackColor,obj.settings.UI.setup.fixFrontColor);
         end
 
-        % if selection menu open, draw on top
-        if qSelectMenuOpen
-            % menu background
-            Screen('FillRect',wpnt(end),menuBgClr,menuBackRect);
-            % menuRects, inactive and currently active
-            qActive = [1:3]==currentMenuItem; %#ok<NBRAK>
-            Screen('FillRect',wpnt(end),menuItemClr,menuRects(~qActive,:).');
-            Screen('FillRect',wpnt(end),menuItemClrActive,menuRects( qActive,:).');
-            % text in each rect
-            for c=1:3
-                obj.drawCachedText(menuTextCache(c));
-            end
-            obj.drawCachedText(menuActiveCache);
-        end
+        % if menu open, draw on top
+        menu.draw();
 
         % drawing done, show
         Screen('Flip',wpnt(1),[]);
@@ -367,22 +309,16 @@ function [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
         % update cursor look if needed
         cursor.update(mx,my);
         if any(buttons)
-            % don't care which button for now. determine if clicked on either
-            % of the buttons
-            if qSelectMenuOpen
-                iIn = find(Titta.ui.inRect([mx my],[menuRects.' menuBackRect.']),1);   % press on button is also in rect of whole menu, so we get multiple returns here in this case. ignore all but first, which is the actual menu button pressed
-                if ~isempty(iIn) && iIn<=3
-                    currentMenuSel      = iIn;
-                    qSelectedEyeChanged = currentMenuItem~=currentMenuSel;
-                    qToggleSelectMenu   = true;
-                else
-                    qToggleSelectMenu   = true;
-                end
-            end
-            if ~qSelectMenuOpen || qToggleSelectMenu     % if menu not open or menu closing because pressed outside the menu, check if pressed any of these menu buttons
+            % don't care which button for now. determine if clicked on the menu
+            % or either of the buttons
+            [menuAction,item] = menu.click([mx my]);
+            if ismember(menuAction,{'none','closed'})   % a click in the menu never reaches a button underneath it
                 qIn = Titta.ui.inRect([mx my],butRects);
                 if qIn(1) && qCanDoMonocularCalib
-                    qToggleSelectMenu = true;
+                    if ~strcmp(menuAction,'closed')     % if menu was open, we just closed it
+                        menu.open();
+                        qUpdateCursors = true;
+                    end
                 elseif qIn(2) && qHasEyeIm
                     qToggleEyeImage = true;
                 elseif qIn(3)
@@ -414,38 +350,11 @@ function [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
             end
 
             % user-defined accelerators
-            if qSelectMenuOpen
-                if any(strcmpi(keys,'escape')) || any(strcmpi(keys,obj.settings.UI.button.setup.changeeye.accelerator))
-                    qToggleSelectMenu = true;
-                elseif ismember(keys(1),{'1','2','3'})  % key 1 is '1!', for instance, so check if 1 is contained instead if strcmp
-                    currentMenuSel      = str2double(keys(1));
-                    qSelectedEyeChanged = currentMenuItem~=currentMenuSel;
-                    qToggleSelectMenu   = true;
-                elseif any(ismember(lower(keys),{'kp_enter','return','enter'})) % lowercase versions of possible return key names (also include numpad's enter)
-                    qSelectedEyeChanged = currentMenuItem~=currentMenuSel;
-                    qToggleSelectMenu   = true;
-                else
-                    if ~iscell(keys), keys = {keys}; end
-                    if any(cellfun(@(x) ~isempty(strfind(lower(x(1:min(2,end))),'up')),keys))
-                        % up arrow key (test so round-about
-                        % because KbName could return both 'up'
-                        % and 'UpArrow', depending on platform
-                        % and mode)
-                        if currentMenuSel>1
-                            currentMenuSel   = currentMenuSel-1;
-                            qChangeMenuArrow = true;
-                        end
-                    elseif any(cellfun(@(x) ~isempty(strfind(lower(x(1:min(4,end))),'down')),keys))
-                        % down key
-                        if currentMenuSel<3
-                            currentMenuSel   = currentMenuSel+1;
-                            qChangeMenuArrow = true;
-                        end
-                    end
-                end
-            else
+            [menuAction,item] = menu.key(keys);
+            if strcmp(menuAction,'none')
                 if any(strcmpi(keys,obj.settings.UI.button.setup.changeeye.accelerator)) && qCanDoMonocularCalib
-                    qToggleSelectMenu = true;
+                    menu.open();
+                    qUpdateCursors = true;
                 elseif any(strcmpi(keys,obj.settings.UI.button.setup.toggEyeIm.accelerator)) && qHasEyeIm
                     qToggleEyeImage = true;
                 elseif any(strcmpi(keys,obj.settings.UI.button.setup.cal.accelerator))
@@ -456,6 +365,18 @@ function [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
                     break;
                 end
             end
+        else
+            menuAction = 'none';
+        end
+        if strcmp(menuAction,'chosen')
+            if item~=menu.active
+                newEye = eyes{item};
+            end
+            menu.close();
+            menuAction = 'closed';
+        end
+        if strcmp(menuAction,'closed')
+            qUpdateCursors = true;
         end
     end
 

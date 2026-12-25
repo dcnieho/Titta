@@ -7,7 +7,7 @@ function restoreCalibration(obj,wpnt,state,mode,controller,saved)
         if isa(draw,'function_handle')
             cleanupStep(@() draw(wpnt(1),'fullCleanUp',nan,nan,nan,nan));
         end
-        cleanupStep(@() obj.buffer.leaveCalibrationMode(true));
+        cleanupStep(@() obj.resetCalibrationMode());    % NB: also drops results that arrive after this
         cleanupStep(@() obj.closeEyeTextures());
         obj.settings = saved.settings;
         % Keep confirmed state changes even if the operator aborted before

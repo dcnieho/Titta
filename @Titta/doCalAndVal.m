@@ -56,6 +56,14 @@ function out = doCalAndVal(obj,wpnt,kCal,out)
                 % can't actually calibrate if user requested no
                 % calibration points: result and computedCal stay
                 % empty in that case.
+                % A calibration that is still active on the eye tracker
+                % for this eye (e.g. loaded from a previous session) must be
+                % cleared. This clears both eyes, so don't do it when only
+                % the other eye is calibrated.
+                if any(obj.calibratedEyes & Titta.eyeMask(obj.calibrationEye))
+                    obj.doLeaveCalibrationMode();
+                    obj.doEnterCalibrationMode();
+                end
                 obj.sendMessage(sprintf('NO CALIBRATION POINTS, DEFAULT APPLIED (%s), calibration no. %d',eyeLbl,kCal));
             end
         end
