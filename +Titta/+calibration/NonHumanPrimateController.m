@@ -136,7 +136,6 @@ classdef NonHumanPrimateController < handle
         lastUpdate                  = {};
 
         drawState                   = 0;            % 0: don't issue draws from here; 1: new command should be given to drawer; 2: regular draw command should be given
-        drawExtraFrame              = false;        % because command in tick() is only processed in Titta after fixation point is drawn, we need to draw one extra frame here to avoid flashing when starting calibration point collection
 
         backupPaceDuration          = struct('cal',[],'val',[]);
     end
@@ -226,7 +225,7 @@ classdef NonHumanPrimateController < handle
                     obj.controlState = obj.stateEnum.cal_calibrating;
                     if obj.isActive
                         obj.drawState = 1;
-                        obj.calDisplay.videoSize = obj.calVideoSize;
+                        obj.setVideoSize(obj.calVideoSize);
                     end
                     obj.shouldUpdateStatusText = true;
                     if bitget(obj.logTypes,1)
@@ -293,7 +292,7 @@ classdef NonHumanPrimateController < handle
                         case obj.stateEnum.cal_gazing
                             if obj.shouldRewindState
                                 obj.videoSize = 1;
-                                obj.calDisplay.videoSize = obj.videoSizes(obj.videoSize,:);
+                                obj.setVideoSize(obj.videoSizes(obj.videoSize,:));
                                 obj.drawState = 1;
                                 obj.shouldUpdateStatusText = true;
                                 if obj.reEntryStateCal<obj.stateEnum.cal_gazing
@@ -310,7 +309,7 @@ classdef NonHumanPrimateController < handle
                             else
                                 obj.controlState = obj.stateEnum.cal_calibrating;
                                 obj.drawState = 1;
-                                obj.calDisplay.videoSize = obj.calVideoSize;
+                                obj.setVideoSize(obj.calVideoSize);
                                 obj.shouldUpdateStatusText = true;
                                 if bitget(obj.logTypes,1)
                                     obj.log_to_cmd('calibrating');
@@ -592,16 +591,16 @@ classdef NonHumanPrimateController < handle
             if ~obj.isActive && ~obj.isNonActiveShowingVideo && ~obj.isShowingPointManually
                 return;
             end
-            if obj.drawState>0 && ~obj.isShowingPointManually
+            if obj.drawState>0 && ~obj.isPointShown     % else, Titta is showing the point for us
                 drawCmd = 'draw';
                 if obj.drawState==1
                     drawCmd = 'new';
-                    if obj.controlState == obj.stateEnum.cal_positioning
+                    if obj.controlState == obj.stateEnum.cal_positioning && ~obj.isNonActiveShowingVideo
                         obj.calDisplay.videoSize = obj.videoSizes(1,:);
                     end
                 end
                 pos = [nan nan];
-                if ~obj.isActive && obj.isNonActiveShowingVideo
+                if obj.isNonActiveShowingVideo  % also when done but not switched off yet
                     pos = obj.scrRes/2;
                 elseif ismember(obj.controlState, [obj.stateEnum.cal_positioning obj.stateEnum.cal_gazing])
                     pos = obj.scrRes/2;
@@ -612,18 +611,9 @@ classdef NonHumanPrimateController < handle
                     valPos = obj.valPoss(obj.valPoint,:).*obj.scrRes(:).';
                     pos = valPos;
                 end
-                % Don't call draw here if we've issued a command to collect
-                % calibration data for a point and haven't gotten a status
-                % update yet, then Titta is showing the point for us
-                if obj.awaitingPointResult~=1 || obj.drawExtraFrame
-                    obj.calDisplay.doDraw(wpnts(1),drawCmd,nan,pos,tick,obj.stage);
-                end
+                obj.calDisplay.doDraw(wpnts(1),drawCmd,nan,pos,tick,obj.stage);
                 if ~isnan(pos(1))
                     obj.drawState = 2;
-                end
-
-                if obj.awaitingPointResult~=1 && obj.drawExtraFrame
-                    obj.drawExtraFrame = false;
                 end
             end
 
@@ -724,7 +714,6 @@ classdef NonHumanPrimateController < handle
             obj.awaitingPointResult = 0;
 
             obj.drawState           = 1;
-            obj.drawExtraFrame      = false;
             obj.backupPaceDuration  = struct('cal',[],'val',[]);
         end
 
@@ -749,14 +738,14 @@ classdef NonHumanPrimateController < handle
                 end
                 % for positioning, draw() sets the size
                 if obj.controlState==obj.stateEnum.cal_gazing
-                    obj.calDisplay.videoSize = obj.videoSizes(obj.videoSize,:);
+                    obj.setVideoSize(obj.videoSizes(obj.videoSize,:));
                 elseif obj.controlState==obj.stateEnum.cal_calibrating
-                    obj.calDisplay.videoSize = obj.calVideoSize;
+                    obj.setVideoSize(obj.calVideoSize);
                 end
             else
                 obj.clearValNow = true; % always issue a validation clear, in case there is any data
                 obj.controlState = obj.stateEnum.val_validating;
-                obj.calDisplay.videoSize = obj.valVideoSize;
+                obj.setVideoSize(obj.valVideoSize);
             end
             obj.isActive = true;
             obj.disableNow = false;
@@ -776,7 +765,6 @@ classdef NonHumanPrimateController < handle
             obj.lastUpdate              = {};
             obj.onVideoTimestamp        = nan;
             obj.drawState               = 1;
-            obj.drawExtraFrame          = false;
             obj.shouldUpdateStatusText  = true;
         end
 
@@ -786,6 +774,27 @@ classdef NonHumanPrimateController < handle
             obj.isShowingPointManually = false;
             if obj.isNonActiveShowingVideo
                 obj.setupNonActiveVideo();
+            elseif obj.isActive && obj.drawState>0
+                % go back to where we were showing the video, also if this
+                % was a point of the operator. For positioning, draw() sets
+                % the size
+                obj.drawState = 1;
+                switch obj.controlState
+                    case obj.stateEnum.cal_gazing
+                        obj.setVideoSize(obj.videoSizes(obj.videoSize,:));
+                    case obj.stateEnum.cal_calibrating
+                        obj.setVideoSize(obj.calVideoSize);
+                    case obj.stateEnum.val_validating
+                        obj.setVideoSize(obj.valVideoSize);
+                end
+            end
+        end
+
+        function setVideoSize(obj,sz)
+            % don't change the video while Titta shows a point, as data are
+            % being collected. pointNoLongerShown() then sets the size
+            if ~obj.isPointShown
+                obj.calDisplay.videoSize = sz;
             end
         end
 
@@ -855,7 +864,7 @@ classdef NonHumanPrimateController < handle
                     obj.reward(true);
                     if onScreenTime > obj.videoShrinkTime && frame.random<=obj.videoShrinkRate
                         obj.videoSize = min(obj.videoSize+1,size(obj.videoSizes,1));
-                        obj.calDisplay.videoSize = obj.videoSizes(obj.videoSize,:);
+                        obj.setVideoSize(obj.videoSizes(obj.videoSize,:));
                         obj.shouldUpdateStatusText = true;
                         if bitget(obj.logTypes,1)
                             obj.log_to_cmd('video size decreased to %dx%d',obj.videoSizes(obj.videoSize,:));
@@ -894,7 +903,7 @@ classdef NonHumanPrimateController < handle
                         if bitget(obj.logTypes,1)
                             obj.log_to_cmd('calibration cleared, restarting collection');
                         end
-                        obj.calDisplay.videoSize = obj.calVideoSize;
+                        obj.setVideoSize(obj.calVideoSize);
                     end
                     obj.shouldUpdateStatusText = true;
                 end
@@ -1020,7 +1029,7 @@ classdef NonHumanPrimateController < handle
                     commands = {{'cal','collect_point', obj.calPoints(obj.calPoint), obj.calPoss(obj.calPoint,:)}};
                     obj.awaitingPointResult = 1;
                     obj.calPointsState(obj.calPoint) = obj.pointStateEnum.collecting;
-                    obj.drawExtraFrame = true;
+                    obj.lastUpdate = {};    % may be from when the operator collected this point
                     if bitget(obj.logTypes,1)
                         obj.log_to_cmd('request calibration of point %d @ (%.3f,%.3f)', obj.calPoints(obj.calPoint), obj.calPoss(obj.calPoint,:));
                     end
@@ -1118,7 +1127,7 @@ classdef NonHumanPrimateController < handle
                     commands = {{'val','collect_point', obj.valPoints(obj.valPoint), obj.valPoss(obj.valPoint,:)}};
                     obj.awaitingPointResult = 1;
                     obj.valPointsState(obj.valPoint) = obj.pointStateEnum.collecting;
-                    obj.drawExtraFrame = true;
+                    obj.lastUpdate = {};    % may be from when the operator collected this point
                     if bitget(obj.logTypes,1)
                         obj.log_to_cmd('request collection of validation data for point %d @ (%.3f,%.3f)', obj.valPoints(obj.valPoint), obj.valPoss(obj.valPoint,:));
                     end
@@ -1161,9 +1170,9 @@ classdef NonHumanPrimateController < handle
 
         function setupNonActiveVideo(obj)
             if strcmp(obj.stage,'cal')
-                obj.calDisplay.videoSize = obj.calVideoSizeWhenNotActive;
+                obj.setVideoSize(obj.calVideoSizeWhenNotActive);
             else
-                obj.calDisplay.videoSize = obj.valVideoSizeNotActive;
+                obj.setVideoSize(obj.valVideoSizeNotActive);
             end
             obj.drawState = 1;
             obj.isNonActiveShowingVideo = true;

@@ -91,7 +91,7 @@ classdef MultiStepController < handle
         lastUpdate                  = {};
 
         drawState                   = 0;            % 0: don't issue draws from here; 1: draw command should be given
-        drawExtraFrame              = false;        % because command in tick() is only processed in Titta after calibration display is drawn, we need to draw one extra frame here to avoid flashing when starting calibration point collection
+        isPointShown                = false;        % true while Titta shows a point or collects data for it
 
         backupPaceDuration          = struct('cal',[],'val',[]);
     end
@@ -288,6 +288,7 @@ classdef MultiStepController < handle
                     end
                 case 'cal_collect_started'
                     % calibration point collection started
+                    obj.isPointShown = true;
                     obj.isShowingPointManually = ~obj.isActive;
                     if obj.isShowingPointManually
                         % get point location
@@ -301,24 +302,29 @@ classdef MultiStepController < handle
                     if bitget(obj.logTypes,2)
                         obj.log_to_cmd('calibration point collect: %s',ternary(success,'success','failed'));
                     end
+                    % if we already asked to discard this point, keep it on
+                    % the display and wait for the discard result
+                    isDiscarding = obj.isActive && obj.awaitingPointResult==2 && currentPoint==obj.activeCalPoint;
                     % update point status
                     for p=1:length(obj.calPoints)
                         iPoint = find(obj.calPoints{p}==currentPoint);
-                        if ~isempty(iPoint) && all(posNorm==obj.calPoss{p}(iPoint,:))
+                        if ~isDiscarding && ~isempty(iPoint) && all(posNorm==obj.calPoss{p}(iPoint,:))
                             obj.calPointsState{p}(iPoint) = ternary(success,obj.pointStateEnum.collected,obj.pointStateEnum.nothing);
                             break;
                         end
                     end
-                    if success
+                    if success && ~isDiscarding
                         obj.calDisplay.hidePoint(currentPoint);
                     end
                     obj.shouldClearCal = true;  % mark that we need to clear calibration if controller is activated
+                    obj.isPointShown = false;
                     obj.shouldUpdateStatusText = obj.shouldUpdateStatusText || obj.isShowingPointManually;
                     obj.isShowingPointManually = false;
                     obj.manualPoint = [nan nan nan];
                 case 'cal_collect_cancelled'
                     % stopped showing point before its data was collected
                     obj.shouldUpdateStatusText = true;
+                    obj.isPointShown = false;
                     obj.isShowingPointManually = false;
                     obj.manualPoint = [nan nan nan];
                     obj.gazingOnManualPoint = false;
@@ -429,12 +435,13 @@ classdef MultiStepController < handle
             end
 
             % first participant screen
-            if (obj.drawState==1 || obj.drawExtraFrame) && ~obj.isShowingPointManually
+            if obj.drawState==1 && ~obj.isShowingPointManually
                 if obj.isActive
-                    % Don't call draw here if we've issued a command to collect
-                    % calibration data for a point and haven't gotten a status
-                    % update yet, then Titta is showing the point for us
-                    if obj.awaitingPointResult~=1 || obj.drawExtraFrame
+                    % Don't call draw here while Titta is showing the point
+                    % for us. Do draw while waiting for Titta to start
+                    % showing it or to discard its data, else the points
+                    % would disappear for a moment
+                    if ~obj.isPointShown
                         obj.calDisplay.doDraw(wpnts(1),'draw',nan,[],tick,'cal');
                     end
                 elseif obj.isShowingRewardTarget
@@ -442,10 +449,6 @@ classdef MultiStepController < handle
                     sz = 2*obj.rewardTargetRadius*obj.scrRes(1);
                     rect = CenterRectOnPointd([0 0 sz sz],pos(1),pos(2));
                     Screen('FrameOval',wpnts(1),obj.getColorForWindow(1,obj.rewardTargetColor),rect,4);
-                end
-
-                if obj.drawExtraFrame
-                    obj.drawExtraFrame = false;
                 end
             end
 
@@ -456,6 +459,7 @@ classdef MultiStepController < handle
             % draw gaze circle(s) for operator
             if obj.isActive
                 qActive = obj.calPointsState{obj.step} < obj.pointStateEnum.collected;
+                pointIds = obj.calPoints{obj.step}(qActive);
                 pos = bsxfun(@times,obj.calPoss{obj.step},obj.scrRes(:).');
                 pos(~qActive,:) = [];
             elseif obj.isShowingPointManually
@@ -465,12 +469,12 @@ classdef MultiStepController < handle
             end
             for p=1:size(pos,1)
                 if obj.isActive || obj.isShowingPointManually
-                    sz = ternary(obj.step==1,obj.calMargin1,obj.calMargin2);
+                    sz = ternary(~obj.isActive || obj.step==1,obj.calMargin1,obj.calMargin2);    % same as in updateGaze()
                 elseif obj.isShowingRewardTarget
                     sz = obj.rewardTargetRadius;
                 end
                 sz = 2*sz*obj.scrRes(1);
-                lWidth = ternary(obj.isActive && obj.calPoints{obj.step}(p)==obj.gazedCalPoint,8,4);
+                lWidth = ternary(obj.isActive && pointIds(p)==obj.gazedCalPoint,8,4);
                 if ~obj.isActive || obj.step==1
                     rect = CenterRectOnPointd([0 0 [sz sz]*sFac],pos(p,1)*sFac+offset(1),pos(p,2)*sFac+offset(2));
                     Screen('FrameOval',wpnts(end),obj.getColorForWindow(2,obj.calAOIColor),rect,lWidth);
@@ -555,7 +559,7 @@ classdef MultiStepController < handle
             obj.lastUpdate                  = {};
 
             obj.drawState                   = 0;
-            obj.drawExtraFrame              = false;
+            obj.isPointShown                = false;
 
             obj.backupPaceDuration          = struct('cal',[],'val',[]);
         end
@@ -575,7 +579,6 @@ classdef MultiStepController < handle
             obj.gazedCalPoint           = nan;
             obj.onTargetTimestamp       = nan;
             obj.drawState               = 1;
-            obj.drawExtraFrame          = false;
             obj.shouldUpdateStatusText  = true;
         end
 
@@ -619,7 +622,7 @@ classdef MultiStepController < handle
             % refence point (e.g. center of screen)
             % For later steps, check if gaze in direction of a calibration
             % point and not too close to center point
-            if obj.isShowingRewardTarget
+            if obj.isShowingRewardTarget && ~obj.isShowingPointManually
                 refDist = obj.rewardTargetRadius;
             elseif ~obj.isActive || obj.step==1
                 refDist = obj.calMargin1;
@@ -700,6 +703,35 @@ classdef MultiStepController < handle
             obj.shouldUpdateStatusText = true;
         end
 
+        function commands = finishStep(obj)
+            % all points of this step are collected
+            commands = {};
+            obj.lastUpdate = {};
+            if ~obj.calAfterEachStep && obj.step<numel(obj.calPoints)
+                obj.nextStep();
+            else
+                % attempt calibration
+                commands = {{'cal','compute_and_apply'}};
+                obj.awaitingPointResult = 3;
+                obj.shouldUpdateStatusText = true;
+                if bitget(obj.logTypes,1)
+                    obj.log_to_cmd('all calibration points successfully collected for this step, requesting computing and applying calibration');
+                end
+            end
+        end
+
+        function nextStep(obj)
+            obj.step = obj.step+1;
+            obj.setCalDisplayPoints();
+            % don't show points that the operator already collected
+            for q=find(obj.calPointsState{obj.step}==obj.pointStateEnum.collected)
+                obj.calDisplay.hidePoint(obj.calPoints{obj.step}(q));
+            end
+            obj.awaitingPointResult = 0;
+            obj.shouldUpdateStatusText = true;
+            obj.onTargetTimestamp = nan;
+        end
+
         function commands = calibrate(obj)
             commands = {};
             if obj.isDone
@@ -746,21 +778,8 @@ classdef MultiStepController < handle
                                 if bitget(obj.logTypes,1)
                                     obj.log_to_cmd('successfully collected calibration point %d, continue with collection of other point(s) in this step', obj.activeCalPoint);
                                 end
-                            elseif ~obj.calAfterEachStep && obj.step<numel(obj.calPoints)
-                                obj.step = obj.step+1;
-                                obj.setCalDisplayPoints();
-                                obj.awaitingPointResult = 0;
-                                obj.shouldUpdateStatusText = true;
-                                obj.onTargetTimestamp = nan;
                             else
-                                % all points collected for this step ->
-                                % attempt calibration
-                                commands = {{'cal','compute_and_apply'}};
-                                obj.awaitingPointResult = 3;
-                                obj.shouldUpdateStatusText = true;
-                                if bitget(obj.logTypes,1)
-                                    obj.log_to_cmd('all calibration points successfully collected for this step, requesting computing and applying calibration');
-                                end
+                                commands = obj.finishStep();
                             end
                             obj.activeCalPoint = nan;
                         else
@@ -799,11 +818,7 @@ classdef MultiStepController < handle
                     if calibrationSucceeded(obj.lastUpdate{2})
                         % successful calibration
                         if obj.step < length(obj.calPoints)
-                            obj.step = obj.step+1;
-                            obj.setCalDisplayPoints();
-                            obj.awaitingPointResult = 0;
-                            obj.shouldUpdateStatusText = true;
-                            obj.onTargetTimestamp = nan;
+                            obj.nextStep();
                             if bitget(obj.logTypes,1)
                                 obj.log_to_cmd('calibration successfully applied for this step. Continue with collection of points for next step');
                             end
@@ -846,6 +861,9 @@ classdef MultiStepController < handle
                     end
                     obj.lastUpdate = {};
                 end
+            elseif all(obj.calPointsState{obj.step}==obj.pointStateEnum.collected)
+                % the operator collected the last point(s) of this step
+                commands = obj.finishStep();
             elseif ~isnan(obj.gazedCalPoint)
                 obj.reward(true);
                 onDur = obj.latestTimestamp-obj.onTargetTimestamp;
@@ -856,8 +874,7 @@ classdef MultiStepController < handle
                     commands = {{'cal','collect_point', obj.activeCalPoint, obj.calPoss{obj.step}(qIdx,:)}};
                     obj.awaitingPointResult = 1;
                     obj.calPointsState{obj.step}(qIdx) = obj.pointStateEnum.collecting;
-                    obj.drawState = 0;
-                    obj.drawExtraFrame = true;
+                    obj.lastUpdate = {};    % may be from when the operator collected this point
                     if bitget(obj.logTypes,1)
                         obj.log_to_cmd('request calibration of point %d @ (%.3f,%.3f)', obj.activeCalPoint, obj.calPoss{obj.step}(qIdx,:));
                     end

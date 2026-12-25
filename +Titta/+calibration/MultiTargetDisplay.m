@@ -118,6 +118,7 @@ classdef MultiTargetDisplay < handle
                         obj.pointIds = currentPoint;
                         obj.pointPoss = pos;
                         obj.pointShown = true;
+                        obj.pointActive = nan;  % was an index into the replaced points
                     end
                     
                     obj.setActivePoint(currentPoint);
