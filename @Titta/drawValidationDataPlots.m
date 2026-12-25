@@ -39,7 +39,11 @@ function [status,tick] = drawValidationDataPlots(obj,wpnt,valData,forAdvanced,co
     cursor = Titta.ui.cursorUpdater(cursors);
 
     if qHaveOperatorScreen
-        bgClrP      = obj.getColorForWindow(obj.settings.UI.val.bgColor,wpnt(1));
+        if forAdvanced
+            bgClrP  = obj.getColorForWindow(obj.settings.advcal.bgColor,wpnt(1));
+        else
+            bgClrP  = obj.getColorForWindow(obj.settings.UI.val.bgColor,wpnt(1));
+        end
         bgClrO      = plotData.clr.bg;
     else
         bgClrP      = plotData.clr.bg;
