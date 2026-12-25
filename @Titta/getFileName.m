@@ -58,7 +58,7 @@ function filename = getFileName(filename, doAppendVersion, ext, ignoreSuffix, ad
         f = f(~[f.isdir]);
         regStr = ['^' regexptranslate('escape',file) '(_\d+)?'];
         if ignoreSuffix
-            regStr = [regStr '.*'];
+            regStr = [regStr '(?:_.*)?'];
         end
         regStr = [regStr '\.' regexptranslate('escape',ext) '$'];
         if ispc, regStr = ['(?i)' regStr]; end

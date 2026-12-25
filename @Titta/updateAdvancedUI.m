@@ -22,6 +22,7 @@ function ui = updateAdvancedUI(obj,wpnt,ui,state)
             ui.selRects(:,p)    = CenterRectOnPointd([0 0 ui.fixPointRectSzSel   ui.fixPointRectSzSel  ],pos(p,1),pos(p,2));
             ui.hoverRects(:,p)  = CenterRectOnPointd([0 0 ui.fixPointRectSzHover ui.fixPointRectSzHover],pos(p,1),pos(p,2));
         end
+        ui.hover.point      = nan;      % points differ between stages
         ui.auto.qForceUpdate= true;
         ui.qUpdateCursors   = true;
     end

@@ -81,6 +81,7 @@ classdef MultiStepController < handle
         shouldRewindState           = false;
         shouldClearCal              = false;
         clearCalNow                 = false;
+        disableNow                  = false;        % if true, switch off controller at next tick()
         activationCount             = struct('cal',0, 'val',0);
         shouldUpdateStatusText;
         trackerFrequency;                           % calling obj.EThndl.frequency is blocking when a calibration action is ongoing, so cache the value
@@ -197,7 +198,11 @@ classdef MultiStepController < handle
             end
             
             % got this far: controller is active
-            if obj.clearCalNow
+            if obj.disableNow
+                obj.disableNow = false;
+                obj.reward(false);
+                commands = {{'cal','disable_controller'}};
+            elseif obj.clearCalNow
                 if obj.awaitingPointResult~=4
                     commands = {{'cal','clear'}};
                     obj.awaitingPointResult = 4;
@@ -238,7 +243,7 @@ classdef MultiStepController < handle
                 case 'cal_activate'
                     % controller activated
                     obj.activationCount.cal = obj.activationCount.cal+1;
-                    if obj.activationCount.cal>1 || obj.shouldClearCal
+                    if obj.activationCount.cal>1 || obj.shouldClearCal || obj.isShowingPointManually
                         obj.clearCalNow = true;
                     else
                         obj.isDone      = false;
@@ -246,6 +251,7 @@ classdef MultiStepController < handle
                     obj.lastUpdate = {};
                     obj.awaitingPointResult = 0;
                     obj.isActive = true;
+                    obj.disableNow = false;
                     obj.step = 1;
                     obj.shouldUpdateStatusText = true;
                     obj.isShowingRewardTarget = false;
@@ -310,6 +316,17 @@ classdef MultiStepController < handle
                     obj.shouldUpdateStatusText = obj.shouldUpdateStatusText || obj.isShowingPointManually;
                     obj.isShowingPointManually = false;
                     obj.manualPoint = [nan nan nan];
+                case 'cal_collect_cancelled'
+                    % stopped showing point before its data was collected
+                    obj.shouldUpdateStatusText = true;
+                    obj.isShowingPointManually = false;
+                    obj.manualPoint = [nan nan nan];
+                    obj.gazingOnManualPoint = false;
+                    if obj.isActive && obj.awaitingPointResult==1 && currentPoint==obj.activeCalPoint
+                        % cancelled by operator, try again
+                        obj.calPointsState{obj.step}(obj.calPoints{obj.step}==currentPoint) = obj.pointStateEnum.nothing;
+                        obj.prepareForNextPoint();
+                    end
                 case 'cal_discard'
                     % calibration point discarded
                     obj.lastUpdate = {event,currentPoint,posNorm,callResult};
@@ -340,6 +357,10 @@ classdef MultiStepController < handle
                     % a calibration was loaded
                     % mark that we need to clear calibration if controller is activated
                     obj.shouldClearCal = true;
+                    if obj.isActive
+                        % the operator wants to use this calibration
+                        obj.disableNow = true;
+                    end
                 case 'cal_cleared'
                     % calibration was cleared: now at a blank slate
                     obj.lastUpdate = {event};
@@ -349,6 +370,17 @@ classdef MultiStepController < handle
                     obj.calPointsState = cellfun(@(x) repmat(obj.pointStateEnum.nothing, 1, size(x,1)),obj.calPoss,'uni',false);
                     obj.calDisplay.showPoint();
                     obj.shouldClearCal = false;
+                    if obj.isActive && obj.awaitingPointResult~=4 && ~obj.clearCalNow
+                        % not requested by us, e.g. operator cleared the
+                        % calibration or changed eye. Start over
+                        obj.isDone = false;
+                        obj.step = 1;
+                        obj.prepareForNextPoint();
+                        obj.setCalDisplayPoints();
+                        if bitget(obj.logTypes,1)
+                            obj.log_to_cmd('calibration was cleared, starting over');
+                        end
+                    end
                 case {'cal_finished','val_finished'}
                     % interface exited from calibration or validation
                     % screen: we're done according to operator, clean up
@@ -513,6 +545,7 @@ classdef MultiStepController < handle
             obj.shouldRewindState           = false;
             obj.shouldClearCal              = false;
             obj.clearCalNow                 = false;
+            obj.disableNow                  = false;
             obj.activationCount             = struct('cal',0, 'val',0);
             obj.shouldUpdateStatusText      = false;
             obj.trackerFrequency            = [];
@@ -532,6 +565,18 @@ classdef MultiStepController < handle
         function setCalDisplayPoints(obj)
             assert(~isempty(obj.scrRes),'You cannot activate this calibration controller before setting the screen resolution')
             obj.calDisplay.setPoints(obj.calPoints{obj.step}, bsxfun(@times,obj.calPoss{obj.step},obj.scrRes(:).'));
+        end
+
+
+        function prepareForNextPoint(obj)
+            obj.awaitingPointResult     = 0;
+            obj.lastUpdate              = {};
+            obj.activeCalPoint          = nan;
+            obj.gazedCalPoint           = nan;
+            obj.onTargetTimestamp       = nan;
+            obj.drawState               = 1;
+            obj.drawExtraFrame          = false;
+            obj.shouldUpdateStatusText  = true;
         end
 
 

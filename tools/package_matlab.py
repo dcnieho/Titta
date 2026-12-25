@@ -7,7 +7,8 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from versions import ROOT, read, sync, versions
 
-FILES = {"LICENSE", "readme.md", "HDF5_FORMAT.md", "addTittaToPath.m", "wrappers/LSL/README.md"}
+FILES = {"LICENSE", "readme.md", "HDF5_FORMAT.md", "addTittaToPath.m", "wrappers/LSL/README.md",
+         "demo_analysis/function_library/I2MC/get_I2MC.txt"}
 FOLDERS = {"@Titta", "+Titta", "@TalkToProLab", "+TalkToProLab", "demo_experiments", "demo_analysis"}
 EXCLUDE = {"MatlabWebSocket", "liblsl_Matlab", "I2MC", "data", "results", "stimuli", "+mex"}
 EMPTY = ("demo_analysis/data/mat", "demo_analysis/results/AOImasks", "demo_analysis/stimuli")

@@ -549,7 +549,7 @@ function [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
             end
             % check if hovering over point for which we have info
             if ~isempty(calValRects)
-                iIn = find(Titta.ui.inRect([mx my],calValRects.'));
+                iIn = find(Titta.ui.inRect([mx my],calValRects.'),1);   % areas of nearby points may overlap
                 if ~isempty(iIn) && ~menu.isOpen
                     % see if new point
                     if isnan(infoShowRects(iIn,1))

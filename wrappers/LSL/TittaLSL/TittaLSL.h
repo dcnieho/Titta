@@ -7,6 +7,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <shared_mutex>
 #include <string>
 #include <thread>
 #include <type_traits>
@@ -74,6 +75,14 @@ namespace TittaLSL
         friend void ExtSignalCallback(TobiiResearchExternalSignalData* ext_signal_, void* user_data);
         friend void TimeSyncCallback(TobiiResearchTimeSynchronizationData* time_sync_data_, void* user_data);
         friend void PositioningCallback(TobiiResearchUserPositionGuide* position_data_, void* user_data);
+        // What the Tobii callbacks get as user data. Outlives the sender if unsubscribing failed.
+        struct CallbackLink
+        {
+            std::shared_mutex mutex;    // guards sender
+            Sender* sender = nullptr;
+        };
+        template <class F>
+        static void dispatch(void* user_data, F&& deliver) noexcept;
         // gaze + eye openness receiver
         void receiveSample(const TobiiResearchGazeData* gaze_data_, const TobiiResearchEyeOpennessData* openness_data_);
         // data pushers
@@ -106,10 +115,14 @@ namespace TittaLSL
         mutable std::array<Outlet, static_cast<size_t>(Titta::Stream::Last)> _outlets;
         std::array<bool, static_cast<size_t>(Titta::Stream::Last)> _registered{};
         std::deque<Titta::gaze> _gazeStaging;
+        // Device time of the last gaze that was sent or skipped without waiting
+        // for its eye openness. Protected by the gaze outlet's lock.
+        std::optional<int64_t> _unpairedGaze;
         bool _imageAsGif = false;
         std::vector<uint8_t> _imageBuffer;
         bool _includeEyeOpennessInGaze = false;
         TobiiTypes::AsyncError _callbackError;
+        std::unique_ptr<CallbackLink> _callbackLink{new CallbackLink{.sender = this}};
     };
 
     class Receiver

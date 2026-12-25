@@ -151,6 +151,8 @@ struct TittaSubscription
 {
     enum class Kind { Gaze, EyeOpenness, EyeImage, EyeImageGif, ExtSignal, TimeSync, Positioning, StreamError, Notification };
 
+    using Unsubscribe = TobiiResearchStatus (*)(TobiiResearchEyeTracker*);
+
     // sdkSubscribe is called as sdkSubscribe(eyeTracker, userData)
     template <class F>
     static TobiiResearchStatus add(Titta* instance_, const Kind kind_, F&& sdkSubscribe)
@@ -158,7 +160,16 @@ struct TittaSubscription
         auto& reg = registry();
         std::lock_guard control(reg.control);
         auto& sub = reg.subscriptions[{instance_->_logSerial, kind_}];
-        sub.setReceiver(instance_, true);
+        if (sub.retryUnsubscribe)
+        {
+            // An earlier unsubscribe failed, so it is not known whether the SDK still
+            // delivers data. Subscribe anew instead of relying on the old subscription.
+            sub.retryUnsubscribe(sub.et);
+            sub.retryUnsubscribe = nullptr;
+            sub.active           = false;
+            sub.forgetExtSignal();
+        }
+        sub.join(instance_);
         if (sub.active)
             return TOBII_RESEARCH_STATUS_OK;
         const TobiiResearchStatus status = sdkSubscribe(instance_->_eyeTracker.et, &sub);
@@ -171,10 +182,8 @@ struct TittaSubscription
             sub.setReceiver(instance_, false);
         return status;
     }
-    // sdkUnsubscribe is called as sdkUnsubscribe(eyeTracker)
     // When this returns success, no callback is or will be accessing the instance for this kind.
-    template <class F>
-    static TobiiResearchStatus remove(Titta* instance_, const Kind kind_, F&& sdkUnsubscribe)
+    static TobiiResearchStatus remove(Titta* instance_, const Kind kind_, const Unsubscribe sdkUnsubscribe)
     {
         auto& reg = registry();
         std::lock_guard control(reg.control);
@@ -184,9 +193,16 @@ struct TittaSubscription
         // NB: the receivers lock is not held here, so that a callback that is currently running can finish
         const TobiiResearchStatus status = sdkUnsubscribe(sub.et);
         if (status == TOBII_RESEARCH_STATUS_OK)
-            sub.active = false;
+        {
+            sub.active           = false;
+            sub.retryUnsubscribe = nullptr;
+            sub.forgetExtSignal();
+        }
         else
+        {
+            sub.retryUnsubscribe = sdkUnsubscribe;
             sub.setReceiver(instance_, true);
+        }
         return status;
     }
     // make sure no callback uses this instance anymore, also when unsubscribing failed
@@ -211,8 +227,54 @@ struct TittaSubscription
             catch (...) { instance->_callbackError.capture(); }
         }
     }
+    // The SDK reports the current value of the external signal only when subscribing.
+    // Remember the last value for instances that join later, see join().
+    static void dispatchExtSignal(void* user_data_, const TobiiResearchExternalSignalData& signal_)
+    {
+        if (!user_data_)
+            return;
+        auto& sub = *static_cast<TittaSubscription*>(user_data_);
+        // exclusive, so that an instance that is joining gets this value exactly once
+        auto l = write_lock(sub.mutex);
+        sub.lastExtSignal = signal_;
+        for (auto* instance : sub.receivers)
+            deliverExtSignal(*instance, signal_);
+    }
 
 private:
+    static void deliverExtSignal(Titta& instance_, const TobiiResearchExternalSignalData& signal_)
+    {
+        try
+        {
+            auto l = instance_.lockForWriting<Titta::extSignal>();
+            instance_._extSignal.push_back(signal_);
+        }
+        catch (...) { instance_._callbackError.capture(); }
+    }
+    void forgetExtSignal()
+    {
+        auto l = write_lock(mutex);
+        lastExtSignal.reset();
+    }
+    // add receiver. If it joins a running external signal subscription, provide the current
+    // value like the SDK does when subscribing
+    void join(Titta* instance_)
+    {
+        auto l = write_lock(mutex);
+        if (std::find(receivers.begin(), receivers.end(), instance_) != receivers.end())
+            return;
+        auto signal = lastExtSignal;
+        if (signal)
+        {
+            const auto now = Titta::getSystemTimestamp();
+            signal->change_type        = TOBII_RESEARCH_EXTERNAL_SIGNAL_INITIAL_VALUE;
+            signal->device_time_stamp += now - signal->system_time_stamp;
+            signal->system_time_stamp  = now;
+        }
+        receivers.push_back(instance_);
+        if (signal)
+            deliverExtSignal(*instance_, *signal);
+    }
     struct Registry
     {
         std::mutex control;
@@ -238,9 +300,11 @@ private:
         return true;
     }
 
-    mutex_type                  mutex;      // guards receivers
+    mutex_type                  mutex;      // guards receivers and lastExtSignal
     std::vector<Titta*>         receivers;
+    std::optional<TobiiResearchExternalSignalData> lastExtSignal;
     bool                        active = false;
+    Unsubscribe                 retryUnsubscribe = nullptr; // set if unsubscribing failed
     TobiiResearchEyeTracker*    et = nullptr;
 };
 
@@ -271,11 +335,7 @@ void TittaEyeImageGifCallback(TobiiResearchEyeImageGif* eye_image_, void* user_d
 }
 void TittaExtSignalCallback(TobiiResearchExternalSignalData* ext_signal_, void* user_data_)
 {
-    TittaSubscription::dispatch(user_data_, [&](Titta& instance)
-    {
-        auto l = instance.lockForWriting<Titta::extSignal>();
-        instance._extSignal.push_back(*ext_signal_);
-    });
+    TittaSubscription::dispatchExtSignal(user_data_, *ext_signal_);
 }
 void TittaTimeSyncCallback(TobiiResearchTimeSynchronizationData* time_sync_data_, void* user_data_)
 {
@@ -969,8 +1029,8 @@ bool Titta::setIncludeEyeOpennessInGaze(const bool include_)
     }
 
     const auto previous = _includeEyeOpennessInGaze;
-    // start/stop eye openness stream if needed
-    if (_recordingGaze && !include_ && _recordingEyeOpenness)
+    // start/stop eye openness stream if needed. Don't stop it if the user started it separately
+    if (_recordingGaze && !include_ && _recordingEyeOpenness && _eyeOpennessStartedForGaze)
     {
         if (!stopOne(Stream::EyeOpenness, false))
             throw std::runtime_error("Cannot stop eye openness");
@@ -978,6 +1038,7 @@ bool Titta::setIncludeEyeOpennessInGaze(const bool include_)
     else if (_recordingGaze && include_ && !_recordingEyeOpenness)
     {
         startOne(Stream::EyeOpenness, {}, {});
+        _eyeOpennessStartedForGaze = true;
     }
     _includeEyeOpennessInGaze = include_;
 
@@ -994,11 +1055,17 @@ bool Titta::start(const Stream stream_, std::optional<size_t> initialBufferSize_
     const bool alreadyRunning = isRecording(stream_);
     if (!startOne(stream_, initialBufferSize_, asGif_))
         return false;
+    if (stream_ == Stream::EyeOpenness)
+        _eyeOpennessStartedForGaze = false;
     if (_includeEyeOpennessInGaze && (stream_ == Stream::Gaze || stream_ == Stream::EyeOpenness))
     {
         try
         {
-            return startOne(stream_ == Stream::Gaze ? Stream::EyeOpenness : Stream::Gaze, initialBufferSize_, {});
+            const bool startsOpenness = stream_ == Stream::Gaze && !_recordingEyeOpenness;
+            const bool success = startOne(stream_ == Stream::Gaze ? Stream::EyeOpenness : Stream::Gaze, initialBufferSize_, {});
+            if (startsOpenness)
+                _eyeOpennessStartedForGaze = success;
+            return success;
         }
         catch (...)
         {

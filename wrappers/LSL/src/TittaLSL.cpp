@@ -15,6 +15,7 @@
 #include <mutex>
 #include <numeric>
 #include <optional>
+#include <shared_mutex>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -129,65 +130,56 @@ int32_t getLSLVersion()
 
 
 // callbacks
+template <class F>
+void Sender::dispatch(void* user_data, F&& deliver) noexcept
+{
+    if (!user_data)
+        return;
+    auto& link = *static_cast<CallbackLink*>(user_data);
+    std::shared_lock lock(link.mutex);
+    if (!link.sender)
+        return;     // sender was destroyed, but could not unsubscribe
+    try { deliver(*link.sender); }
+    catch (...) { link.sender->_callbackError.capture(); }
+}
 void GazeCallback(TobiiResearchGazeData* gaze_data_, void* user_data)
-try
 {
-    if (user_data)
-    {
-        const auto instance = static_cast<TittaLSL::Sender*>(user_data);
-        instance->receiveSample(gaze_data_, nullptr);
-    }
+    Sender::dispatch(user_data, [&](Sender& sender) { sender.receiveSample(gaze_data_, nullptr); });
 }
-catch (...) { static_cast<TittaLSL::Sender*>(user_data)->_callbackError.capture(); }
 void EyeOpennessCallback(TobiiResearchEyeOpennessData* openness_data_, void* user_data)
-try
 {
-    if (user_data)
-    {
-        const auto instance = static_cast<TittaLSL::Sender*>(user_data);
-        instance->receiveSample(nullptr, openness_data_);
-    }
+    Sender::dispatch(user_data, [&](Sender& sender) { sender.receiveSample(nullptr, openness_data_); });
 }
-catch (...) { static_cast<TittaLSL::Sender*>(user_data)->_callbackError.capture(); }
 void ExtSignalCallback(TobiiResearchExternalSignalData* ext_signal_, void* user_data)
-try
 {
-    if (user_data)
+    Sender::dispatch(user_data, [&](Sender& sender)
     {
-        const auto instance = static_cast<TittaLSL::Sender*>(user_data);
-        auto& out = instance->outlet(Titta::Stream::ExtSignal);
+        auto& out = sender.outlet(Titta::Stream::ExtSignal);
         std::lock_guard lock(out.mutex);
         if (out.sending)
-            instance->pushSample(*ext_signal_);
-    }
+            sender.pushSample(*ext_signal_);
+    });
 }
-catch (...) { static_cast<TittaLSL::Sender*>(user_data)->_callbackError.capture(); }
 void TimeSyncCallback(TobiiResearchTimeSynchronizationData* time_sync_data_, void* user_data)
-try
 {
-    if (user_data)
+    Sender::dispatch(user_data, [&](Sender& sender)
     {
-        const auto instance = static_cast<TittaLSL::Sender*>(user_data);
-        auto& out = instance->outlet(Titta::Stream::TimeSync);
+        auto& out = sender.outlet(Titta::Stream::TimeSync);
         std::lock_guard lock(out.mutex);
         if (out.sending)
-            instance->pushSample(*time_sync_data_);
-    }
+            sender.pushSample(*time_sync_data_);
+    });
 }
-catch (...) { static_cast<TittaLSL::Sender*>(user_data)->_callbackError.capture(); }
 void PositioningCallback(TobiiResearchUserPositionGuide* position_data_, void* user_data)
-try
 {
-    if (user_data)
+    Sender::dispatch(user_data, [&](Sender& sender)
     {
-        const auto instance = static_cast<TittaLSL::Sender*>(user_data);
-        auto& out = instance->outlet(Titta::Stream::Positioning);
+        auto& out = sender.outlet(Titta::Stream::Positioning);
         std::lock_guard lock(out.mutex);
         if (out.sending)
-            instance->pushSample(*position_data_);
-    }
+            sender.pushSample(*position_data_);
+    });
 }
-catch (...) { static_cast<TittaLSL::Sender*>(user_data)->_callbackError.capture(); }
 }
 
 namespace TittaLSL
@@ -212,6 +204,15 @@ Sender::~Sender()
     destroy(Titta::Stream::ExtSignal);
     destroy(Titta::Stream::TimeSync);
     destroy(Titta::Stream::Positioning);
+
+    {
+        // waits for running callbacks
+        std::unique_lock lock(_callbackLink->mutex);
+        _callbackLink->sender = nullptr;
+    }
+    // If unsubscribing failed, the SDK may still call us with this pointer, so it has to remain valid
+    if (std::any_of(_registered.begin(), _registered.end(), [](bool r) { return r; }))
+        static_cast<void>(_callbackLink.release());
 }
 
 void Sender::CheckClocks()
@@ -573,6 +574,11 @@ bool Sender::create(Titta::Stream requested, std::optional<bool> doStartSending_
             .append_child_value("eye", "right")
             .append_child_value("type", "AvailableFlag")
             .append_child_value("unit", "bool");
+
+        channels.append_child("channel")
+            .append_child_value("label", "device_time_stamp")
+            .append_child_value("type", "TimeStamp")
+            .append_child_value("unit", "s");
         break;
     case Titta::Stream::Notification:
         channels.append_child("channel")
@@ -737,8 +743,7 @@ Sender::Outlet& Sender::outlet(Titta::Stream stream_) const
 template<class Frame>
 void Sender::imageCallback(Frame* frame, void* userData) noexcept
 {
-    auto& sender = *static_cast<Sender*>(userData);
-    try
+    dispatch(userData, [&](Sender& sender)
     {
         auto& out = sender.outlet(Titta::Stream::EyeImage);
         std::lock_guard lock(out.mutex);
@@ -746,13 +751,11 @@ void Sender::imageCallback(Frame* frame, void* userData) noexcept
             return;
         const auto size = image::encode(*frame, sender._imageBuffer);
         binary::push(*out.stream, sender._imageBuffer.data(), size, frame->system_time_stamp);
-    }
-    catch (...) { sender._callbackError.capture(); }
+    });
 }
 void Sender::notificationCallback(TobiiResearchNotification* event, void* userData) noexcept
 {
-    auto& sender = *static_cast<Sender*>(userData);
-    try
+    dispatch(userData, [&](Sender& sender)
     {
         auto& out = sender.outlet(Titta::Stream::Notification);
         std::lock_guard lock(out.mutex);
@@ -761,39 +764,39 @@ void Sender::notificationCallback(TobiiResearchNotification* event, void* userDa
         notifications::Buffer buffer;
         const auto size = notifications::encode(*event, buffer);
         binary::push(*out.stream, buffer.data(), size, event->system_time_stamp);
-    }
-    catch (...) { sender._callbackError.capture(); }
+    });
 }
 void Sender::subscribe(Titta::Stream stream_)
 {
     auto& registered = _registered.at(static_cast<size_t>(stream_));
     if (registered)
         return;
+    auto* const link = _callbackLink.get();
     TobiiResearchStatus result;
     switch (stream_)
     {
     case Titta::Stream::Gaze:
-        result = tobii_research_subscribe_to_gaze_data(_localEyeTracker.et, GazeCallback, this);
+        result = tobii_research_subscribe_to_gaze_data(_localEyeTracker.et, GazeCallback, link);
         break;
     case Titta::Stream::EyeOpenness:
-        result = tobii_research_subscribe_to_eye_openness(_localEyeTracker.et, EyeOpennessCallback, this);
+        result = tobii_research_subscribe_to_eye_openness(_localEyeTracker.et, EyeOpennessCallback, link);
         break;
     case Titta::Stream::Notification:
-        result = tobii_research_subscribe_to_notifications(_localEyeTracker.et, notificationCallback, this);
+        result = tobii_research_subscribe_to_notifications(_localEyeTracker.et, notificationCallback, link);
         break;
     case Titta::Stream::EyeImage:
         result = _imageAsGif
-            ? tobii_research_subscribe_to_eye_image_as_gif(_localEyeTracker.et, imageCallback<TobiiResearchEyeImageGif>, this)
-            : tobii_research_subscribe_to_eye_image(_localEyeTracker.et, imageCallback<TobiiResearchEyeImage>, this);
+            ? tobii_research_subscribe_to_eye_image_as_gif(_localEyeTracker.et, imageCallback<TobiiResearchEyeImageGif>, link)
+            : tobii_research_subscribe_to_eye_image(_localEyeTracker.et, imageCallback<TobiiResearchEyeImage>, link);
         break;
     case Titta::Stream::ExtSignal:
-        result = tobii_research_subscribe_to_external_signal_data(_localEyeTracker.et, ExtSignalCallback, this);
+        result = tobii_research_subscribe_to_external_signal_data(_localEyeTracker.et, ExtSignalCallback, link);
         break;
     case Titta::Stream::TimeSync:
-        result = tobii_research_subscribe_to_time_synchronization_data(_localEyeTracker.et, TimeSyncCallback, this);
+        result = tobii_research_subscribe_to_time_synchronization_data(_localEyeTracker.et, TimeSyncCallback, link);
         break;
     case Titta::Stream::Positioning:
-        result = tobii_research_subscribe_to_user_position_guide(_localEyeTracker.et, PositioningCallback, this);
+        result = tobii_research_subscribe_to_user_position_guide(_localEyeTracker.et, PositioningCallback, link);
         break;
     default:
         throw std::invalid_argument("Invalid LSL callback type");
@@ -806,7 +809,18 @@ void Sender::receiveSample(const TobiiResearchGazeData* gaze_data_, const TobiiR
 {
     auto& out = outlet(Titta::Stream::Gaze);
     std::lock_guard lock(out.mutex);
+    if (gaze_data_)
+    {
+        if (!out.sending || !out.merge)
+            _unpairedGaze = gaze_data_->device_time_stamp;
+        else if (_unpairedGaze && gaze_data_->device_time_stamp <= *_unpairedGaze)
+            _unpairedGaze.reset();      // the eye tracker's clock was reset
+    }
     if (!out.sending || (openness_data_ && !out.merge))
+        return;
+    // Eye openness arriving after its gaze was already sent or skipped would
+    // become a second sample with the same timestamp
+    if (openness_data_ && _unpairedGaze && openness_data_->device_time_stamp <= *_unpairedGaze)
         return;
     titta_buffer::assemble(_gazeStaging, out.merge, gaze_data_, openness_data_,
         [this](const Titta::gaze& sample) { pushSample(sample); });
@@ -947,13 +961,19 @@ void Sender::stopOutlet(Titta::Stream stream_)
     out.sending = false;
 }
 
-// Called with the gaze outlet locked, including during teardown.
+// Called with the gaze outlet locked, including during teardown. Eye openness
+// still waiting for its gaze is dropped: that gaze may yet be sent by itself.
 void Sender::flushGaze() noexcept
 {
     try
     {
         for (const auto& sample : _gazeStaging)
+        {
+            if (!sample.left_eye.gaze_origin.available)
+                continue;
+            _unpairedGaze = sample.device_time_stamp;
             pushSample(sample);
+        }
     }
     catch (...) { _callbackError.capture(); }
     _gazeStaging.clear();

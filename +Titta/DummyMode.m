@@ -20,6 +20,9 @@ classdef DummyMode < Titta
             elseif isa(TittaInstance,'Titta')
                 qPassedSuperClass = true;
                 name = TittaInstance.settings.tracker;
+            else
+                % settings struct
+                name = TittaInstance;
             end
             
             % construct default base class, below we overwrite some

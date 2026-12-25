@@ -74,9 +74,8 @@ classdef MultiTargetDisplay < handle
         end
 
         function hidePoint(obj, pointId)
-            qPoint = pointId==obj.pointIds;
-            assert(sum(qPoint)==1,'point %d not known',pointId);
-            obj.pointShown(qPoint) = false;
+            % Points that are not on the display are ignored.
+            obj.pointShown(pointId==obj.pointIds) = false;
         end
 
         function showPoint(obj, pointId)

@@ -119,6 +119,7 @@ classdef NonHumanPrimateController < handle
         isActive                    = false;
         isNonActiveShowingVideo     = false;
         isShowingPointManually      = false;
+        isPointShown                = false;        % true while Titta shows a point or collects data for it
         dispensingReward            = false;
         dispensingForcedReward      = false;
         controlState                = Titta.calibration.NonHumanPrimateController.stateEnum.cal_positioning;
@@ -126,6 +127,7 @@ classdef NonHumanPrimateController < handle
         shouldClearCal              = false;
         clearCalNow                 = false;
         clearValNow                 = false;
+        disableNow                  = false;        % if true, switch off controller at next tick()
         activationCount             = struct('cal',0, 'val',0);
         shouldUpdateStatusText;
         trackerFrequency;                           % calling obj.EThndl.frequency is blocking when a calibration action is ongoing, so cache the value
@@ -219,16 +221,20 @@ classdef NonHumanPrimateController < handle
                 obj.dispensingForcedReward = force;
                 obj.reward(force);
             end
-            if ~force && ~isempty(obj.skipTrainingButton) && any(strcmp(frame.keys,obj.skipTrainingButton))
+            if ~force && ~strcmp(obj.stage,'val') && obj.controlState<obj.stateEnum.cal_calibrating && ...
+                    ~isempty(obj.skipTrainingButton) && any(strcmp(frame.keys,obj.skipTrainingButton))
                     obj.controlState = obj.stateEnum.cal_calibrating;
-                    obj.drawState = 1;
-                    obj.calDisplay.videoSize = obj.calVideoSize;
+                    if obj.isActive
+                        obj.drawState = 1;
+                        obj.calDisplay.videoSize = obj.calVideoSize;
+                    end
                     obj.shouldUpdateStatusText = true;
                     if bitget(obj.logTypes,1)
                         obj.log_to_cmd('calibrating (skipped forward by key press)');
                     end
             end
             if ~obj.isActive && ~obj.isNonActiveShowingVideo && ~obj.isShowingPointManually
+                obj.reward(false);
                 return;
             end
             obj.updateGaze(frame);
@@ -244,7 +250,10 @@ classdef NonHumanPrimateController < handle
                 if offScreenTime > obj.maxOffScreenTime
                     obj.reward(false);
                 end
-                if obj.clearCalNow
+                if obj.disableNow
+                    obj.disableNow = false;
+                    commands = {{'cal','disable_controller'}};
+                elseif obj.clearCalNow
                     if obj.awaitingPointResult~=4
                         commands = {{'cal','clear'}};
                         obj.awaitingPointResult = 4;
@@ -284,6 +293,7 @@ classdef NonHumanPrimateController < handle
                         case obj.stateEnum.cal_gazing
                             if obj.shouldRewindState
                                 obj.videoSize = 1;
+                                obj.calDisplay.videoSize = obj.videoSizes(obj.videoSize,:);
                                 obj.drawState = 1;
                                 obj.shouldUpdateStatusText = true;
                                 if obj.reEntryStateCal<obj.stateEnum.cal_gazing
@@ -369,53 +379,25 @@ classdef NonHumanPrimateController < handle
             end
             switch type
                 case {'cal_activate','val_activate'}
-                    mode = type(1:3);
-                    isCal = strcmpi(mode,'cal');
-                    obj.activationCount.(mode) = obj.activationCount.(mode)+1;
-                    if isCal
-                        if obj.activationCount.cal>1 && obj.controlState>=obj.reEntryStateCal
-                            obj.shouldRewindState = true;
-                            if obj.controlState>obj.reEntryStateCal
-                                if obj.controlState > obj.stateEnum.cal_done
-                                    obj.controlState = obj.stateEnum.cal_done;
-                                end
-                                obj.controlState = obj.controlState-1;
-                            end
-                        elseif obj.shouldClearCal
-                            obj.clearCalNow = true;
-                        end
-                        if obj.activationCount.cal==1 && obj.controlState>obj.stateEnum.cal_done
-                            obj.controlState = obj.stateEnum.cal_positioning;
-                        end
-                    else
-                        obj.clearValNow = true; % always issue a validation clear, in case there is any data
-                        obj.controlState = obj.stateEnum.val_validating;
-                        obj.calDisplay.videoSize = obj.valVideoSize;
-                    end
-                    obj.lastUpdate = {};
-                    obj.awaitingPointResult = 0;
-                    obj.isActive = true;
-                    obj.shouldUpdateStatusText = true;
-                    obj.isNonActiveShowingVideo = false;
-                    obj.onVideoTimestamp = nan;
-                    % backup Titta pacing duration and set to 0, since the
-                    % controller controls when data should be collected
-                    obj.setTittaPacing(type(1:3),'');
-                    if bitget(obj.logTypes,1)
-                        if isCal
-                            obj.log_to_cmd('controller activated for calibration. Activation #%d',obj.activationCount.(mode));
-                        else
-                            obj.log_to_cmd('controller activated for validation. Activation #%d',obj.activationCount.(mode));
-                        end
-                    end
+                    obj.activate(type(1:3));
                 case {'cal_deactivate','val_deactivate'}
                     obj.isActive = false;
+                    obj.disableNow = false;
+                    obj.awaitingPointResult = 0;
                     obj.shouldUpdateStatusText = true;
+                    % if Titta is still showing a point that we requested,
+                    % treat it like a manually shown point until its done
+                    obj.isShowingPointManually = obj.isPointShown;
                     % reset Titta pacing duration
                     obj.setTittaPacing('',type(1:3));
                     % setup non active display, if wanted
                     if (strcmp(type(1:3),'cal') && obj.calShowVideoWhenDeactivated) || (strcmp(type(1:3),'val') && obj.valShowVideoWhenDeactivated)
-                        obj.setupNonActiveVideo();
+                        if obj.isPointShown
+                            % set up video once point is done
+                            obj.isNonActiveShowingVideo = true;
+                        else
+                            obj.setupNonActiveVideo();
+                        end
                     end
                     if bitget(obj.logTypes,1)
                         obj.log_to_cmd('controller deactivated for %s',ternary(startsWith(type,'cal'),'calibration','validation'));
@@ -424,7 +406,8 @@ classdef NonHumanPrimateController < handle
                 case 'cal_enter'
                     obj.stage = 'cal';
                     if obj.isActive
-                        obj.setTittaPacing('cal','val');
+                        obj.setTittaPacing('','val');
+                        obj.activate('cal');
                     elseif obj.isNonActiveShowingVideo
                         obj.setupNonActiveVideo();
                     end
@@ -434,7 +417,8 @@ classdef NonHumanPrimateController < handle
                 case 'val_enter'
                     obj.stage = 'val';
                     if obj.isActive
-                        obj.setTittaPacing('val','cal');
+                        obj.setTittaPacing('','cal');
+                        obj.activate('val');
                     elseif obj.isNonActiveShowingVideo
                         obj.setupNonActiveVideo();
                     end
@@ -442,10 +426,12 @@ classdef NonHumanPrimateController < handle
                         obj.log_to_cmd('validation mode entered');
                     end
                 case 'cal_collect_started'
+                    obj.isPointShown = true;
                     obj.calDisplay.videoSize = obj.calVideoSize;
                     obj.isShowingPointManually = ~obj.isActive;
                     obj.shouldUpdateStatusText = obj.shouldUpdateStatusText || obj.isShowingPointManually;
                 case 'val_collect_started'
+                    obj.isPointShown = true;
                     obj.calDisplay.videoSize = obj.valVideoSize;
                     obj.isShowingPointManually = ~obj.isActive;
                     obj.shouldUpdateStatusText = obj.shouldUpdateStatusText || obj.isShowingPointManually;
@@ -462,11 +448,7 @@ classdef NonHumanPrimateController < handle
                         obj.calPointsState(iPoint) = obj.pointStateEnum.collected;
                     end
                     obj.shouldClearCal = true;  % mark that we need to clear calibration if controller is activated
-                    obj.shouldUpdateStatusText = obj.shouldUpdateStatusText || obj.isShowingPointManually;
-                    obj.isShowingPointManually = false;
-                    if obj.isNonActiveShowingVideo
-                        obj.setupNonActiveVideo();
-                    end
+                    obj.pointNoLongerShown();
                 % validation point collected
                 case 'val_collect_done'
                     obj.lastUpdate = {type,currentPoint,posNorm,callResult};
@@ -478,10 +460,18 @@ classdef NonHumanPrimateController < handle
                     if ~isempty(iPoint) && all(posNorm==obj.valPoss(iPoint,:))
                         obj.valPointsState(iPoint) = obj.pointStateEnum.collected;
                     end
-                    obj.shouldUpdateStatusText = obj.shouldUpdateStatusText || obj.isShowingPointManually;
-                    obj.isShowingPointManually = false;
-                    if obj.isNonActiveShowingVideo
-                        obj.setupNonActiveVideo();
+                    obj.pointNoLongerShown();
+                % stopped showing point before its data was collected
+                case {'cal_collect_cancelled','val_collect_cancelled'}
+                    obj.pointNoLongerShown();
+                    if obj.isActive && obj.awaitingPointResult==1
+                        % cancelled by operator, try again
+                        if strcmp(type(1:3),'cal')
+                            obj.calPointsState(obj.calPoints==currentPoint) = obj.pointStateEnum.nothing;
+                        else
+                            obj.valPointsState(obj.valPoints==currentPoint) = obj.pointStateEnum.nothing;
+                        end
+                        obj.prepareForNextPoint();
                     end
                 % calibration point discarded
                 case 'cal_discard'
@@ -517,6 +507,16 @@ classdef NonHumanPrimateController < handle
                 case 'cal_load'
                     % mark that we need to clear calibration if controller is activated
                     obj.shouldClearCal = true;
+                    if obj.isActive
+                        if strcmp(obj.stage,'val')
+                            % validate the loaded calibration
+                            obj.clearValNow = true;
+                            obj.prepareForNextPoint();
+                        else
+                            % the operator wants to use this calibration
+                            obj.disableNow = true;
+                        end
+                    end
                 % calibration was cleared: now at a blank slate
                 case 'cal_cleared'
                     obj.lastUpdate = {type};
@@ -524,6 +524,21 @@ classdef NonHumanPrimateController < handle
                         obj.log_to_cmd('calibration clear result received');
                     end
                     obj.shouldClearCal = false;
+                    obj.calPointsState(:) = obj.pointStateEnum.nothing;
+                    if obj.isActive
+                        % if not requested by us (e.g. operator cleared the
+                        % calibration or changed eye), start over
+                        if strcmp(obj.stage,'val')
+                            obj.clearValNow = true;
+                            obj.prepareForNextPoint();
+                        elseif obj.controlState==obj.stateEnum.cal_calibrating && ~obj.shouldRewindState && ~obj.clearCalNow
+                            obj.calPoint = 1;
+                            obj.prepareForNextPoint();
+                            if bitget(obj.logTypes,1)
+                                obj.log_to_cmd('calibration was cleared, starting over');
+                            end
+                        end
+                    end
                 % interface exited from calibration or validation screen
                 case {'cal_finished','val_finished'}
                     % we're done according to operator, clean up
@@ -670,6 +685,7 @@ classdef NonHumanPrimateController < handle
             obj.isActive            = false;
             obj.isNonActiveShowingVideo = false;
             obj.isShowingPointManually  = false;
+            obj.isPointShown            = false;
             obj.dispensingReward        = false;
             obj.dispensingForcedReward  = false;
             obj.controlState        = obj.stateEnum.cal_positioning;
@@ -677,6 +693,7 @@ classdef NonHumanPrimateController < handle
             obj.shouldClearCal      = false;
             obj.clearCalNow         = false;
             obj.clearValNow         = false;
+            obj.disableNow          = false;
             obj.activationCount.cal = 0;
             obj.activationCount.val = 0;
             obj.shouldUpdateStatusText = true;
@@ -709,6 +726,67 @@ classdef NonHumanPrimateController < handle
             obj.drawState           = 1;
             obj.drawExtraFrame      = false;
             obj.backupPaceDuration  = struct('cal',[],'val',[]);
+        end
+
+        function activate(obj,mode)
+            % start controlling calibration ('cal') or validation ('val')
+            isCal = strcmp(mode,'cal');
+            obj.activationCount.(mode) = obj.activationCount.(mode)+1;
+            if isCal
+                if obj.activationCount.cal>1 && obj.controlState>=obj.reEntryStateCal
+                    obj.shouldRewindState = true;
+                    if obj.controlState>obj.reEntryStateCal
+                        if obj.controlState > obj.stateEnum.cal_done
+                            obj.controlState = obj.stateEnum.cal_done;
+                        end
+                        obj.controlState = obj.controlState-1;
+                    end
+                elseif obj.shouldClearCal || obj.isPointShown
+                    obj.clearCalNow = true;
+                end
+                if obj.activationCount.cal==1 && obj.controlState>obj.stateEnum.cal_done
+                    obj.controlState = obj.stateEnum.cal_positioning;
+                end
+                % for positioning, draw() sets the size
+                if obj.controlState==obj.stateEnum.cal_gazing
+                    obj.calDisplay.videoSize = obj.videoSizes(obj.videoSize,:);
+                elseif obj.controlState==obj.stateEnum.cal_calibrating
+                    obj.calDisplay.videoSize = obj.calVideoSize;
+                end
+            else
+                obj.clearValNow = true; % always issue a validation clear, in case there is any data
+                obj.controlState = obj.stateEnum.val_validating;
+                obj.calDisplay.videoSize = obj.valVideoSize;
+            end
+            obj.isActive = true;
+            obj.disableNow = false;
+            obj.isNonActiveShowingVideo = false;
+            obj.isShowingPointManually = false;
+            obj.prepareForNextPoint();
+            % backup Titta pacing duration and set to 0, since the
+            % controller controls when data should be collected
+            obj.setTittaPacing(mode,'');
+            if bitget(obj.logTypes,1)
+                obj.log_to_cmd('controller activated for %s. Activation #%d',ternary(isCal,'calibration','validation'),obj.activationCount.(mode));
+            end
+        end
+
+        function prepareForNextPoint(obj)
+            obj.awaitingPointResult     = 0;
+            obj.lastUpdate              = {};
+            obj.onVideoTimestamp        = nan;
+            obj.drawState               = 1;
+            obj.drawExtraFrame          = false;
+            obj.shouldUpdateStatusText  = true;
+        end
+
+        function pointNoLongerShown(obj)
+            obj.isPointShown = false;
+            obj.shouldUpdateStatusText = obj.shouldUpdateStatusText || obj.isShowingPointManually;
+            obj.isShowingPointManually = false;
+            if obj.isNonActiveShowingVideo
+                obj.setupNonActiveVideo();
+            end
         end
 
         function updateGaze(obj,frame)

@@ -103,15 +103,21 @@ function ui = setupAdvancedUI(obj,wpnt,controller)
         but8Width = ui.but(8).rect(3)-ui.but(8).rect(1);
         ui.but(8).rect     = OffsetRect(ui.but(8).rect,-ui.but(8).rect(1)+but8Mid-but8Width/2,-ui.but(8).rect(2)+5);
     end
-    % position button 9 right of 8, moving 8 inwards if needed to
-    % fit on screen
     butWidth  = ui.but(9).rect(3)-ui.but(9).rect(1);
-    rightEdge = ui.but(8).rect(3)+buttonOff(1)+butWidth;
-    if rightEdge>obj.scrInfo.resolution{end}(1)
-        moveLeft = rightEdge-obj.scrInfo.resolution{end}(1);
-        ui.but(8).rect = OffsetRect(ui.but(8).rect,-moveLeft,0);
+    if ui.but(8).visible
+        % position button 9 right of 8, moving 8 inwards if needed to
+        % fit on screen
+        rightEdge = ui.but(8).rect(3)+buttonOff(1)+butWidth;
+        if rightEdge>obj.scrInfo.resolution{end}(1)
+            moveLeft = rightEdge-obj.scrInfo.resolution{end}(1);
+            ui.but(8).rect = OffsetRect(ui.but(8).rect,-moveLeft,0);
+        end
+        but9Left = ui.but(8).rect(3)+buttonOff(1);
+    else
+        % button 9 takes the place of button 8
+        but9Left = min(but8Mid-butWidth/2,obj.scrInfo.resolution{end}(1)-butWidth);
     end
-    ui.but(9).rect = OffsetRect(ui.but(9).rect,-ui.but(9).rect(1)+ui.but(8).rect(3)+buttonOff(1),-ui.but(9).rect(2)+5);
+    ui.but(9).rect = OffsetRect(ui.but(9).rect,-ui.but(9).rect(1)+but9Left,-ui.but(9).rect(2)+5);
 
 
     % get all butRects, needed below in script

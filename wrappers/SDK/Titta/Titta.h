@@ -206,6 +206,7 @@ private:
     std::atomic<bool>           _recordingGaze          = false;
     std::atomic<bool>           _recordingEyeOpenness   = false;
     bool                        _includeEyeOpennessInGaze = false;
+    bool                        _eyeOpennessStartedForGaze = false; // eye openness is recording only because of the above
     std::vector<gaze>           _gaze;
     mutex_type                  _gazeMutex;
     // staging area to merge gaze and eye openness

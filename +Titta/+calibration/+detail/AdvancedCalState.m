@@ -207,6 +207,7 @@ classdef AdvancedCalState < handle
                     obj.eye = action.eye;
                     obj.requests(end+1:end+2) = {{'eye',obj.eye},{'reenter'}};
                     obj.newAttempt();
+                    obj.addNotification('cal',[],'cal_cleared',[]);
                 case 'load'
                     obj.dropWork();
                     obj.load('snapshot',obj.snapshots{action.row,1},obj.snapshots{action.row,2},action.row);
@@ -304,7 +305,15 @@ classdef AdvancedCalState < handle
                 % any previous data for this point is wiped now
                 obj.points.cal.status(which) = obj.pointStatus.none;
                 if ~isempty(obj.statusLastCal)
-                    obj.statusLastCal(which) = obj.pointStatus.none;
+                    if ismember(obj.statusLastCal(which),[obj.pointStatus.none obj.pointStatus.failed])
+                        obj.statusLastCal(which) = obj.pointStatus.none;
+                    else
+                        % data that the last calibration was computed from
+                        % are gone. nan never equals a status, so that a
+                        % new calibration can be computed also if this
+                        % point is discarded
+                        obj.statusLastCal(which) = nan;
+                    end
                 end
             end
             obj.message('POINT COLLECTING %d (%.0f %.0f, in tracker space: %.3f %.3f)',which);
@@ -643,6 +652,7 @@ classdef AdvancedCalState < handle
             obj.frameMessages{end+1} = sprintf('POINT OFF %d (%.0f %.0f), cancelled',which,obj.points.(obj.stage).pix(which,:));
             obj.attempts{obj.kCal}.(obj.stage){obj.([obj.stage 'Action'])}.wasCancelled = true;
             obj.active = [];
+            obj.addNotification(obj.stage,which,[obj.stage '_collect_cancelled'],[]);
             if ~obj.controllerActive
                 obj.requests{end+1} = {'drawerCleanUp'};
             end
@@ -817,6 +827,7 @@ classdef AdvancedCalState < handle
                     obj.requests{end+1} = {'reenter'};
                 end
                 obj.useLoaded(l);
+                obj.addNotification('cal',[],'cal_cleared',[]);
             else
                 if isempty(l.cals) || ~Titta.detail.hasValue(l.cals{end},'computedCal')
                     error('Titta:CalibrationPayload','No saved calibration data to apply.')
@@ -843,6 +854,7 @@ classdef AdvancedCalState < handle
                 % of this calibration are lost
                 obj.setUsedPoints(l.cals{end});
                 obj.requests{end+1} = {'message',sprintf('CALIBRATION RESTORED (%s), attempt %d, cal %d',eyeLabel(obj.eye),l.whichAttempt,l.whichCal)};
+                obj.addNotification('cal',[],'cal_load',result);
                 return
             end
             obj.useLoaded(l);
@@ -864,6 +876,7 @@ classdef AdvancedCalState < handle
             if strcmp(l.source,'restore')
                 % the tracker has no calibration
                 obj.newAttempt();
+                obj.addNotification('cal',[],'cal_cleared',[]);
             elseif ~l.didSwitchEye
                 % the tracker still has the previous calibration
                 obj.calibrationStatus = l.priorStatus;
@@ -875,6 +888,7 @@ classdef AdvancedCalState < handle
                     obj.load('restore',obj.kCal,obj.whichCal,nan);
                 else
                     obj.newAttempt();
+                    obj.addNotification('cal',[],'cal_cleared',[]);
                 end
             end
         end

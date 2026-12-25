@@ -54,6 +54,7 @@ function out = init(obj, address)
         end
 
         % set tracker-specific internal paramters
+        obj.eyeImageCanvasSize = [];    % may still be set from a previous connection
         switch obj.settings.tracker
             case 'Tobii Pro Fusion'
                 obj.eyeImageCanvasSize = [600 300];    % width x height
