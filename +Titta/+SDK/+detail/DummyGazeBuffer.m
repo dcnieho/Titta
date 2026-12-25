@@ -50,6 +50,13 @@ classdef DummyGazeBuffer < handle
             if isempty(replay)
                 devices = GetMouseIndices();
                 assert(~isempty(devices),'No Psychtoolbox mouse device found.')
+                % A device has only one queue. KbQueueCreate would silently
+                % delete the experiment's queue and its unread events.
+                assert(~hasQueue(devices(1)),'Titta:mouseQueueInUse',...
+                    ['Cannot use the mouse as dummy gaze: there already is a Psychtoolbox event queue for this mouse, '...
+                    'created by your code or by another dummy mode instance. Either release it first '...
+                    '(KbQueueRelease(%d), or stop gaze recording in the other instance), or set buffer.replayGaze '...
+                    'to use recorded gaze instead of the mouse.'],devices(1))
                 screens = Screen('Screens');
                 obj.screens = zeros(numel(screens),4);
                 for k=1:numel(screens)
@@ -253,6 +260,20 @@ for name=fieldnames(source).'
             data.(field)(:,dest) = value(:,cols);
         end
     end
+end
+end
+
+function exists = hasQueue(device)
+% Psychtoolbox has no query for this. Count events first, since getting an
+% event removes it from the queue.
+exists = KbEventAvail(device)>0;
+if exists, return; end
+try
+    % Empty if the queue has no events. If there is no queue, PsychHID does
+    % not set its output, which makes this assignment fail.
+    event = PsychHID('KbQueueGetEvent',device,0); %#ok<NASGU>
+    exists = true;
+catch
 end
 end
 
