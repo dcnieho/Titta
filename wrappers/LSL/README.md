@@ -31,7 +31,7 @@ The inlet and outlet each buffer 32 samples in liblsl. The receiver initially re
 
 #### Eye image wire format
 
-`Tobii_eyeImage` has type `EyeImage` and one irregular-rate binary string channel. Each sample contains a 32-byte little-endian header followed by exactly one image. Its LSL timestamp is the sender's SDK system timestamp in seconds.
+`Tobii_eyeImage` has type `EyeImage` and one irregular-rate binary string channel. Each sample contains a 32-byte little-endian header followed by exactly one image. Its LSL timestamp is the sender's SDK system timestamp in seconds, on macOS converted to the LSL clock.
 
 | Byte offset | Type | Contents |
 | --- | --- | --- |
@@ -54,7 +54,7 @@ Receivers return the same notification fields as the local SDK wrapper, plus rem
 
 #### Notification wire format
 
-`Tobii_notification` has type `Notification` and one irregular-rate binary string channel. Each sample starts with a 12-byte little-endian header. Byte 0 is the version (1), byte 1 contains flags (zero), byte 2 is the event ID, and byte 3 is reserved (zero). Bytes 4 through 11 contain the signed 64-bit SDK system timestamp in microseconds. The LSL timestamp uses the same time in seconds.
+`Tobii_notification` has type `Notification` and one irregular-rate binary string channel. Each sample starts with a 12-byte little-endian header. Byte 0 is the version (1), byte 1 contains flags (zero), byte 2 is the event ID, and byte 3 is reserved (zero). Bytes 4 through 11 contain the signed 64-bit SDK system timestamp in microseconds. The LSL timestamp uses the same time in seconds, on macOS converted to the LSL clock.
 
 | ID | Event | Payload |
 | --- | --- | --- |
@@ -100,7 +100,7 @@ The following static calls are available for `Titta.LSL.Receiver`:
 | --- | --- | --- | --- |
 |`GetStreams()`|<ol><li>`stream`: (optional) string, possible values: `gaze`, `eyeImage`, `externalSignal`, `timeSync`, `positioning` and `notification`. If provided, only streams of this type are discovered on the network.</li><li>`timeout`: double, duration for LSL to search for streams. Default 1s.</li></ol>|<ol><li>`streamInfoList`: list of objects containing info about discovered streams.</li></ol>|Discover what TittaLSL streams are available on the network.|
 
-The following method calls are available on a `Titta.LSL.Receiver` instance. Note that samples provided by the `consume*()` and `peek*()` functions are almost identical to those provided by their namesakes in `Titta` for a local eye tracker. The only difference is that the samples provided by TittaLSL have two extra fields, `remoteSystemTimeStamp` and `localSystemTimeStamp`. `remoteSystemTimeStamp` is the timestamp as provided by the Tobii SDK on the system where the eye tracker is connected. `localSystemTimeStamp` is the same timestamp, but expressed in the clock of the receiving machine. This local time is computed by using the offset provided by Lab Streaming Layer's `time_correction` function for the stream that the receiver is connected to. See [the Tobii SDK documentation](https://developer.tobiipro.com/commonconcepts.html) for a description of the other fields.
+The following method calls are available on a `Titta.LSL.Receiver` instance. Note that samples provided by the `consume*()` and `peek*()` functions are almost identical to those provided by their namesakes in `Titta` for a local eye tracker. The only difference is that the samples provided by TittaLSL have two extra fields, `remoteSystemTimeStamp` and `localSystemTimeStamp`. `remoteSystemTimeStamp` is the timestamp as provided by the Tobii SDK on the system where the eye tracker is connected. `localSystemTimeStamp` is the same timestamp, but expressed in the clock of the receiving machine. This local time is computed by using the offset provided by Lab Streaming Layer's `time_correction` function for the stream that the receiver is connected to. On macOS, Lab Streaming Layer and the Tobii SDK use different clocks. There the sender converts the timestamps of its samples to Lab Streaming Layer's clock, so `remoteSystemTimeStamp` of samples sent from a Mac is on that clock. Other system times in a sample, such as those of `timeSync`, stay on the Tobii SDK's clock. A receiver on a Mac converts `localSystemTimeStamp` to the Tobii SDK's clock. See [the Tobii SDK documentation](https://developer.tobiipro.com/commonconcepts.html) for a description of the other fields.
 
 |Call|Inputs|Outputs|Description|
 | --- | --- | --- | --- |

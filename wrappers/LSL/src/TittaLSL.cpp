@@ -1,4 +1,5 @@
 #include "TittaLSL/TittaLSL.h"
+#include "TittaLSL/clock.h"
 #include "TittaLSL/eye_image.h"
 #include "TittaLSL/notification.h"
 #include "Titta/sample_buffer.h"
@@ -217,6 +218,9 @@ Sender::~Sender()
 
 void Sender::CheckClocks()
 {
+    if constexpr (!clock::isShared)
+        return;     // timestamps are converted when sending
+
     // check tobii/titta clock and lsl clock are the same
     // 1. warm up clocks by calling them once
     Titta::getSystemTimestamp();
@@ -750,7 +754,7 @@ void Sender::imageCallback(Frame* frame, void* userData) noexcept
         if (!out.sending)
             return;
         const auto size = image::encode(*frame, sender._imageBuffer);
-        binary::push(*out.stream, sender._imageBuffer.data(), size, frame->system_time_stamp);
+        binary::push(*out.stream, sender._imageBuffer.data(), size, clock::fromTobii(frame->system_time_stamp));
     });
 }
 void Sender::notificationCallback(TobiiResearchNotification* event, void* userData) noexcept
@@ -763,7 +767,7 @@ void Sender::notificationCallback(TobiiResearchNotification* event, void* userDa
             return;
         notifications::Buffer buffer;
         const auto size = notifications::encode(*event, buffer);
-        binary::push(*out.stream, buffer.data(), size, event->system_time_stamp);
+        binary::push(*out.stream, buffer.data(), size, clock::fromTobii(event->system_time_stamp));
     });
 }
 void Sender::subscribe(Titta::Stream stream_)
@@ -854,7 +858,7 @@ void Sender::pushSample(const Titta::gaze& sample_)
 
         static_cast<data_t>(sample_.device_time_stamp) / 1'000'000.
     };
-    outlet(Titta::Stream::Gaze).stream->push_sample(sample, static_cast<double>(sample_.system_time_stamp)/1'000'000.);
+    outlet(Titta::Stream::Gaze).stream->push_sample(sample, static_cast<double>(clock::fromTobii(sample_.system_time_stamp)) / 1'000'000.);
 }
 void Sender::pushSample(const Titta::extSignal& sample_)
 {
@@ -864,7 +868,7 @@ void Sender::pushSample(const Titta::extSignal& sample_)
     const data_t sample[LSLInletTypeNumSamples_v<lsl_inlet_type>] = {
         sample_.device_time_stamp, sample_.system_time_stamp, sample_.value, sample_.change_type
     };
-    outlet(Titta::Stream::ExtSignal).stream->push_sample(sample, static_cast<double>(sample_.system_time_stamp) / 1'000'000.);
+    outlet(Titta::Stream::ExtSignal).stream->push_sample(sample, static_cast<double>(clock::fromTobii(sample_.system_time_stamp)) / 1'000'000.);
 }
 void Sender::pushSample(const Titta::timeSync& sample_)
 {
@@ -874,7 +878,7 @@ void Sender::pushSample(const Titta::timeSync& sample_)
     const data_t sample[LSLInletTypeNumSamples_v<lsl_inlet_type>] = {
         sample_.system_request_time_stamp, sample_.device_time_stamp, sample_.system_response_time_stamp
     };
-    outlet(Titta::Stream::TimeSync).stream->push_sample(sample, static_cast<double>(sample_.system_request_time_stamp) / 1'000'000.);
+    outlet(Titta::Stream::TimeSync).stream->push_sample(sample, static_cast<double>(clock::fromTobii(sample_.system_request_time_stamp)) / 1'000'000.);
 }
 void Sender::pushSample(const Titta::positioning& sample_)
 {
@@ -1269,6 +1273,8 @@ void Receiver::recorderThreadFunc()
             break;
         }
         lastTCorr = tCorr;
+        // time_correction() maps to the LSL clock of this computer. Local times are Tobii system times
+        tCorr -= static_cast<double>(clock::offset()) / 1'000'000.;
 
         // now parse into type
         auto l = lockForWriting(inlet);

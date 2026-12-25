@@ -65,6 +65,9 @@
     <ClInclude Include="TittaLSL\binary.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="TittaLSL\clock.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="TittaLSL\eye_image.h">
       <Filter>Header Files</Filter>
     </ClInclude>
