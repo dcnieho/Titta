@@ -4,9 +4,9 @@ Titta runs experiments with Tobii eye trackers in Python, with stimuli shown by 
 
 This version is under development. It connects to an eye tracker, calibrates, records gaze, eye images, external signals and messages, saves and loads recordings, and works together with Tobii Pro Lab. Example scripts analyze the recordings.
 
-- [Demos](https://github.com/dcnieho/Titta/blob/master/python/demos/README.md) to start your own experiment from
-- [Analysis scripts](https://github.com/dcnieho/Titta/blob/master/python/demo_analysis/README.md)
-- [Changes from version 2](https://github.com/dcnieho/Titta/blob/master/python/CHANGES_FROM_VERSION_2.md), if you have scripts for it
+- [Demos](demos/README.md) to start your own experiment from
+- [Analysis scripts](demo_analysis/README.md)
+- [Changes from version 2](CHANGES_FROM_VERSION_2.md), if you have scripts for it
 
 ## Installation
 
@@ -91,11 +91,11 @@ draw_live_gaze(operator_win, gaze, .5, resolution=win.size)     # the last half 
 operator_win.flip()
 ```
 
-[experiment_two_screens.py](https://github.com/dcnieho/Titta/blob/master/python/demos/experiment_two_screens.py) shows how to do this without affecting the timing of the stimuli.
+[experiment_two_screens.py](demos/experiment_two_screens.py) shows how to do this without affecting the timing of the stimuli.
 
 ### Settings
 
-What `Titta.get_defaults` returns has all settings. For example, `settings.cal` has those of the calibration, and `settings.ui` those for how everything looks. They are listed with their defaults in [settings.py](https://github.com/dcnieho/Titta/blob/master/python/src/titta/settings.py). The [main readme](https://github.com/dcnieho/Titta/blob/master/readme.md#supported-options) describes each of them under its MATLAB name, so that `settings.cal.autoPace` there is `settings.cal.auto_pace` in Python. To change settings after connecting, change what `tracker.get_options()` returns and pass it to `tracker.set_options()`.
+What `Titta.get_defaults` returns has all settings. For example, `settings.cal` has those of the calibration, and `settings.ui` those for how everything looks. They are listed with their defaults in [settings.py](src/titta/settings.py). The [main readme](../readme.md#supported-options) describes each of them under its MATLAB name, so that `settings.cal.autoPace` there is `settings.cal.auto_pace` in Python. To change settings after connecting, change what `tracker.get_options()` returns and pass it to `tracker.set_options()`.
 
 ## Advanced calibration
 
@@ -152,7 +152,7 @@ from titta.calibration import AnimatedDisplay
 settings.cal.draw_function = AnimatedDisplay(move_time=1)   # for the advanced calibration: settings.advcal.draw_function
 ```
 
-Their settings are described in their `help()`. The folder [demos](https://github.com/dcnieho/Titta/tree/master/python/demos) has an example of each. You can use them as they are in your experiments, change what they draw in a subclass, or read their code as an example for a display of your own.
+Their settings are described in their `help()`. The folder [demos](demos) has an example of each. You can use them as they are in your experiments, change what they draw in a subclass, or read their code as an example for a display of your own.
 
 ### Your own calibration display
 
@@ -228,7 +228,7 @@ prolab.close()
 - If Pro Lab runs on another computer, use `TalkToProLab('my project', '192.168.1.2')` with the address of that computer. The clocks of both computers are then synchronized each time that it is needed when you send an event, so send some regularly.
 - `TalkToProLab('my project', dummy=True)` works without Pro Lab. It records nothing, but finds mistakes such as overlapping stimuli.
 
-[prolab_integration.py](https://github.com/dcnieho/Titta/blob/master/python/demos/prolab_integration.py) is a complete example.
+[prolab_integration.py](demos/prolab_integration.py) is a complete example.
 
 ## Reading a recording
 
@@ -244,11 +244,11 @@ table = gaze.to_dataframe()     # needs pandas
 
 For the gaze of each sample in pixels, averaged over the eyes that were calibrated, use `average, left, right = titta.gaze_pixels(gaze, resolution, session)`. `session.save_tsv('recordings/subj1')` saves the gaze and messages as text files.
 
-This also reads files saved by Titta 3 for MATLAB. The contents of the files are described in [HDF5_FORMAT.md](https://github.com/dcnieho/Titta/blob/master/HDF5_FORMAT.md).
+This also reads files saved by Titta 3 for MATLAB. The contents of the files are described in [HDF5_FORMAT.md](../HDF5_FORMAT.md).
 
 ## Analysis
 
-The scripts in [demo_analysis](https://github.com/dcnieho/Titta/blob/master/python/demo_analysis/README.md) report data quality, classify fixations, draw scan paths, heatmaps and gaze videos, and find out which areas of interest were looked at. They also read recordings of version 2. The functions that they use are in `titta.analysis`.
+The scripts in [demo_analysis](demo_analysis/README.md) report data quality, classify fixations, draw scan paths, heatmaps and gaze videos, and find out which areas of interest were looked at. They also read recordings of version 2. The functions that they use are in `titta.analysis`.
 
 ## Sharing gaze between computers
 
@@ -268,7 +268,7 @@ receiver.close()
 sender.close()
 ```
 
-[demos/lsl](https://github.com/dcnieho/Titta/blob/master/python/demos/lsl/README.md) is an experiment in which participants see where the others look.
+[demos/lsl](demos/lsl/README.md) is an experiment in which participants see where the others look.
 
 ## Citation
 
