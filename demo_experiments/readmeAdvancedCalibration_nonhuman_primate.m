@@ -205,14 +205,18 @@ try
     tobii.calVal{1} = EThndl.calibrateAdvanced([wpntP wpntO],[],[],calController);
     ListenChar(0);
     
-    % prep stimuli (get rabbits) - preload these before the trials to
+    % prep stimuli - preload these before the trials to
     % ensure good timing
-    rabbits = Titta.ui.loadStimuliFromFolder(fullfile(PsychtoolboxRoot,'PsychDemos'),{'konijntjes1024x768.jpg','konijntjes1024x768blur.jpg'},wpntP,winRectP(3:4));
+    stims = Titta.ui.loadStimuliFromFolder(fullfile(home,'assets'),{'im1.jpeg','im2.jpeg','im3.jpeg'},wpntP,winRectP(3:4));
+    % where to show them on the operator screen
+    for s=1:length(stims)
+        stims(s).scrRectO = stims(s).scrRect.*winRectO([3 4 3 4])./winRectP([3 4 3 4]);
+    end
     % prep gaze areas for gaze-contingent stimulus showing and for reward
     % when looking at the stimulus
     fixRect = bsxfun(@plus,[-fixMargin fixMargin fixMargin -fixMargin -fixMargin; -fixMargin -fixMargin fixMargin fixMargin -fixMargin],[winRectP(3); winRectP(4)]/2);
-    for r=1:length(rabbits)
-        rabbits(r).scrPoly = [rabbits(r).scrRect([1 3 3 1 1]); rabbits(r).scrRect([2 2 4 4 2])];
+    for r=1:length(stims)
+        stims(r).scrPoly = [stims(r).scrRect([1 3 3 1 1]); stims(r).scrRect([2 2 4 4 2])];
     end
     
     % later:
@@ -264,17 +268,17 @@ try
     % screen (fixation point) stays visible for the indicated amount of
     % time. See PsychToolbox demos for further elaboration on this way of
     % timing your script.
-    Screen('DrawTexture',wpntP,rabbits(1).tex,[],rabbits(1).scrRect);
+    Screen('DrawTexture',wpntP,stims(1).tex,[],stims(1).scrRect);
     imgT = Screen('Flip',wpntP);
-    tobiiStartT = EThndl.sendMessage(sprintf('STIM ON: %s [%.0f %.0f %.0f %.0f]',rabbits(1).fInfo.name,rabbits(1).scrRect),imgT);
+    tobiiStartT = EThndl.sendMessage(sprintf('STIM ON: %s [%.0f %.0f %.0f %.0f]',stims(1).fInfo.name,stims(1).scrRect),imgT);
     dwell = [];
     nextFlipT = imgT+imageTime-1/hz/2;
     
     % now update also operator screen, once timing critical bit is done
     % if we still have enough time till next flipT, update operator display
     while nextFlipT-GetSecs()>2/hz   % arbitrarily decide two frames is enough headway
-        Screen('DrawTexture',wpntO,rabbits(1).tex);
-        Screen('FrameRect',wpntO,fixRectColor,rabbits(1).scrRect,4);
+        Screen('DrawTexture',wpntO,stims(1).tex,[],stims(1).scrRectO);
+        Screen('FrameRect',wpntO,fixRectColor,stims(1).scrRectO,4);
         Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
         rewardTxt = 'off';
         if rewarding
@@ -284,7 +288,7 @@ try
         Screen('Flip',wpntO);
 
         % provide reward
-        [~,currentlyInArea,dwell] = Titta.utils.getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),rabbits(1).scrPoly,true,dwell);
+        [~,currentlyInArea,dwell] = Titta.utils.getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),stims(1).scrPoly,true,dwell);
         rewarding = provideRewardHelper(rewardProvider,currentlyInArea,forceRewardButton);
     end
     
@@ -293,77 +297,80 @@ try
     endT = Screen('Flip',wpntP,nextFlipT);
     rewardProvider.stop();
     rewarding = false;
-    EThndl.sendMessage(sprintf('STIM OFF: %s',rabbits(1).fInfo.name),endT);
-    Screen('Close',rabbits(1).tex);
-    nextFlipT = endT+1; % less precise, about 1s give or take a frame, is fine
+    EThndl.sendMessage(sprintf('STIM OFF: %s',stims(1).fInfo.name),endT);
+    Screen('Close',stims(1).tex);
     
-    % now update also operator screen, once timing critical bit is done
-    % if we still have enough time till next flipT, update operator display
-    while nextFlipT-GetSecs()>2/hz   % arbitrarily decide two frames is enough headway
-        Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
-        Screen('Flip',wpntO);
-    end
-    
-    % repeat the above but show a different image. lets also record some
-    % eye images, if supported on connected eye tracker
+    % repeat the above for the other images. lets also record some eye
+    % images, if supported on connected eye tracker
     if EThndl.buffer.hasStream('eyeImage')
        EThndl.buffer.start('eyeImage');
     end
-    % 1. fixation point
-    Screen('gluDisk',wpntP,fixClrs(1),winRectP(3)/2,winRectP(4)/2,round(winRectP(3)/100));
-    startT      = Screen('Flip',wpntP,nextFlipT);
-    tobiiStartT = EThndl.sendMessage('FIX ON',startT);
-    dwell = [];
-    while true
-        Screen('gluDisk',wpntO,fixClrs(1),winRectO(3)/2,winRectO(4)/2,round(winRectO(3)/100));
-        Screen('FrameRect',wpntO,fixRectColor,[fixRect(:,1) fixRect(:,3)],4);
-        Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
-        rewardTxt = 'off';
-        if rewarding
-            rewardTxt = 'on';
-        end
-        Screen('DrawText',wpntO,sprintf('reward: %s',rewardTxt),10,10,0);
-        Screen('Flip',wpntO);
+    for s=2:length(stims)
+        nextFlipT = endT+1; % less precise, about 1s give or take a frame, is fine
         
-        % check if fixation point fixated
-        [dur,currentlyInArea,dwell] = Titta.utils.getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),fixRect,true,dwell);
-        if currentlyInArea && dur>fixMinDur
-            break;
+        % now update also operator screen, once timing critical bit is done
+        % if we still have enough time till next flipT, update operator display
+        while nextFlipT-GetSecs()>2/hz   % arbitrarily decide two frames is enough headway
+            Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
+            Screen('Flip',wpntO);
         end
-
-        % provide reward
-        rewarding = provideRewardHelper(rewardProvider,currentlyInArea,forceRewardButton);
-    end
-    rewardProvider.stop();
-    rewarding = false;
-    % 2. image
-    Screen('DrawTexture',wpntP,rabbits(2).tex,[],rabbits(2).scrRect);
-    imgT = Screen('Flip',wpntP);
-    tobiiStartT = EThndl.sendMessage(sprintf('STIM ON: %s [%.0f %.0f %.0f %.0f]',rabbits(2).fInfo.name,rabbits(2).scrRect),imgT);
-    dwell = [];
-    nextFlipT = imgT+imageTime-1/hz/2;
-    while nextFlipT-GetSecs()>2/hz   % arbitrarily decide two frames is enough headway
-        Screen('DrawTexture',wpntO,rabbits(2).tex);
-        Screen('FrameRect',wpntO,fixRectColor,rabbits(2).scrRect,4);
-        Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
-        rewardTxt = 'off';
-        if rewarding
-            rewardTxt = 'on';
-        end
-        Screen('DrawText',wpntO,sprintf('reward: %s',rewardTxt),10,10,0);
-        Screen('Flip',wpntO);
-
-        % provide reward
-        [~,currentlyInArea,dwell] = Titta.utils.getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),rabbits(2).scrPoly,true,dwell);
-        rewarding = provideRewardHelper(rewardProvider,currentlyInArea,forceRewardButton);
-    end
+        
+        % 1. fixation point
+        Screen('gluDisk',wpntP,fixClrs(1),winRectP(3)/2,winRectP(4)/2,round(winRectP(3)/100));
+        startT      = Screen('Flip',wpntP,nextFlipT);
+        tobiiStartT = EThndl.sendMessage('FIX ON',startT);
+        dwell = [];
+        while true
+            Screen('gluDisk',wpntO,fixClrs(1),winRectO(3)/2,winRectO(4)/2,round(winRectO(3)/100));
+            Screen('FrameRect',wpntO,fixRectColor,[fixRect(:,1) fixRect(:,3)],4);
+            Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
+            rewardTxt = 'off';
+            if rewarding
+                rewardTxt = 'on';
+            end
+            Screen('DrawText',wpntO,sprintf('reward: %s',rewardTxt),10,10,0);
+            Screen('Flip',wpntO);
+            
+            % check if fixation point fixated
+            [dur,currentlyInArea,dwell] = Titta.utils.getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),fixRect,true,dwell);
+            if currentlyInArea && dur>fixMinDur
+                break;
+            end
     
-    % 3. end recording after x seconds of data again, clear screen.
-    endT = Screen('Flip',wpntP,nextFlipT);
-    rewardProvider.stop();
-    rewarding = false;
-    EThndl.sendMessage(sprintf('STIM OFF: %s',rabbits(2).fInfo.name),endT);
-    Screen('Close',rabbits(2).tex);
+            % provide reward
+            rewarding = provideRewardHelper(rewardProvider,currentlyInArea,forceRewardButton);
+        end
+        rewardProvider.stop();
+        rewarding = false;
+        % 2. image
+        Screen('DrawTexture',wpntP,stims(s).tex,[],stims(s).scrRect);
+        imgT = Screen('Flip',wpntP);
+        tobiiStartT = EThndl.sendMessage(sprintf('STIM ON: %s [%.0f %.0f %.0f %.0f]',stims(s).fInfo.name,stims(s).scrRect),imgT);
+        dwell = [];
+        nextFlipT = imgT+imageTime-1/hz/2;
+        while nextFlipT-GetSecs()>2/hz   % arbitrarily decide two frames is enough headway
+            Screen('DrawTexture',wpntO,stims(s).tex,[],stims(s).scrRectO);
+            Screen('FrameRect',wpntO,fixRectColor,stims(s).scrRectO,4);
+            Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
+            rewardTxt = 'off';
+            if rewarding
+                rewardTxt = 'on';
+            end
+            Screen('DrawText',wpntO,sprintf('reward: %s',rewardTxt),10,10,0);
+            Screen('Flip',wpntO);
+    
+            % provide reward
+            [~,currentlyInArea,dwell] = Titta.utils.getGazeDurationInArea(EThndl,tobiiStartT,[],winRectP(3:4),stims(s).scrPoly,true,dwell);
+            rewarding = provideRewardHelper(rewardProvider,currentlyInArea,forceRewardButton);
+        end
+        
+        % 3. end recording after x seconds of data again, clear screen.
+        endT = Screen('Flip',wpntP,nextFlipT);
+        rewardProvider.stop();
+        rewarding = false;
+        EThndl.sendMessage(sprintf('STIM OFF: %s',stims(s).fInfo.name),endT);
+        Screen('Close',stims(s).tex);
+    end
     Screen('Flip',wpntO);
     
     % stop recording
@@ -375,7 +382,7 @@ try
     % save data to mat file, adding info about the experiment
     dat = EThndl.collectSessionData();
     dat.expt.resolution = winRectP(3:4);
-    dat.expt.stim       = rabbits;
+    dat.expt.stim       = stims;
     EThndl.saveData(dat, fullfile(cd,'t'), true);
     % To also save a portable HDF5 recording:
     % EThndl.saveDataToHDF5(dat, fullfile(cd,'t'), true);

@@ -155,9 +155,9 @@ try
     end
     ListenChar(0);
     
-    % prep stimuli (get rabbits) - preload these before the trials to
+    % prep stimuli - preload these before the trials to
     % ensure good timing
-    rabbits = Titta.ui.loadStimuliFromFolder(fullfile(PsychtoolboxRoot,'PsychDemos'),{'konijntjes1024x768.jpg','konijntjes1024x768blur.jpg'},wpnt,winRect(3:4));
+    stims = Titta.ui.loadStimuliFromFolder(fullfile(home,'assets'),{'im1.jpeg','im2.jpeg','im3.jpeg'},wpnt,winRect(3:4));
     
     % later:
     EThndl.buffer.start('gaze');
@@ -200,15 +200,15 @@ try
     % screen (fixation point) stays visible for the indicated amount of
     % time. See PsychToolbox demos for further elaboration on this way of
     % timing your script.
-    Screen('DrawTexture',wpnt,rabbits(1).tex,[],rabbits(1).scrRect);
+    Screen('DrawTexture',wpnt,stims(1).tex,[],stims(1).scrRect);
     imgT = Screen('Flip',wpnt,startT+fixTime-1/hz/2);                   % bit of slack to make sure requested presentation time can be achieved
-    EThndl.sendMessage(sprintf('STIM ON: %s [%.0f %.0f %.0f %.0f]',rabbits(1).fInfo.name,rabbits(1).scrRect),imgT);
+    EThndl.sendMessage(sprintf('STIM ON: %s [%.0f %.0f %.0f %.0f]',stims(1).fInfo.name,stims(1).scrRect),imgT);
     
     % record x seconds of data, then clear screen. Indicate stimulus
     % removed, clean up
     endT = Screen('Flip',wpnt,imgT+imageTime-1/hz/2);
-    EThndl.sendMessage(sprintf('STIM OFF: %s',rabbits(1).fInfo.name),endT);
-    Screen('Close',rabbits(1).tex);
+    EThndl.sendMessage(sprintf('STIM OFF: %s',stims(1).fInfo.name),endT);
+    Screen('Close',stims(1).tex);
     
     % upload screens for this trial to Pro Lab
     if isempty(fixMediaID)
@@ -218,39 +218,41 @@ try
         vertices= fixRect([1 3 3 1; 2 2 4 4]);
         TalkToProLabInstance.attachAOIToImage('fixationPoint','fixationPoint',[255 0 0],vertices,TalkToProLabInstance.makeAOITag('fixPoint','points'));
     end
-    konijnMediaID = TalkToProLabInstance.findMedia('konijntjes_nonblur');
-    if isempty(konijnMediaID)
-        stimFName = fullfile(rabbits(1).fInfo.folder,rabbits(1).fInfo.name);
-        konijnMediaID = TalkToProLabInstance.uploadMedia(stimFName,'konijntjes_nonblur');
+    stimMediaID = TalkToProLabInstance.findMedia(stims(1).fInfo.fname);
+    if isempty(stimMediaID)
+        stimFName = fullfile(stims(1).fInfo.folder,stims(1).fInfo.name);
+        stimMediaID = TalkToProLabInstance.uploadMedia(stimFName,stims(1).fInfo.fname);
     end
     % Send the original flip times between trials. Pro Lab requests wait
     % for a response and may also trigger clock synchronization.
     TalkToProLabInstance.sendStimulusEvent(fixMediaID,[],startT);
-    TalkToProLabInstance.sendStimulusEvent(konijnMediaID,rabbits(1).scrRect,imgT,endT,bgClr);
+    TalkToProLabInstance.sendStimulusEvent(stimMediaID,stims(1).scrRect,imgT,endT,bgClr);
     
-    % slightly less precise ISI is fine..., about 1s give or take a frame
-    % or continue immediately if the above upload actions took longer than
-    % a second.
-    WaitSecs(1-(GetSecs-endT));
-    
-    % repeat the above but show a different image. lets also record some
-    % eye images, if supported on connected eye tracker
+    % repeat the above for the other images. lets also record some eye
+    % images, if supported on connected eye tracker
     if EThndl.buffer.hasStream('eyeImage')
         EThndl.buffer.start('eyeImage');
     end
-    % 1. fixation point
-    Screen('gluDisk',wpnt,fixClrs(1),winRect(3)/2,winRect(4)/2,round(winRect(3)/100));
-    startT = Screen('Flip',wpnt);
-    EThndl.sendMessage('FIX ON',startT);
-    % 2. image
-    Screen('DrawTexture',wpnt,rabbits(2).tex,[],rabbits(2).scrRect);
-    imgT = Screen('Flip',wpnt,startT+fixTime-1/hz/2);                   % bit of slack to make sure requested presentation time can be achieved
-    EThndl.sendMessage(sprintf('STIM ON: %s [%.0f %.0f %.0f %.0f]',rabbits(2).fInfo.name,rabbits(2).scrRect),imgT);
-    
-    % 4. end recording after x seconds of data again, clear screen.
-    endT = Screen('Flip',wpnt,imgT+imageTime-1/hz/2);
-    EThndl.sendMessage(sprintf('STIM OFF: %s',rabbits(2).fInfo.name),endT);
-    Screen('Close',rabbits(2).tex);
+    for s=2:length(stims)
+        % slightly less precise ISI is fine..., about 1s give or take a frame
+        % or continue immediately if the above upload actions took longer than
+        % a second.
+        WaitSecs(1-(GetSecs-endT(s-1)));
+        
+        % 1. fixation point
+        Screen('gluDisk',wpnt,fixClrs(1),winRect(3)/2,winRect(4)/2,round(winRect(3)/100));
+        startT(s) = Screen('Flip',wpnt);
+        EThndl.sendMessage('FIX ON',startT(s));
+        % 2. image
+        Screen('DrawTexture',wpnt,stims(s).tex,[],stims(s).scrRect);
+        imgT(s) = Screen('Flip',wpnt,startT(s)+fixTime-1/hz/2);                   % bit of slack to make sure requested presentation time can be achieved
+        EThndl.sendMessage(sprintf('STIM ON: %s [%.0f %.0f %.0f %.0f]',stims(s).fInfo.name,stims(s).scrRect),imgT(s));
+        
+        % 4. end recording after x seconds of data again, clear screen.
+        endT(s) = Screen('Flip',wpnt,imgT(s)+imageTime-1/hz/2);
+        EThndl.sendMessage(sprintf('STIM OFF: %s',stims(s).fInfo.name),endT(s));
+        Screen('Close',stims(s).tex);
+    end
     
     % stop recording
     if EThndl.buffer.hasStream('eyeImage')
@@ -260,7 +262,7 @@ try
     % save data to mat file, adding info about the experiment
     dat = EThndl.collectSessionData();
     dat.expt.resolution = winRect(3:4);
-    dat.expt.stim       = rabbits;
+    dat.expt.stim       = stims;
     if TalkToProLabInstance.isTwoComputerSetup
         dat.ttpl.syncHistory = TalkToProLabInstance.getSyncHistory();
     end
@@ -272,16 +274,18 @@ try
     
     TalkToProLabInstance.stopRecording();
 
-    % upload media and send stimulus events for second trial
+    % upload media and send stimulus events for the other trials
     % NB: fixation point we have already uploaded, so no need to do it again
-    konijnBlurMediaID = TalkToProLabInstance.findMedia('konijntjes_blur');
-    if isempty(konijnBlurMediaID)
-        stimFName = fullfile(rabbits(2).fInfo.folder,rabbits(2).fInfo.name);
-        konijnBlurMediaID = TalkToProLabInstance.uploadMedia(stimFName,'konijntjes_blur');
+    for s=2:length(stims)
+        stimMediaID = TalkToProLabInstance.findMedia(stims(s).fInfo.fname);
+        if isempty(stimMediaID)
+            stimFName = fullfile(stims(s).fInfo.folder,stims(s).fInfo.name);
+            stimMediaID = TalkToProLabInstance.uploadMedia(stimFName,stims(s).fInfo.fname);
+        end
+        % send events
+        TalkToProLabInstance.sendStimulusEvent(fixMediaID,[],startT(s));
+        TalkToProLabInstance.sendStimulusEvent(stimMediaID,stims(s).scrRect,imgT(s),endT(s),bgClr);
     end
-    % send events
-    TalkToProLabInstance.sendStimulusEvent(fixMediaID,[],startT);
-    TalkToProLabInstance.sendStimulusEvent(konijnBlurMediaID,rabbits(2).scrRect,imgT,endT,bgClr);
 
     % finalize recording in Pro Lab (NB: must go into lab and confirm)
     TalkToProLabInstance.finalizeRecording();

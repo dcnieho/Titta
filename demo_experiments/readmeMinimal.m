@@ -54,9 +54,9 @@ try
     EThndl.calibrate(wpnt);
     ListenChar(0);
     
-    % prep stimuli (get rabbits) - preload these before the trials to
+    % prep stimuli - preload these before the trials to
     % ensure good timing
-    rabbits = Titta.ui.loadStimuliFromFolder(fullfile(PsychtoolboxRoot,'PsychDemos'),{'konijntjes1024x768.jpg','konijntjes1024x768blur.jpg'},wpnt,winRect(3:4));
+    stims = Titta.ui.loadStimuliFromFolder(fullfile(home,'assets'),{'im1.jpeg','im2.jpeg','im3.jpeg'},wpnt,winRect(3:4));
     
     % later:
     EThndl.buffer.start('gaze');
@@ -70,7 +70,7 @@ try
     % time. See PsychToolbox demos for further elaboration on this way of
     % timing your script.
     presT   = T+1/hz/2; % next possible flip, with a bit of slack to make sure requested presentation time can be achieved
-    for p=1:length(rabbits)
+    for p=1:length(stims)
         % First draw a fixation point
         Screen('gluDisk',wpnt,0,winRect(3)/2,winRect(4)/2,round(winRect(3)/100));
         startT = Screen('Flip',wpnt,presT);
@@ -82,19 +82,19 @@ try
         
         % show image on screen after requested duration of fixation point
         presT= startT+fixTime-1/hz/2;
-        Screen('DrawTexture',wpnt,rabbits(p).tex,[],rabbits(p).scrRect);
+        Screen('DrawTexture',wpnt,stims(p).tex,[],stims(p).scrRect);
         imgT = Screen('Flip',wpnt,presT);
         % log when it was shown
-        EThndl.sendMessage(sprintf('STIM ON: %s [%.0f %.0f %.0f %.0f]',rabbits(p).fInfo.name,rabbits(p).scrRect),imgT);
+        EThndl.sendMessage(sprintf('STIM ON: %s [%.0f %.0f %.0f %.0f]',stims(p).fInfo.name,stims(p).scrRect),imgT);
         
         % record x seconds of data, then clear screen (flip without drawing
         % anything).
         presT= imgT+imageTime-1/hz/2;
         endT = Screen('Flip',wpnt,presT);
         % log when stimulus was removed from screen
-        EThndl.sendMessage(sprintf('STIM OFF: %s',rabbits(p).fInfo.name),endT);
+        EThndl.sendMessage(sprintf('STIM OFF: %s',stims(p).fInfo.name),endT);
         % clean up
-        Screen('Close',rabbits(p).tex);
+        Screen('Close',stims(p).tex);
         
         % set up when next fixation point should be shown
         presT= endT+1-1/hz/2;
@@ -106,7 +106,7 @@ try
     % save data to mat file, adding info about the experiment
     dat = EThndl.collectSessionData();
     dat.expt.resolution = winRect(3:4);
-    dat.expt.stim       = rabbits;
+    dat.expt.stim       = stims;
     EThndl.saveData(dat, fullfile(cd,'t'), true);
     % To also save a portable HDF5 recording:
     % EThndl.saveDataToHDF5(dat, fullfile(cd,'t'), true);

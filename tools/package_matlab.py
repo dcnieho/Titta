@@ -68,7 +68,7 @@ def sources(data, preview):
                 continue
             if EXCLUDE.intersection(p.parts):
                 continue
-            if p.suffix not in {".m", ".md", ".gif", ".png", ".jpg"}:
+            if p.suffix not in {".m", ".md", ".gif", ".png", ".jpg", ".jpeg"}:
                 continue
         if (ROOT / p).is_file():
             selected[name] = ROOT / p
@@ -110,7 +110,9 @@ def sources(data, preview):
                         "demo_experiments/LSL/readme.m", "demo_experiments/LSL/readme_master.m",
                         "demo_experiments/LSL/wally_face.jpg", "demo_experiments/LSL/wally_search.png",
                         "demo_analysis/LSL/showGaze.m",
-                        "demo_experiments/assets/colorWheel.gif", "demo_experiments/assets/flower.gif"}
+                        "demo_experiments/assets/colorWheel.gif", "demo_experiments/assets/flower.gif",
+                        "demo_experiments/assets/im1.jpeg", "demo_experiments/assets/im2.jpeg",
+                        "demo_experiments/assets/im3.jpeg"}
     missing = required - selected.keys()
     if missing:
         raise ValueError(f"Missing MATLAB files: {sorted(missing)}")

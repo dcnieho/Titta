@@ -1,6 +1,6 @@
 # Mapping fixations to areas of interest
 
-Create a folder under `demo_analysis/AOIs` for each stimulus. Include the stimulus extension in the folder name. Each mask is a PNG named after one AOI. For example, the mask for the first rabbit's eye is [konijntjes1024x768.jpg/eye_rabbit1.png](konijntjes1024x768.jpg/eye_rabbit1.png).
+Create a folder under `demo_analysis/AOIs` for each stimulus. Include the stimulus extension in the folder name. Each mask is a PNG named after one AOI. For example, the mask for the elephant's eye is [im1.jpeg/eye.png](im1.jpeg/eye.png).
 
 - Use the original stimulus dimensions and orientation. The analysis uses the recorded presentation rectangle to handle on-screen scaling and positioning.
 - Paint the AOI white on a black background. Flatten transparency. For colour images the loader uses the red channel and ignores alpha.

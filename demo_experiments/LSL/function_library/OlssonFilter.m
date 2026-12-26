@@ -157,7 +157,7 @@ classdef OlssonFilter < handle
         
         function recalculateResetAcc(obj)
             if ~isempty(obj.Tfast) && ~isempty(obj.Tslow) && ~isempty(obj.TresetTime)
-                obj.Tacc    = 2*(obj.Tslow-obj.Tfast)/100^2;
+                obj.Tacc    = 2*(obj.Tslow-obj.Tfast)/obj.TresetTime^2;
             end
         end
     end

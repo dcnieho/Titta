@@ -16,14 +16,14 @@ The file `a_validationAccuracy.m` can be run in parallel to these scripts and wi
 After fixation classification has been performed using the above steps, AOI analysis can be performed using the script `d_AOIfix.m`. Your AOI masks can be drawn on top of the stimulus using `d_drawAOIs.m`. If such stimuli with AOI masks are available, `c_showFix.m` will use these instead of the original stimuli to draw your data on.
 
 How to make AOIs:
-- For each stimulus, create a folder with the same name as the stimulus file, so e.g. rabbits.jpg. In that folder, you will store the AOIs for that stimulus
+- For each stimulus, create a folder with the same name as the stimulus file, so e.g. `im1.jpeg`. In that folder, you will store the AOIs for that stimulus
 - Make them as follows:
    1. Open the image file in a graphics program, such as Photoshop, GIMP, or even Paint.
    2. Make all the areas on the image that are inside the AOI fully white, everything else fully black. That means the AOI can have any shape and also consist of multiple separate areas. It is advisable that you ensure that areas in different AOIs do not overlap. A simple way to create AOIs is to draw and export them as separate layers (Photoshop, GIMP).
    3. Save this file as `.png` (important, not jpg).
-   4. The name of the file is the name of the AOI. So, e.g., the folder `rabbits.jpg` may contain the files `tail.png` and `ears.png` that denote the tail and ear AOIs for the rabbits.jpg stimulus.
+   4. The name of the file is the name of the AOI. So, e.g., the folder `im1.jpeg` contains the files `eye.png` and `tree.png` that denote the eye and tree AOIs for the im1.jpeg stimulus.
 
-The example AOIs in the folder `AOIs` were drawn on the two images used in the `readme_*.m` demos.
+The example AOIs in the folder `AOIs` were drawn on the images used in the `readme_*.m` demos.
 
 ## Networked eye tracking with LSL
 

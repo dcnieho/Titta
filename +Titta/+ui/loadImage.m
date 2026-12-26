@@ -1,6 +1,6 @@
 function imdata = loadImage(image)
     switch lower(image.ext)
-        case {'jpg','png'}
+        case {'jpg','jpeg','png'}
             assert(image.frameIdx==1,'Reading more than one frame from jpg or png file is not supported')
             [imdata,cmap,a] = imread(image.file);
         case {'gif'}

@@ -7,7 +7,7 @@ function imageInfo = imageFrames(imageFiles)
         if startsWith(ext,'.')
             ext(1) = [];
         end
-        if ismember(lower(ext),{'gif','jpg','png','tif','tiff'})
+        if ismember(lower(ext),{'gif','jpg','jpeg','png','tif','tiff'})
             imInfo = imfinfo(imageFiles{p});
             nImage = length(imInfo);    % gif and tiff may contain multiple images
             for f=1:nImage

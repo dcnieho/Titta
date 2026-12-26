@@ -171,9 +171,13 @@ try
     tobii.calVal{1} = EThndl.calibrateAdvanced([wpntP wpntO],[],[],calController);
     ListenChar(0);
     
-    % prep stimuli (get rabbits) - preload these before the trials to
+    % prep stimuli - preload these before the trials to
     % ensure good timing
-    rabbits = Titta.ui.loadStimuliFromFolder(fullfile(PsychtoolboxRoot,'PsychDemos'),{'konijntjes1024x768.jpg','konijntjes1024x768blur.jpg'},wpntP,winRectP(3:4));
+    stims = Titta.ui.loadStimuliFromFolder(fullfile(home,'assets'),{'im1.jpeg','im2.jpeg','im3.jpeg'},wpntP,winRectP(3:4));
+    % where to show them on the operator screen
+    for s=1:length(stims)
+        stims(s).scrRectO = stims(s).scrRect.*winRectO([3 4 3 4])./winRectP([3 4 3 4]);
+    end
     
     
     % later:
@@ -207,15 +211,15 @@ try
     % screen (fixation point) stays visible for the indicated amount of
     % time. See PsychToolbox demos for further elaboration on this way of
     % timing your script.
-    Screen('DrawTexture',wpntP,rabbits(1).tex,[],rabbits(1).scrRect);
+    Screen('DrawTexture',wpntP,stims(1).tex,[],stims(1).scrRect);
     imgT = Screen('Flip',wpntP,nextFlipT);
-    EThndl.sendMessage(sprintf('STIM ON: %s [%.0f %.0f %.0f %.0f]',rabbits(1).fInfo.name,rabbits(1).scrRect),imgT);
+    EThndl.sendMessage(sprintf('STIM ON: %s [%.0f %.0f %.0f %.0f]',stims(1).fInfo.name,stims(1).scrRect),imgT);
     nextFlipT = imgT+imageTime-1/hz/2;
     
     % now update also operator screen, once timing critical bit is done
     % if we still have enough time till next flipT, update operator display
     while nextFlipT-GetSecs()>2/hz   % arbitrarily decide two frames is enough headway
-        Screen('DrawTexture',wpntO,rabbits(1).tex);
+        Screen('DrawTexture',wpntO,stims(1).tex,[],stims(1).scrRectO);
         Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
         Screen('Flip',wpntO);
     end
@@ -223,47 +227,50 @@ try
     % record x seconds of data, then clear screen. Indicate stimulus
     % removed, clean up
     endT = Screen('Flip',wpntP,nextFlipT);
-    EThndl.sendMessage(sprintf('STIM OFF: %s',rabbits(1).fInfo.name),endT);
-    Screen('Close',rabbits(1).tex);
-    nextFlipT = endT+1; % less precise, about 1s give or take a frame, is fine
+    EThndl.sendMessage(sprintf('STIM OFF: %s',stims(1).fInfo.name),endT);
+    Screen('Close',stims(1).tex);
     
-    % now update also operator screen, once timing critical bit is done
-    % if we still have enough time till next flipT, update operator display
-    while nextFlipT-GetSecs()>2/hz   % arbitrarily decide two frames is enough headway
-        Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
-        Screen('Flip',wpntO);
-    end
-    
-    % repeat the above but show a different image. lets also record some
-    % eye images, if supported on connected eye tracker
+    % repeat the above for the other images. lets also record some eye
+    % images, if supported on connected eye tracker
     if EThndl.buffer.hasStream('eyeImage')
        EThndl.buffer.start('eyeImage');
     end
-    % 1. fixation point
-    Screen('gluDisk',wpntP,fixClrs(1),winRectP(3)/2,winRectP(4)/2,round(winRectP(3)/100));
-    startT      = Screen('Flip',wpntP,nextFlipT);
-    EThndl.sendMessage('FIX ON',startT);
-    nextFlipT   = startT+fixTime-1/hz/2;
-    while nextFlipT-GetSecs()>2/hz   % arbitrarily decide two frames is enough headway
-        Screen('gluDisk',wpntO,fixClrs(1),winRectO(3)/2,winRectO(4)/2,round(winRectO(3)/100));
-        Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
-        Screen('Flip',wpntO);
+    for s=2:length(stims)
+        nextFlipT = endT+1; % less precise, about 1s give or take a frame, is fine
+        
+        % now update also operator screen, once timing critical bit is done
+        % if we still have enough time till next flipT, update operator display
+        while nextFlipT-GetSecs()>2/hz   % arbitrarily decide two frames is enough headway
+            Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
+            Screen('Flip',wpntO);
+        end
+        
+        % 1. fixation point
+        Screen('gluDisk',wpntP,fixClrs(1),winRectP(3)/2,winRectP(4)/2,round(winRectP(3)/100));
+        startT      = Screen('Flip',wpntP,nextFlipT);
+        EThndl.sendMessage('FIX ON',startT);
+        nextFlipT   = startT+fixTime-1/hz/2;
+        while nextFlipT-GetSecs()>2/hz   % arbitrarily decide two frames is enough headway
+            Screen('gluDisk',wpntO,fixClrs(1),winRectO(3)/2,winRectO(4)/2,round(winRectO(3)/100));
+            Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
+            Screen('Flip',wpntO);
+        end
+        % 2. image
+        Screen('DrawTexture',wpntP,stims(s).tex,[],stims(s).scrRect);
+        imgT = Screen('Flip',wpntP,startT+fixTime-1/hz/2);                  % bit of slack to make sure requested presentation time can be achieved
+        EThndl.sendMessage(sprintf('STIM ON: %s [%.0f %.0f %.0f %.0f]',stims(s).fInfo.name,stims(s).scrRect),imgT);
+        nextFlipT = imgT+imageTime-1/hz/2;
+        while nextFlipT-GetSecs()>2/hz   % arbitrarily decide two frames is enough headway
+            Screen('DrawTexture',wpntO,stims(s).tex,[],stims(s).scrRectO);
+            Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
+            Screen('Flip',wpntO);
+        end
+        
+        % 3. end recording after x seconds of data again, clear screen.
+        endT = Screen('Flip',wpntP,nextFlipT);
+        EThndl.sendMessage(sprintf('STIM OFF: %s',stims(s).fInfo.name),endT);
+        Screen('Close',stims(s).tex);
     end
-    % 2. image
-    Screen('DrawTexture',wpntP,rabbits(2).tex,[],rabbits(2).scrRect);
-    imgT = Screen('Flip',wpntP,startT+fixTime-1/hz/2);                  % bit of slack to make sure requested presentation time can be achieved
-    EThndl.sendMessage(sprintf('STIM ON: %s [%.0f %.0f %.0f %.0f]',rabbits(2).fInfo.name,rabbits(2).scrRect),imgT);
-    nextFlipT = imgT+imageTime-1/hz/2;
-    while nextFlipT-GetSecs()>2/hz   % arbitrarily decide two frames is enough headway
-        Screen('DrawTexture',wpntO,rabbits(2).tex);
-        Titta.ui.drawLiveData(wpntO,EThndl.buffer.peekN('gaze',nLiveDataPoint),dataWindowDur,eyeColors{:},4,winRectO(3:4));
-        Screen('Flip',wpntO);
-    end
-    
-    % 3. end recording after x seconds of data again, clear screen.
-    endT = Screen('Flip',wpntP,nextFlipT);
-    EThndl.sendMessage(sprintf('STIM OFF: %s',rabbits(2).fInfo.name),endT);
-    Screen('Close',rabbits(2).tex);
     Screen('Flip',wpntO);
     
     % stop recording
@@ -275,7 +282,7 @@ try
     % save data to mat file, adding info about the experiment
     dat = EThndl.collectSessionData();
     dat.expt.resolution = winRectP(3:4);
-    dat.expt.stim       = rabbits;
+    dat.expt.stim       = stims;
     EThndl.saveData(dat, fullfile(cd,'t'), true);
     % To also save a portable HDF5 recording:
     % EThndl.saveDataToHDF5(dat, fullfile(cd,'t'), true);
