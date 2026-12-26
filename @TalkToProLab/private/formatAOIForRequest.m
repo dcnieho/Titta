@@ -19,6 +19,8 @@ function AOI = formatAOIForRequest(aoiName, aoiColor, vertices, verticesMode, ta
         times = double([vertices.time]);
         assert(numel(times)==nKeyFrames && all(isfinite(times)) && times(1)>=0 && all(diff(times)>0), ...
             'Keyframe times must be finite, nonnegative and strictly increasing')
+        assert(all(arrayfun(@(k) size(k.vertices,2),vertices)==size(vertices(1).vertices,2)), ...
+            'All keyframes of an AOI must have the same number of vertices')
             addFrame = vertices(1).time>0;
             AOI.key_frames = cell(1,nKeyFrames+addFrame);
             if addFrame
@@ -57,7 +59,7 @@ nVert = size(vertices,2);
 key_frames.is_active = ~~is_active;
 key_frames.seconds = double(time)/1e6;
 key_frames.vertices  = repmat(struct('x',0,'y',0),1,nVert);
-vertices = num2cell(vertices);
+vertices = num2cell(round(vertices));    % Pro Lab needs whole pixels
 [key_frames.vertices.x] = vertices{1,:};
 [key_frames.vertices.y] = vertices{2,:};
 end

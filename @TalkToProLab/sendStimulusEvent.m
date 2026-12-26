@@ -13,7 +13,9 @@ function sendStimulusEvent(this,mediaID,mediaPosition,startTimeStamp,endTimeStam
     % process input arguments
     % 1. media position
     if ~isempty(mediaPosition)
-        % coordinate system is same as PTB, with (0,0) in top-left
+        % coordinate system is same as PTB, with (0,0) in top-left. Pro Lab
+        % needs whole pixels
+        mediaPosition = round(mediaPosition);
         request.media_position = struct(...
             'left'  , mediaPosition(1),...
             'top'   , mediaPosition(2),...

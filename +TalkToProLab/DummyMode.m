@@ -18,6 +18,10 @@ classdef DummyMode < handle
         participantID   = '';
         recordingID     = '';
     end
+
+    properties (Access=private)
+        state           = 'ready';
+    end
     
     methods
         function obj = DummyMode()
@@ -147,24 +151,28 @@ classdef DummyMode < handle
         function attachAOIToVideo(~,~,~,~,~,~)
         end
         
-        function EPState = getExternalPresenterState(~)
-            EPState = 'ready';
+        function EPState = getExternalPresenterState(this)
+            EPState = this.state;
         end
         
         function recordingID = startRecording(this,~,~,~,~,~)
             recordingID     = 'fake_recording_id';
             this.recordingID= recordingID;
+            this.state      = 'recording';
         end
         
-        function stopRecording(~)
+        function stopRecording(this)
+            this.state = 'awaits_finalization';
         end
         
         function finalizeRecording(this)
             this.recordingID = '';
+            this.state = 'ready';
         end
         
         function discardRecording(this)
             this.recordingID = '';
+            this.state = 'ready';
         end
         
         function sendStimulusEvent(~,~,~,~,~,~)

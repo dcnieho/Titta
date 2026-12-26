@@ -2,6 +2,9 @@ classdef SimpleWSClient < WebSocketClient
     properties
         responseTimeout = 30; % seconds
     end
+    properties (Constant)
+        pingInterval = 20; % seconds
+    end
     properties (SetAccess = protected)
         failure = ''
     end
@@ -32,6 +35,15 @@ classdef SimpleWSClient < WebSocketClient
             % Constructor
             this@WebSocketClient(URI);
             this.clock = clock;
+        end
+
+        function open(this)
+            open@WebSocketClient(this);
+            if this.Status
+                % Pro Lab drops connections that are not used for 30 s, and
+                % by default there is only a ping every 60 s
+                this.ClientObj.setConnectionLostTimeout(this.pingInterval);
+            end
         end
         
         function [resp,arrivalTime] = popResponse(this)
