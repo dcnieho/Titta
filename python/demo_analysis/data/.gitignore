@@ -1,0 +1,4 @@
+# Recordings are not part of the repository
+*
+!.gitignore
+!recordings/

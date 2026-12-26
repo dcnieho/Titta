@@ -3,8 +3,8 @@
 [![DOI](https://img.shields.io/badge/DOI-10.3758%2Fs13428--020--01358--8-blue.svg)](https://doi.org/10.3758/s13428-020-01358-8)
 
 Titta is a toolbox for using eye trackers from Tobii Pro AB with MATLAB or GNU Octave,
-specifically offering integration with [PsychToolbox](http://psychtoolbox.org/). A Python version
-that integrates with PsychoPy is also available from
+specifically offering integration with [PsychToolbox](http://psychtoolbox.org/). A [Python version](#titta-for-python)
+that integrates with PsychoPy is being developed in the folder [python](/python). Version 2 for Python is available from
 https://github.com/marcus-nystrom/Titta. For a similar toolbox for SMI eye trackers, please see www.github.com/dcnieho/SMITE.
 
 The current repository furthermore offers a C++ wrapper around the Tobii SDK, which is in turn used as a basis for the MATLAB interface `Titta.SDK.EyeTracker` providing MATLAB/Octave with connectivity to the Tobii eye trackers and `TittaPy` (`pip install TittaPy`) for providing Python 3 with the same. This C++ wrapper can be consumed by your own C++ projects as well, or be wrapped for other programming languages (pull requests welcome).
@@ -107,6 +107,26 @@ The `TalkToProLab` class must be able to communicate with the External Presenter
 2) Navigate to the 'record'-tab in Pro Lab
 3) Make sure that the External presenter button is red and says 'not connected'
 4) Run this script
+
+### Titta for Python
+The folder [python](/python) contains Titta for [PsychoPy](https://www.psychopy.org/), with the same functionality as the MATLAB version. Start with its [readme](/python/README.md), [demos](/python/demos/README.md) and [analysis scripts](/python/demo_analysis/README.md). Both versions read each other's [HDF5 recordings](HDF5_FORMAT.md).
+
+The settings, events and methods that are documented on this page have the same names in Python, but in snake case. For example, `settings.cal.autoPace` is `settings.cal.auto_pace`, and `EThndl.calibrateAdvanced()` is `tracker.calibrate_advanced()`. These are different:
+
+|MATLAB|Python|
+|---|---|
+|`EThndl = Titta(settings); EThndl = EThndl.setDummyMode();`|`tracker = Titta(settings, dummy=True)`|
+|`calibrate(wpnt,eye,flag,previousCalibs)`|`calibrate(win, eye, flag=flag, previous=previous)`|
+|`Titta.saveDataToHDF5(data,filename,true)`|`session.save(filename, append_version=True)`, where `session` comes from `collect_session_data()`|
+|`Titta.loadDataFromHDF5()`|`titta.load_session()`|
+|`Titta.getTimeAsSystemTime(t)`|`titta.time.to_system_time(t)`|
+|`settings.tittaMexVersion`|`settings.sdk_version`|
+|`settings.UI`|`settings.ui`|
+|`settings.UI.button.val.continue`|`settings.ui.button.val.continue_`, as `continue` is a reserved word|
+|`settings.UI.hardExitClosesPTB`, `settings.UI.cursor`, `useExtendedNotify`|Not in Python|
+|`fun(titta,pointID,posNorm,posPix,stage,event,result)`|`fun(event)`, with one [`PointEvent`](/python/src/titta/calibration/controller.py) that has all of these. Controllers receive it in `receive_update(event)`|
+|`{stage,'collect_point',pointID,posNorm}`|`(stage, 'collect_point', point_id, pos_norm)`|
+|Pixels from the top left of the window|Pixels of PsychoPy, from the center of the window with y upward, in display functions, events and controllers. Gaze is in pixels from the top left in both|
 
 ## Usage
 As demonstrated in the [demo scripts](demo_experiments), the toolbox is configured through

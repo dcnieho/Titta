@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "titta"
+version = "3.0.0"
+authors = [
+    { name = "Diederick C. Niehorster" },
+    { name = "Marcus Nyström" },
+]
+description = "Experiments with Tobii eye trackers in PsychoPy"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+keywords = ["Tobii", "PsychoPy", "eye tracking"]
+dependencies = ["numpy", "h5py", "TittaPy>=2.2"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering",
+    "Programming Language :: Python :: 3",
+]
+
+[project.optional-dependencies]
+psychopy = ["psychopy"]
+analysis = ["pandas", "matplotlib", "scipy", "imageio-ffmpeg", "pillow>=10.1", "I2MC"]
+prolab = ["websockets>=15", "pillow"]
+lsl = ["TittaLSLPy>=2.2"]
+reward = ["pyserial"]
+test = ["pytest", "pandas"]
+
+[project.urls]
+Homepage = "https://github.com/dcnieho/Titta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

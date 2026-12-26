@@ -4,7 +4,7 @@ What happens in the scripts is that the clients connect to the master. From the 
 
 The participants at the client computers then perform a search task (find Wally) and are asked to press the spacebar once they have found Wally. If Wally is found (or the maximum search time of 20s is exceeded), the clients report the task result back to the master and exit. The master reports on the search time of each client and also exits.
 
-Note that a Python version of this script using the Python version of Titta and the TittaLSL extension [is also available in the form of `read_me_LSL.py` and `read_me_LSL_master.py`](https://github.com/marcus-nystrom/Titta/tree/master/playground). These Python versions are interoperable with the MATLAB version. You can freely mix Python and MATLAB clients and masters.
+Note that a Python version of this script is also available [for Titta 3 for Python](/python/demos/lsl/README.md), and [in the form of `read_me_LSL.py` and `read_me_LSL_master.py`](https://github.com/marcus-nystrom/Titta/tree/master/playground) for version 2. These Python versions are interoperable with the MATLAB version. You can freely mix Python and MATLAB clients and masters.
 
 Each client saves `t.mat` and any screenshots beside [readme.m](readme.m). Run [showGaze.m](../../demo_analysis/LSL/showGaze.m) to replay the recording.
 
