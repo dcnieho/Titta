@@ -24,7 +24,7 @@ This also installs [TittaPy](https://pypi.org/project/TittaPy/), which contains 
 | `lsl` | Sending and receiving gaze through the network |
 | `reward` | Rewards during the advanced calibration |
 
-If you use the standalone version of PsychoPy, install these in its own Python. On Windows, open a command prompt as administrator in the folder where PsychoPy is installed, and run `python.exe -m pip install titta`.
+If you use the standalone version of PsychoPy, install these in PsychoPy's own Python. On Windows, open a command prompt as administrator in the folder where PsychoPy is installed, and run `python.exe -m pip install titta`.
 
 ## Recording
 

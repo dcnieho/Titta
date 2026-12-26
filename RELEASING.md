@@ -105,7 +105,7 @@ python tools/release.py wrappers-python --push
 python tools/release.py titta-matlab --push
 ```
 
-Once the main Python port exists, release it separately with `python tools/release.py titta-python --push`. Publish its required wrapper versions first. Multiple tags may point at the same commit.
+Once the main Python port exists, release it separately with `python tools/release.py titta-python --push`. Publish its required wrapper versions first. Multiple tags may point at the same commit. PyPI does not support relative links, so the workflow runs `python tools/pypi_readme.py` before building, which points those in `python/README.md` to the release tag. Do not commit the result.
 
 For the initial versions these commands publish `wrappers-python-v2.2.0` and `titta-matlab-v3.0.0`. The MATLAB workflow attaches the ZIP and checksum and marks it as the latest GitHub Release. Python releases leave that designation alone. Use the attached ZIP for MATLAB, not GitHub's automatic source archives.
 

@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import package_matlab
 import pypi_files
+import pypi_readme
 import versions
 
 
@@ -84,6 +85,22 @@ class Releases(unittest.TestCase):
             self.assertFalse(pypi_files.missing([wheel], {wheel.name: hashlib.sha256(b"wheel").hexdigest()}))
             with self.assertRaises(ValueError):
                 pypi_files.missing([wheel], {wheel.name: "different"})
+
+    def test_pypi_readme(self):
+        folder = versions.ROOT / "python"
+
+        def convert(text):
+            return pypi_readme.absolute(text, folder, "v1")
+
+        url = pypi_readme.URL
+        self.assertEqual(f"[a]({url}/tree/v1/python/demos), [b]({url}/blob/v1/readme.md#usage)",
+                         convert("[a](demos), [b](../readme.md#usage)"))
+        for same in ("[a](https://example.com/b)", "[a](#usage)", "`x[0](y)`", "```python\nx[0](y)\n```"):
+            self.assertEqual(same, convert(same))
+        with self.assertRaises(ValueError):
+            convert("[a](missing.md)")
+        # Those of the readme itself all exist
+        convert((folder / "README.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
