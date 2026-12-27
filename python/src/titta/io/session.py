@@ -38,6 +38,9 @@ class Session(Struct):
 
         ``append_version`` numbers the file if there is one already, otherwise
         that one is replaced. ``compression`` is 0 (none) to 9.
+
+        For pandas DataFrames, unique nonempty string labels become table row names.
+        Other indexes become columns, except for the default unnamed RangeIndex.
         """
         filename = get_filename(filename, append_version)
         out = Struct(self)

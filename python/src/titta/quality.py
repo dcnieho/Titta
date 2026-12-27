@@ -93,6 +93,29 @@ def get_data_quality(display_area, eye_data, point, timestamps, expected, freq):
                               invalid, timestamps, expected, freq)
 
 
+def effective_frequency(settings, model=None):
+    """Expected gaze sampling rate in Hz, or None if the settings omit the frequency.
+
+    Use this rate to calculate expected sample counts and the interval between samples.
+    The optional ``model`` overrides ``settings.tracker``. If neither identifies the tracker,
+    the function returns ``settings.freq`` unchanged.
+
+    The SDK reports 40 Hz for the ``X2-30_Compact``, which delivers 30 samples per second.
+    For this model, the function converts 40 Hz to 30 Hz. Otherwise, a complete one-second
+    validation with 30 valid samples would appear to have lost 25% of its data.
+    All other model and frequency combinations retain the configured rate.
+
+    Keep using ``settings.freq`` to configure the tracker. For saved recordings, use
+    :func:`titta.analysis.get_frequency`.
+    """
+    freq = get(settings, 'freq')
+    if model is None:
+        model = get(settings, 'tracker')
+    if freq == 40 and model == 'X2-30_Compact':
+        return 30.
+    return None if freq is None else float(freq)
+
+
 def process_validation(tracker, val, duration):
     """Add quality measures to a validation, for the requested eyes that are calibrated."""
     eyes = eye_mask(tracker.calibration_eye) & get_eyes_to_use(tracker)
@@ -100,7 +123,7 @@ def process_validation(tracker, val, duration):
     val.validated_eyes = eyes
     if not get(val, 'gaze_data') or not eyes.any():
         return val
-    freq = tracker.settings.freq
+    freq = effective_frequency(tracker.settings)
     expected = max(1, round_half_up(duration * freq))
     names = [e for e, use in zip(('left', 'right'), eyes) if use]
     targets = np.atleast_2d(val.point_pos)[:, 3:5]

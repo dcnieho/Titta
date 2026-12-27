@@ -236,7 +236,7 @@ function [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalA
                     sendPointMessage(obj,'COLLECTING',point,true);
                 end
                 if out.flips(end)>=seq.collectStart+obj.settings.val.collectDuration
-                    [dat,ready] = Titta.validationWindow(obj.buffer,Titta.getTimeAsSystemTime(seq.collectStart),obj.settings.val.collectDuration,obj.settings.freq);
+                    [dat,ready] = Titta.validationWindow(obj.buffer,Titta.getTimeAsSystemTime(seq.collectStart),obj.settings.val.collectDuration,Titta.detail.effectiveFrequency(obj.settings));
                     if ready
                         seq.receivedData(dat);
                         sendPointMessage(obj,'COLLECTED',point,true);

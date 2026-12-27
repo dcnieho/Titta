@@ -10,7 +10,7 @@ from ..calibration.controller import PointEvent
 from ..calibration.point_sequence import Point
 from ..calibration.records import EXIT, SKIP
 from ..errors import CalibrationAborted
-from ..quality import get_validation_quality_message, process_validation, validation_window
+from ..quality import effective_frequency, get_validation_quality_message, process_validation, validation_window
 from ..struct import Struct, get
 from ..time import now
 from .advanced_screen import AdvancedScreen
@@ -198,7 +198,7 @@ class _Procedure:
         elif state.stage == 'cal':
             self._check_tracker()
         elif flip_time >= point.start_time + setup.collect_duration * 1e6:
-            gaze = validation_window(self.tracker.buffer, point.start_time, setup.collect_duration, self.ui.settings.freq)
+            gaze = validation_window(self.tracker.buffer, point.start_time, setup.collect_duration, effective_frequency(self.ui.settings))
             if gaze is not None:    # else, not all samples have arrived yet
                 state.complete_validation(gaze)
                 self._run_requests()

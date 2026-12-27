@@ -11,7 +11,7 @@ function ui = setupAdvancedUI(obj,wpnt,controller)
     ui.hasAuto.val          = ~isempty(controller) && controller.canControl('validation');
 
     % setup live data visualization
-    ui.nDataPointLiveView   = ceil(obj.settings.UI.advcal.gazeHistoryDuration*obj.settings.freq);
+    ui.nDataPointLiveView   = ceil(obj.settings.UI.advcal.gazeHistoryDuration*Titta.detail.effectiveFrequency(obj.settings));
 
     % setup head position visualization
     ui.head.ovalVSz = .15;

@@ -7,5 +7,5 @@ function out = getDataQuality(obj,gazeData,valPointPos,timestamps,expected)
         [angles,direction,qInvalid] = obj.getOffsetFromPoint(gazeData,valPointPos);
         offsets = bsxfun(@times,angles,[cos(direction); sin(direction)]);
     end
-    out = Titta.validationQuality(offsets,qInvalid,timestamps,expected,obj.settings.freq);
+    out = Titta.validationQuality(offsets,qInvalid,timestamps,expected,Titta.detail.effectiveFrequency(obj.settings));
 end

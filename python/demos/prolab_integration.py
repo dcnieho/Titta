@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from psychopy import visual
 
-from titta import Titta, get_validation_quality_message
+from titta import Titta, get_validation_quality_message, stimulus_info
 from titta.prolab import TalkToProLab, make_aoi_tag, media_position
 
 PROJECT = 'EPTest'
@@ -94,6 +94,7 @@ prolab.finalize_recording()     # this then has to be confirmed in Pro Lab
 
 tracker.buffer.stop('gaze')
 session = tracker.collect_session_data()
+session.expt = {'resolution': win.size, 'stim': [stimulus_info(image) for image in images]}
 if prolab.is_two_computer_setup:
     session.ttpl = {'sync_history': prolab.get_sync_history()}
 session.save('prolab', append_version=True)

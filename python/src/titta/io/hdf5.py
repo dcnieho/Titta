@@ -318,9 +318,11 @@ def _integers(v, own, key):
 def _table(df, pd):
     index = df.index
     row_names = []
-    if len(index) and index.is_unique and all(isinstance(x, str) for x in index):
+    if len(index) and index.is_unique and all(isinstance(x, str) and x for x in index):
         row_names = list(index)
-    elif any(name is not None for name in index.names):
+    elif any(name is not None for name in index.names) or not (
+            isinstance(index, pd.RangeIndex) and index.start == 0 and index.step == 1):
+        # Keep original row identifiers, including those left after filtering a DataFrame.
         df = df.reset_index()
     out = Table(row_names=row_names)
     for name in df.columns:
@@ -429,13 +431,13 @@ def _read_fields(group, path, paths, out):
             continue
         if any(not p for p in sub):
             sub = []        # the entire field
-        value, info = _read(group, key, path, sub)
+        value, info = _read(group, key, path, sub, in_table=isinstance(out, Table))
         out[name] = value
         out._info[key] = {'name': name, **info}
     return out
 
 
-def _read(parent, key, base, paths=()):
+def _read(parent, key, base, paths=(), in_table=False):
     """A value, and what is needed to store it in the same way again."""
     path = f'{base}/{key}'
     obj = parent[key]
@@ -475,7 +477,7 @@ def _read(parent, key, base, paths=()):
             return text, info
         for k in np.atleast_1d(obj.attrs.get('missing', [])):
             items[int(k) - 1] = None
-        if kind.startswith('string') and shape == (1, 1) and items[0] is not None and '/validation_summary/' not in path:
+        if kind.startswith('string') and shape == (1, 1) and items[0] is not None and not in_table:
             return items[0], info
         return Cell(items, shape, kind), info
     if kind not in ('numeric', 'logical', 'coordinates'):

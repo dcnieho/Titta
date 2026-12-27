@@ -7,6 +7,7 @@ import numpy as np
 from ..calibration.advanced_state import CalStatus, PointStatus, point_ids
 from ..calibration.records import EXIT
 from ..eyes import eye_mask, get_eyes_to_use, snapshot_eyes
+from ..quality import effective_frequency
 from . import rects
 from .button import Button, place_row
 from .eye_images import EyeImages
@@ -61,7 +62,7 @@ class AdvancedScreen:
         self._setup = setup = settings.ui.advcal
         self.has_images = tracker.buffer.has_stream('eye_image')
         self._can_change_eye = tracker.has_cap('CanDoMonocularCalibration')
-        self._gaze_count = math.ceil(setup.gaze_history_duration * settings.freq)
+        self._gaze_count = math.ceil(setup.gaze_history_duration * effective_frequency(settings))
         self._place_buttons()
 
         close_key = settings.ui.button.advcal.change_eye.accelerator, settings.ui.button.advcal.snapshot.accelerator

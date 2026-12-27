@@ -10,7 +10,7 @@ from ..calibration.point_sequence import Point, PointSequence
 from ..calibration.records import RESTART, SETUP, new_record
 from ..errors import CalibrationAborted
 from ..eyes import eye_mask, get_eyes_to_use
-from ..quality import validation_window
+from ..quality import effective_frequency, validation_window
 from ..time import now
 from .eye_images import EyeImages
 from .gaze import draw_fix_points, draw_gaze
@@ -111,7 +111,7 @@ def show_points(ui, stage, tick=-1, last_flip=None, is_clean=False):
                     sequence.start_collecting(time)
                     message('COLLECTING', with_tracker=True)
                 if time >= sequence.collect_start + setup.collect_duration * 1e6:
-                    gaze = validation_window(buffer, sequence.collect_start, setup.collect_duration, settings.freq)
+                    gaze = validation_window(buffer, sequence.collect_start, setup.collect_duration, effective_frequency(settings))
                     if gaze is not None:    # else, not all samples have arrived yet
                         sequence.received_data(gaze)
                         message('COLLECTED', with_tracker=True)
@@ -201,7 +201,7 @@ class _OperatorView:
         """``highlight`` is the point that is being shown, if any."""
         canvas, settings, buffer = self._ui.operator, self._ui.settings, self._ui.tracker.buffer
         setup, duration = settings.ui.operator.cal, settings.ui.operator.gaze_history_duration
-        gaze = buffer.peek_n('gaze', math.ceil(duration * settings.freq))
+        gaze = buffer.peek_n('gaze', math.ceil(duration * effective_frequency(settings)))
         if self._images:
             # Those that are being recorded stay in the buffer
             self._images.update(buffer.peek_n('eye_image', 4) if self._record else buffer.consume_time_range('eye_image', self._start))

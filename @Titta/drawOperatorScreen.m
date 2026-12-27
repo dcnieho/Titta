@@ -1,6 +1,6 @@
 function [szs,poss,eyeImageRect,eyeImageRectLocal] = drawOperatorScreen(obj,wpnt,pos,highlight,eyes,qShowEyeImage,eyeStartTime,szs,poss,eyeImageRect,eyeImageRectLocal)
     % get live gaze data
-    nDataPoint      = ceil(obj.settings.UI.operator.gazeHistoryDuration*obj.settings.freq);
+    nDataPoint      = ceil(obj.settings.UI.operator.gazeHistoryDuration*Titta.detail.effectiveFrequency(obj.settings));
     gazeData        = obj.buffer.peekN('gaze',nDataPoint);
     % draw eye image
     if qShowEyeImage

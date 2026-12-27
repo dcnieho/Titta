@@ -215,7 +215,7 @@ function advancePoint(obj,wpnt,state,drawFunction,flipTime)
     elseif strcmp(state.stage,'cal')
         checkTracker(obj,wpnt,state,drawFunction);
     elseif flipTime>=state.active.startTime+obj.settings.advcal.val.collectDuration
-        [gazeData,ready] = Titta.validationWindow(obj.buffer,Titta.getTimeAsSystemTime(state.active.startTime),obj.settings.advcal.val.collectDuration,obj.settings.freq);
+        [gazeData,ready] = Titta.validationWindow(obj.buffer,Titta.getTimeAsSystemTime(state.active.startTime),obj.settings.advcal.val.collectDuration,Titta.detail.effectiveFrequency(obj.settings));
         if ready
             state.completeValidation(gazeData);
             runAdvancedRequests(obj,wpnt,state,drawFunction);

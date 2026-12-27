@@ -290,7 +290,12 @@ class Titta:
 
     @property
     def frequency(self):
-        """Sampling frequency in Hz. Changing it also changes ``settings.freq``."""
+        """Sampling frequency in Hz reported by the SDK. Changing it also changes ``settings.freq``.
+
+        The ``X2-30_Compact`` reports 40 Hz here and delivers 30 gaze samples per second.
+        For sample counts and timing, use :func:`titta.quality.effective_frequency` with
+        ``tracker.settings``.
+        """
         return self.buffer.frequency
 
     @frequency.setter

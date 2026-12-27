@@ -5,7 +5,7 @@ function val = processValData(obj,val,duration)
     val.calibratedEyes = obj.calibratedEyes;
     val.validatedEyes = eyes;
     if isempty(val.gazeData) || ~any(eyes), return; end
-    expected = max(1,round(duration*obj.settings.freq));
+    expected = max(1,round(duration*Titta.detail.effectiveFrequency(obj.settings)));
 
     % compute validation accuracy per point, noise levels,
     % percentage missing

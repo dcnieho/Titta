@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from ..eyes import gaze_pixels, get_eye_changes, get_eyes_to_use
-from ..quality import round_half_up
+from ..quality import effective_frequency, round_half_up
 from ..struct import Struct, get
 
 
@@ -132,12 +132,15 @@ def find_trials(session, subject='', messages=None):
 
 
 def get_frequency(session):
-    """The sampling frequency of a recording in Hz, or None if it is not known."""
-    freq = get(get(session, 'settings', Struct()), 'freq')
-    # This model reports 40 Hz for its 30 Hz stream
-    if freq == 40 and get(get(session, 'system_info', Struct()), 'model') == 'X2-30_Compact':
-        return 30.
-    return None if freq is None else float(freq)
+    """Expected gaze sampling rate of a recording in Hz.
+
+    Uses ``session.settings.freq`` and identifies the tracker from ``session.system_info.model``,
+    falling back to ``session.settings.tracker``. For the ``X2-30_Compact``, a recorded SDK
+    setting of 40 Hz gives 30 Hz. Returns None if the frequency is missing.
+
+    This rate comes from the recording metadata. Missing samples do not lower it.
+    """
+    return effective_frequency(get(session, 'settings'), get(get(session, 'system_info'), 'model'))
 
 
 def _find_marks(log, messages):
