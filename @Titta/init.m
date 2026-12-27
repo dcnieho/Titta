@@ -115,7 +115,7 @@ function out = init(obj, address)
         sessionLogging(candidate,sdk,false);
         rethrow(ME)
     end
-    if isempty(address) && sdk~=obj.settings.tittaMexVersion
+    if isempty(address) && sdk~=obj.settings.tobiiSDKVersion
         warning('Titta:SDKFallback', ...
             ['SDK v2 was expected to find %s (%s) but did not. Titta found and connected to the tracker using SDK v1. ' ...
              'Update Tobii Eye Tracker Manager to the latest version and install the driver for your eye tracker if available.'], ...
@@ -127,7 +127,7 @@ function [buffer,tracker,sdk] = discoverTracker(settings,address)
 validateattributes(settings.numTries,{'numeric'},{'scalar','finite','integer','positive'})
 % Retry discovery only. An explicit address bypasses discovery and SDK
 % fallback, but the tracker must still match the requested model and serial policy.
-versions = settings.tittaMexVersion;
+versions = settings.tobiiSDKVersion;
 if isstruct(address)
     [address,versions] = Titta.SDK.detail.connection(address);
 elseif versions==2 && settings.allowSDKFallback && isempty(address) && ~isempty(which('Titta.mex.sdk_v1'))

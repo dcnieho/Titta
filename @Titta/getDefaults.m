@@ -4,6 +4,7 @@ function settings = getDefaults(tracker)
     %    SETTINGS = Titta.getDefaults(TRACKER) returns a struct
     %    containing the default SETTINGS for the specified TRACKER.
     %    Supply a model name or one Titta.SDK.findAllEyeTrackers result.
+    %    An unknown model raises Titta:UnknownTrackerModel.
     %
     %    See also the TITTA.TITTA constructor
 
@@ -13,28 +14,28 @@ function settings = getDefaults(tracker)
         [~,version] = Titta.SDK.detail.connection(tracker);
         settings = Titta.getDefaults(tracker.model);
         settings.serialNumber = tracker.serialNumber;
-        settings.tittaMexVersion = version;
+        settings.tobiiSDKVersion = version;
         return
     end
     settings.tracker    = tracker;
 
     % default tracking settings per eye-tracker
     settings.trackingMode           = 'Default';    % for all trackers except Spectrum, default tracking mode is "Default". So use that as a default
-    settings.tittaMexVersion        = 1;            % set version of Tobii SDK that should be used for eye tracker. For all except the newest eye trackers v1 should be used, so use that as the default
+    settings.tobiiSDKVersion        = 1;            % set version of Tobii SDK that should be used for eye tracker. For all except the newest eye trackers v1 should be used, so use that as the default
     switch tracker
         case 'Tobii Pro Spectrum'
             settings.freq                   = 600;
             settings.trackingMode           = 'human';
-            settings.tittaMexVersion        = 2;
+            settings.tobiiSDKVersion        = 2;
         case 'Tobii Pro Fusion'
             settings.freq                   = 120;
-            settings.tittaMexVersion        = 2;
+            settings.tobiiSDKVersion        = 2;
         case 'Tobii Pro Nano'
             settings.freq                   = 60;
-            settings.tittaMexVersion        = 2;
+            settings.tobiiSDKVersion        = 2;
         case 'Tobii Pro Spark'
             settings.freq                   = 60;
-            settings.tittaMexVersion        = 2;
+            settings.tobiiSDKVersion        = 2;
 
         case 'Tobii TX300'
             settings.freq                   = 300;
@@ -57,6 +58,8 @@ function settings = getDefaults(tracker)
 
         case 'IS4_Large_Peripheral'
             settings.freq                   = 90;
+        otherwise
+            error('Titta:UnknownTrackerModel','Unknown eye tracker model: "%s".',tracker)
     end
 
     % some default colors to be used below

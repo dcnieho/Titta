@@ -11,6 +11,7 @@ _EXCEPTIONS = {
     'ui': 'UI', 'tobii_log': 'TobiiLog',
     'acc_1d': 'acc1D', 'acc_2d': 'acc2D', 'rms_1d': 'RMS1D', 'rms_2d': 'RMS2D', 'std_1d': 'STD1D', 'std_2d': 'STD2D',
     'camera_id': 'cameraID', 'region_id': 'regionID',
+    'tobii_sdk_version': 'tobiiSDKVersion', 'lsl_version': 'LSLVersion',
     'sdk_version': 'SDKVersion', 'sdk_major_version': 'SDKMajorVersion', 'available_sdks': 'availableSDKs',
     'allow_sdk_fallback': 'allowSDKFallback', 'hard_exit_closes_ptb': 'hardExitClosesPTB',
 }

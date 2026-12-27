@@ -7,7 +7,7 @@ function notAllowed = getDisAllowedOptions()
         'licenseFile'
         'numTries'
         'allowSDKFallback'
-        'tittaMexVersion'
+        'tobiiSDKVersion'
         'connectRetryWait'
         'debugMode'
         };

@@ -120,7 +120,7 @@ The settings, events and methods that are documented on this page have the same 
 |`Titta.saveDataToHDF5(data,filename,true)`|`session.save(filename, append_version=True)`, where `session` comes from `collect_session_data()`|
 |`Titta.loadDataFromHDF5()`|`titta.load_session()`|
 |`Titta.getTimeAsSystemTime(t)`|`titta.time.to_system_time(t)`|
-|`settings.tittaMexVersion`|`settings.sdk_version`|
+|`settings.tobiiSDKVersion`|`settings.sdk_version`|
 |`settings.UI`|`settings.ui`|
 |`settings.UI.button.val.continue`|`settings.ui.button.val.continue_`, as `continue` is a reserved word|
 |`settings.UI.hardExitClosesPTB`, `settings.UI.cursor`, `useExtendedNotify`|Not in Python|
@@ -394,7 +394,7 @@ Which of the below options are available depends on the eye tracker model. The `
 |`settings.serialNumber`|Specify a serial number to require an exact match. Prefix it with `*` (for example, `*ABC123`) to accept any single tracker of the requested model and use the serial number only when several match.|
 |`settings.includeEyeOpennessInGaze`|Start and stop eye openness together with gaze by default when supported (except Fusion at 250 Hz). Both calibration interfaces temporarily enable this setting when supported.|
 |`settings.licenseFile`|If you tracker needs a license file applied (e.g. Tobii 4C), provide the full path to the license file here, or a cell array of full paths if there are multiple licenses to apply.|
-|`settings.tittaMexVersion`|Requested SDK major version. The tracker model determines the default. The actual SDK version is recorded in `systemInfo.SDKVersion`.|
+|`settings.tobiiSDKVersion`|Requested SDK major version. The tracker model determines the default. The actual SDK version is recorded in `systemInfo.SDKVersion`.|
 |`settings.numTries`|Total discovery attempts per SDK (default 4, capped at 2 for SDK v2). An explicit address bypasses discovery.|
 |`settings.allowSDKFallback`|Try v1 if v2 discovery fails and v1 is available (default true). A warning is issued only when fallback succeeds.|
 |`settings.calibrationTimeout`|Seconds to wait for a calibration result (default 30). A timeout cannot interrupt a blocking Tobii SDK call. Cleanup may still wait for that call to return.|

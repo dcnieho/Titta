@@ -70,8 +70,8 @@ if exist('PsychtoolboxVersion','file')
     end
 end
 info.tittaVersion = Titta.getVersion();
-info.tittaSDKVersion = Titta.SDK.getVersion();
-info.tittaLSLVersion = Titta.LSL.getVersion();
+info.tobiiSDKVersion = Titta.SDK.getVersion();
+info.LSLVersion = Titta.LSL.getVersion();
 info.tittaMexVersion = buffer.wrapperVersion;
 [~,name,ext] = fileparts(buffer.mexFile);
 info.tittaMexFile = [name ext];

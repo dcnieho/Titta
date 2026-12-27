@@ -31,7 +31,7 @@ Names on disk use snake_case. Fields are present when supplied by the session. A
 | `/messages` | Parallel `system_time_stamp` and `message` vectors in recording order |
 | `/tobii_log` | `type`, `machine_serial_number`, `system_time_stamp`, `source`, `level_or_error`, `message` |
 | `/system_info` | Tracker identity, SDK, frequency in Hz, tracking mode, capabilities and supported configurations |
-| `/software_info` | Platform, software versions and file identifiers |
+| `/software_info` | Platform, software versions and file identifiers. `tobii_sdk_version` and `lsl_version` record the Titta SDK and LSL wrapper releases (TittaPy and TittaLSLPy in Python). |
 | `/geometry` | `display_area` and available `track_box` information |
 | `/settings` | Nested settings snapshot, including calibration and UI settings |
 | `/calibration` | Original sessions, attempts, actions, results, recordings and validation data |

@@ -599,14 +599,19 @@ _MODELS = {
 
 
 def get_defaults(tracker):
-    """Default settings for a model of eye tracker, or for one that ``titta.sdk`` found."""
+    """Default settings for a model of eye tracker, or for one that ``titta.sdk`` found.
+
+    Raises ValueError if the model is unknown.
+    """
     if not isinstance(tracker, str):
         settings = get_defaults(tracker.model)
         settings.serial_number = tracker.serial_number
         settings.sdk_version = int(get(tracker, 'sdk_major_version'))
         return settings
+    if tracker not in _MODELS:
+        raise ValueError(f'Unknown eye tracker model: {tracker!r}.')
     settings = Settings(tracker)
-    for name, value in zip(('freq', 'sdk_version', 'tracking_mode'), _MODELS.get(tracker, ())):
+    for name, value in zip(('freq', 'sdk_version', 'tracking_mode'), _MODELS[tracker]):
         setattr(settings, name, value)
     return settings
 

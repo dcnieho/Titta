@@ -52,8 +52,8 @@ et = Titta.DummyMode('Tobii Pro Spectrum');
 et.init();
 session = et.collectSessionData();
 assert(strcmp(session.softwareInfo.tittaVersion,Titta.getVersion()))
-assert(strcmp(session.softwareInfo.tittaSDKVersion,Titta.SDK.getVersion()))
-assert(strcmp(session.softwareInfo.tittaLSLVersion,Titta.LSL.getVersion()))
+assert(strcmp(session.softwareInfo.tobiiSDKVersion,Titta.SDK.getVersion()))
+assert(strcmp(session.softwareInfo.LSLVersion,Titta.LSL.getVersion()))
 assert(strcmp(session.softwareInfo.tittaMexVersion,et.buffer.wrapperVersion))
 d = struct('softwareInfo',session.softwareInfo);
 file = Titta.saveDataToHDF5(d,tempname);

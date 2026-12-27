@@ -125,7 +125,7 @@ classdef DummyMode < Titta
         function out = init(obj,~)
             out = [];
             % make dummyMode buffer
-            obj.buffer = Titta.SDK.DummyEyeTracker(obj.settings.tittaMexVersion);
+            obj.buffer = Titta.SDK.DummyEyeTracker(obj.settings.tobiiSDKVersion);
             obj.buffer.frequency = obj.settings.freq;
             % mark as inited
             obj.isInitialized = true;

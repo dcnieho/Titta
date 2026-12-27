@@ -676,6 +676,6 @@ def _software_info(buffer):
     return Struct(
         platform=platform.platform(), python_version=platform.python_version(),
         psychopy_version=version('psychopy'), psychtoolbox_version=version('psychtoolbox'),
-        titta_version=__version__, titta_py_version=version('TittaPy'),
+        titta_version=__version__, tobii_sdk_version=version('TittaPy'),
         titta_py_file=Path(getattr(sys.modules.get(f'TittaPy_v{buffer.sdk_major_version}'), '__file__', '') or '').name,
-        titta_lsl_py_version=version('TittaLSLPy'))
+        lsl_version=version('TittaLSLPy'))
