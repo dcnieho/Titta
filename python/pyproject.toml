@@ -24,7 +24,7 @@ classifiers = [
 
 [project.optional-dependencies]
 psychopy = ["psychopy"]
-analysis = ["pandas", "matplotlib", "scipy", "imageio-ffmpeg", "pillow>=10.1", "I2MC"]
+analysis = ["pandas", "matplotlib", "scipy", "imageio-ffmpeg", "pillow>=10.1", "I2MC>=2.2.9"]
 prolab = ["websockets>=15", "pillow"]
 lsl = ["TittaLSLPy>=2.2"]
 reward = ["pyserial"]
