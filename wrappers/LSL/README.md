@@ -7,7 +7,7 @@
 # TittaLSL
 The TittaLSL tool is an extension to [Titta (and its Titta.SDK.EyeTracker and TittaPy wrappers)](/readme.md#titta-tittasdkeyetracker-tittapy-classes). It allows to stream data from Tobii eye trackers in Titta's format using Lab Streaming Layer and to receive such data and access it through an API that is identical to that of Titta. That allows handling local and remote eye tracker data sources in a uniform manner, making it possible to design interesting experiments using multiple eye trackers.
 
-TittaLSL is a C++ library that can be compiled and used as a static library without Matlab/Octave or Python. However, MATLAB and Python wrappers are also provided in the form of Titta.LSL and TittaLSLPy, respectively.
+TittaLSL is a C++ library that can be compiled and used as a static library without MATLAB or Python. However, MATLAB and Python wrappers are also provided in the form of Titta.LSL and TittaLSLPy, respectively.
 
 In comparison to the the [Lab Streaming Layer TobiiPro Connector](https://github.com/labstreaminglayer/App-TobiiPro), Titta LSL provides access to all gaze data fields instead of only gaze position on the screen, as well as the eye image, external signal, time synchronization, positioning and notification streams. Samples are furthermore properly timestamped using the timestamps from the eye tracker, where possible (all streams except for the positioning stream, which doesn't have timestamps).
 

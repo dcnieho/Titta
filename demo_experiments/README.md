@@ -16,7 +16,7 @@ The following readme scripts are available:
 - `readmeChangeColors.m`: Version of `readme.m` showing how to change the background screen color of the calibration display, as well as the colors of various other elements on the setup and calibration screens.
 - `readmeImageCal.m`: Version of `readme.m` showing how to use the `Titta.calibration.ImageDisplay` class included with Titta to use a set of images as calibration/validation point. Includes support for animated gifs.
 - `readmeVideoCal.m`: Version of `readme.m` showing how to use the `Titta.calibration.VideoDisplay` class included with Titta to use a video or set of videos as calibration/validation point.
-- `readmeProLabIntegration.m`: Version of `readme.m` showing how to use the [TalkToProLab class](../readme.md#the-talktoprolab-class) for allowing experiments created and run from MATLAB/Octave to be visualized and analyzed in Tobii Pro Lab.
+- `readmeProLabIntegration.m`: Version of `readme.m` showing how to use the [TalkToProLab class](../readme.md#the-talktoprolab-class) for allowing experiments created and run from MATLAB to be visualized and analyzed in Tobii Pro Lab.
 - `readmeTwoScreens.m`: Version of `readme.m` showing use of the dual monitor mode of Titta that provides separate participant and operator screens.
 - `readmeChangeColorsTwoScreens.m`: Version of `readmeChangeColors.m` showing use of the dual monitor mode of Titta that provides separate participant and operator screens.
 
