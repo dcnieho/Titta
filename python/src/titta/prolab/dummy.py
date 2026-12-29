@@ -50,7 +50,7 @@ class Project:
         return {'operation': 'UploadMedia', 'status_code': 0, 'media_id': new['media_id']}
 
     def _AddAois(self, request):
-        return {'imported_aoi_count': len(request['aois'])}
+        return {}
 
     def _GetState(self, request):
         return {'state': self.state}
@@ -66,7 +66,8 @@ class Project:
     def _FinalizeRecording(self, request):
         self.state = 'ready'
 
-    _DiscardRecording = _FinalizeRecording
+    def _DiscardRecording(self, request):
+        self.state = 'unmet'
 
     def _SendStimulusEvent(self, request):
         pass

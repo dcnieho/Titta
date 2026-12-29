@@ -172,7 +172,7 @@ classdef DummyMode < handle
         
         function discardRecording(this)
             this.recordingID = '';
-            this.state = 'ready';
+            this.state = 'unmet';
         end
         
         function sendStimulusEvent(~,~,~,~,~,~)

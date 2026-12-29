@@ -71,6 +71,7 @@ class TalkToProLab:
         self._clock = clock
         self._synchronizer = None
         self._is_recording = False
+        self._is_dummy = dummy
         self._clear_events()
         if dummy:
             connect = Project(project, clock).connect
@@ -320,7 +321,8 @@ class TalkToProLab:
             fields['screen_latency'] = _whole(latency)
         if not skip_state_check:
             state = self.get_external_presenter_state()
-            if state.lower() != 'ready':
+            # A discard has to be acknowledged by pressing a button in Pro Lab. There is none for the dummy
+            if state.lower() != 'ready' and not (self._is_dummy and state == 'unmet'):
                 raise ProLabError(f"Pro Lab is not ready to record. Its state is '{state}'. Go to the Record tab in Pro Lab, "
                                   'and make sure that no recording is going on.')
         response = self._presenter('StartRecording', recording_name=name, participant_id=self.participant_id, **fields)
@@ -359,7 +361,10 @@ class TalkToProLab:
         self._clear_events()
 
     def discard_recording(self):
-        """Remove the recording from the project, after :meth:`stop_recording`."""
+        """Remove the recording from the project, after :meth:`stop_recording`.
+
+        This has to be acknowledged by pressing a button in Pro Lab before a new recording can be started.
+        """
         self._presenter('DiscardRecording', recording_id=self._get_recording())
         self.recording_id = None
         self._clear_events()

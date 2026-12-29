@@ -13,8 +13,8 @@ Run the commands below from the repository root with Git and Python 3.11 or newe
 | MATLAB LSL fix | `python tools/versions.py bump lsl-matlab patch` | `titta-matlab` |
 | Fix in either Python wrapper | `python tools/versions.py bump wrappers-python patch` | `wrappers-python` |
 | New wrapper feature | `python tools/versions.py bump wrappers minor` | `wrappers-python`, `titta-matlab` |
-| Main Python fix, once ported | `python tools/versions.py bump titta-python patch` | `titta-python` |
-| New toolbox feature | `python tools/versions.py bump titta minor` | `titta-matlab`, `titta-python` once ported |
+| Main Python fix | `python tools/versions.py bump titta-python patch` | `titta-python` |
+| New toolbox feature | `python tools/versions.py bump titta minor` | `titta-matlab`, `titta-python` |
 
 Use `major` in place of `minor` for incompatible releases. A family bump resets the patch numbers in that family. The two Python wrappers always share one patch number. The LSL package requires exactly the matching TittaPy release.
 
@@ -29,7 +29,7 @@ git diff
 git status --short
 ```
 
-The initial numbers are already set to Titta 3.0.0 and wrappers 2.2.0. The Python port is reserved at 3.0.0. Its workflow requires a project named `titta` with a literal version in `python/pyproject.toml`. Until then, release only the MATLAB toolbox and Python wrappers. Check feature parity before a family release. The checks can enforce version numbers but cannot determine whether the implementations are equivalent.
+The initial numbers are already set to Titta 3.0.0 and wrappers 2.2.0. The Python workflow requires a project named `titta` with a literal version in `python/pyproject.toml`. Check feature parity before a family release. The checks can enforce version numbers but cannot determine whether the implementations are equivalent.
 
 ## Native libraries and builds
 
@@ -84,7 +84,7 @@ The smoke test needs no tracker or Psychtoolbox. It checks both SDK variants, LS
 | --- | --- | --- | --- |
 | TittaPy | `release-wrappers-python.yml` | `pypi-wrappers` | `wrappers-python-v*` |
 | TittaLSLPy | `release-wrappers-python.yml` | `pypi-wrappers` | `wrappers-python-v*` |
-| titta, after porting | `release-titta-python.yml` | `pypi-titta` | `titta-python-v*` |
+| titta | `release-titta-python.yml` | `pypi-titta` | `titta-python-v*` |
 | MATLAB, GitHub only | `release-matlab.yml` | none | `titta-matlab-v*` |
 
 ## Release a committed revision
@@ -105,7 +105,7 @@ python tools/release.py wrappers-python --push
 python tools/release.py titta-matlab --push
 ```
 
-Once the main Python port exists, release it separately with `python tools/release.py titta-python --push`. Publish its required wrapper versions first. Multiple tags may point at the same commit. PyPI does not support relative links, so the workflow runs `python tools/pypi_readme.py` before building, which points those in `python/README.md` to the release tag. Do not commit the result.
+Release the main Python package separately with `python tools/release.py titta-python --push`. Publish its required wrapper versions first. Multiple tags may point at the same commit. PyPI does not support relative links, so the workflow runs `python tools/pypi_readme.py` before building, which points those in `python/README.md` to the release tag. Do not commit the result.
 
 For the initial versions these commands publish `wrappers-python-v2.2.0` and `titta-matlab-v3.0.0`. The MATLAB workflow attaches the ZIP and checksum and marks it as the latest GitHub Release. Python releases leave that designation alone. Use the attached ZIP for MATLAB, not GitHub's automatic source archives.
 
