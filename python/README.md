@@ -194,6 +194,8 @@ For the advanced calibration, use `settings.advcal.draw_function`. Set this befo
 
 It returns `True` if data collection for the point may start, and `False` as long as the participant cannot look at it yet, for example because it is still moving. What it returns when cleaning up is not used.
 
+In the advanced calibration, a controller can also draw in the window of the participant. Give your object the attribute `covers_window = True` to hide that while a point is shown. A function that you provide draws on top of it.
+
 ## Tobii Pro Lab
 
 With `titta.prolab`, PsychoPy shows the stimuli while [Tobii Pro Lab](https://www.tobiipro.com/product-listing/tobii-pro-lab/) records, so that the recording can be replayed and analyzed there. Titta tells Pro Lab which image or video was on the screen, where and when. Install it with `pip install titta[prolab]`.
@@ -241,6 +243,8 @@ print(gaze.system_time_stamp, gaze.left.gaze_point.on_display_area)
 print(session.validation_summary)
 table = gaze.to_dataframe()     # needs pandas
 ```
+
+During a recording, `get_gaze_duration_in_area()` tells for how long the participant looked at a part of the screen, for example to end a trial then. `demos/advanced_calibration_nonhuman_primate.py` uses it.
 
 For the gaze of each sample in pixels, averaged over the eyes that were calibrated, use `average, left, right = titta.gaze_pixels(gaze, resolution, session)`. `session.save_tsv('recordings/subj1')` saves the gaze and messages as text files.
 

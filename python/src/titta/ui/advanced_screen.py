@@ -9,7 +9,7 @@ from ..calibration.records import EXIT
 from ..eyes import eye_mask, get_eyes_to_use, snapshot_eyes
 from ..quality import effective_frequency
 from . import rects
-from .button import Button, place_row
+from .button import Button, key_names, place_row
 from .eye_images import EyeImages
 from .gaze import draw_fix_points, draw_gaze
 from .head import Head, ref_circle
@@ -39,7 +39,7 @@ _CAL_STATUS = {
 # and horizontal edge that move, and the cursor
 _GRIPS = [((0, 1), 'size_up_left'), ((2, 1), 'size_up_right'), ((0, 3), 'size_down_left'), ((2, 3), 'size_down_right'),
           ((None, 1), 'size_up'), ((None, 3), 'size_down'), ((0, None), 'size_left'), ((2, None), 'size_right')]
-_WITH_SHIFT = ('escape', 's', 'd', 'o')     # keys with a fixed function together with shift
+_WITH_SHIFT = {'escape', 's', 'd', 'o'}     # keys with a fixed function together with shift
 
 
 class AdvancedScreen:
@@ -122,7 +122,7 @@ class AdvancedScreen:
         ui, canvas = self._ui, self._ui.operator
         settings = ui.settings.ui.button.advcal
         for name in ('togg_head', 'togg_gaze', 'calibrate'):
-            if getattr(settings, name).accelerator in _WITH_SHIFT:
+            if not _WITH_SHIFT.isdisjoint(key_names(getattr(settings, name))):
                 raise ValueError(f"settings.ui.button.advcal.{name}.accelerator cannot be 'escape', 's', 'd' or 'o', as these have "
                                  'another function together with shift.')
         available = {'change_eye': self._can_change_eye, 'togg_eye_im': self.has_images, 'togg_auto': any(self._has_controller.values())}
@@ -380,6 +380,8 @@ class AdvancedScreen:
         elif events.clicked:
             self.needs_update = True
             self._click(events.shift)
+            if events.released:     # already, so there is nothing to drag
+                self._drag = None
         elif events.keys:
             self.needs_update = True
             status = ui.shortcuts(events)
@@ -444,7 +446,7 @@ class AdvancedScreen:
                 usable = {'change_eye': self._can_change_eye, 'togg_eye_im': self.has_images,
                           'togg_auto': self._has_controller[state.stage],
                           'calibrate': state.stage == 'cal', 'discard': state.stage == 'cal'}.get(name, True)
-                if key == button.accelerator and usable and (not shift or name in ('togg_head', 'togg_gaze', 'togg_auto', 'calibrate')):
+                if button.is_pressed([key]) and usable and (not shift or name in ('togg_head', 'togg_gaze', 'togg_auto', 'calibrate')):
                     self._press(name, shift)
                     break
 

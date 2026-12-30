@@ -76,9 +76,16 @@ class NonHumanPrimateController(GazeController):
     re_entry_state = 'calibrating'          # where to start when it is switched on again: 'positioning', 'gazing' or 'calibrating'
     video_rect_color = (255, 0, 0)          # shows the operator where the video is
 
+    _display_needs = 'size', 'pos'
+
     def __init__(self, tracker, display, resolution, reward_provider=None, **settings):
         self._cal, self._val = {}, {}
         super().__init__(tracker, display, resolution, reward_provider, **settings)
+
+    def __setattr__(self, name, value):
+        if name == 're_entry_state' and value not in _RE_ENTRY:
+            raise ValueError(f"re_entry_state must be {', '.join(map(repr, _RE_ENTRY))}, not {value!r}.")
+        super().__setattr__(name, value)
 
     def set_cal_points(self, points, positions=None):
         """Which points to calibrate, in this order. Numbers of the points in ``settings.advcal.cal.point_pos``, from 1.
@@ -475,7 +482,8 @@ class NonHumanPrimateController(GazeController):
                     self._undiscarded.add(event.point_id)
             elif self.is_active and self._awaiting == 'collect':
                 # The operator cancelled it. Try again
-                self._undiscarded.discard(event.point_id)
+                if not is_cal:
+                    self._undiscarded.discard(event.point_id)
                 self._restart()
         elif what == 'discard':
             self._last_event = event

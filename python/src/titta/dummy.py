@@ -276,11 +276,10 @@ class _History:
         """Select a number of samples."""
         if side not in ('start', 'end'):
             raise ValueError(f'Requested buffer side "{side}" is not recognized. It is "start" or "end".')
-        if n is not None and (isinstance(n, bool) or n != int(n) or n < 0):
-            raise ValueError('The number of samples must be a whole number of at least 0.')
+        n = sdk.sample_count(n)
 
         def select():
-            k = self._n if n is None else min(self._n, int(n))
+            k = self._n if n is None else min(self._n, n)
             return slice(0, k) if side == 'start' else slice(self._n - k, self._n)
         return select
 
@@ -402,7 +401,7 @@ class _Mouse:
                 f'{self._device}), or stop recording gaze in the other one), or set buffer.replay_gaze to use recorded gaze.')
         self._screens = _screens()
         self._pos = _mouse_position()
-        self._buttons = [False] * 3
+        self._buttons = _mouse_buttons()
         self._event = None
         PsychHID('KbQueueCreate', self._device, None, 2, QUEUE_SIZE)
         try:
@@ -466,6 +465,20 @@ def _screens():
         raise TittaError('Using the mouse as gaze needs PsychoPy. Without it, set buffer.replay_gaze to use recorded gaze.') from e
     display = (pyglet.canvas if hasattr(pyglet, 'canvas') else pyglet.display).get_display()
     return [(s.x, s.y, s.width, s.height) for s in display.get_screens()]
+
+
+def _mouse_buttons():
+    """Which buttons are down, in the order of the numbers that Psychtoolbox gives them on this system."""
+    if os.name == 'nt':
+        import ctypes
+        left, right, middle = (bool(ctypes.WinDLL('user32').GetAsyncKeyState(k) & 0x8000) for k in (1, 2, 4))
+    else:
+        try:    # only known for the windows of PsychoPy
+            from psychopy import event
+            left, middle, right = map(bool, event.mouseButtons)
+        except Exception:
+            return [False] * 3
+    return [left, middle, right] if sys.platform.startswith('linux') else [left, right, middle]
 
 
 def _mouse_position():

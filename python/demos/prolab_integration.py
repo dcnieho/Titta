@@ -97,7 +97,7 @@ session = tracker.collect_session_data()
 session.expt = {'resolution': win.size, 'stim': [stimulus_info(image) for image in images]}
 if prolab.is_two_computer_setup:
     session.ttpl = {'sync_history': prolab.get_sync_history()}
-session.save('prolab', append_version=True)
+session.save('./prolab', append_version=True)
 
 prolab.close()
 tracker.deinit()

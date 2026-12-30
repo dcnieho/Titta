@@ -29,6 +29,10 @@ if isempty(AOIpl)
     return;
 end
 
+% AOI2 comes before AOI10
+[~,order] = natsortfiles({AOIpl.name});
+AOIpl = AOIpl(order);
+
 % load in AOIs
 for q=length(AOIpl):-1:1
     AOIplnaam       = fullfile(stimdir, AOIpl(q).name);

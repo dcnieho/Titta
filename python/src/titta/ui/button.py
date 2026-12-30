@@ -12,7 +12,7 @@ class Button:
     """
 
     def __init__(self, canvas, setup, style, margins, visible=True):
-        self.accelerator = setup.accelerator
+        self.accelerators = key_names(setup)
         self.enabled = True     # if False, it is greyed out. Whoever handles clicks should then ignore it
         self._canvas = canvas
         self._style = style
@@ -55,6 +55,10 @@ class Button:
     def contains(self, pos):
         return self._visible and bool(rects.inside(pos, self._rect)[0])
 
+    def is_pressed(self, keys):
+        """Whether one of these keys belongs to the button."""
+        return any(k in self.accelerators for k in keys)
+
     def draw(self, mouse, active=False):
         if not self._visible:
             return
@@ -69,6 +73,12 @@ class Button:
         self._texts[state].draw(shift, shift)
         if not self.enabled:
             canvas.rects(rect, (127, 127, 127, 160))
+
+
+def key_names(setup):
+    """The keys of a button in the settings."""
+    keys = setup.accelerator
+    return (keys,) if isinstance(keys, str) else tuple(keys)
 
 
 def place_row(buttons, size):

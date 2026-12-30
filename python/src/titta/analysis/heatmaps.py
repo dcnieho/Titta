@@ -98,11 +98,12 @@ def _fixation_events(trial):
 
 
 def _sample_events(trial):
-    time = trial.samples.time.to_numpy()
+    samples = trial.samples[trial.samples.time >= 0]
+    time = samples.time.to_numpy()
     # A sample lasts until the next one, but not longer than normal if samples are missing
     end = time + 1000 / trial.frequency
     end[:-1] = np.minimum(end[:-1], time[1:])
-    return np.column_stack([time, end, average_eyes(trial.samples)])
+    return np.column_stack([time, end, average_eyes(samples)])
 
 
 def gaussian_map(size, xy, weights, sigma, grid_step=0):

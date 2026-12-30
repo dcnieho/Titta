@@ -1,12 +1,12 @@
 """Show gaze and fixations of each trial. Run b_detFix.py first.
 
-Press a key to go to the next trial, and close the window to stop. When you zoom in on a period in the upper plots, the
+Press a key to go to the next trial, and close the window to stop. The button shows the gaze below the fixations. When you zoom in on a period in the upper plots, the
 lower ones show only that period. If d_drawAOIs.py has run, the areas of interest are shown too.
 """
 from matplotlib import pyplot as plt
 
 from load_recording import analysis_folder, load_trials
-from titta.analysis import load_image, plot_trial, trial_image
+from titta.analysis import add_gaze_button, load_image, plot_trial, trial_image
 
 SHOW = True
 SAVE = False        # save the plots to results/diagnostics
@@ -32,6 +32,7 @@ for trial in load_trials(folder, fixations=True):
     if SAVE:
         figure.savefig(out / f'{trial.id}.png', dpi=120)
     if SHOW:
+        button = add_gaze_button(figure)
         figure.canvas.draw_idle()
         while not closed and not plt.waitforbuttonpress(.5):    # True after a key, False after a mouse button
             pass

@@ -81,13 +81,20 @@ def load_trials(folder, gaze=True, fixations=False):
         file = folder / 'results/allfixations.txt'
         if not file.is_file():
             raise FileNotFoundError(f'Run b_detFix.py first. There is no file {file}')
-        table = pd.read_csv(file, sep='\t', dtype={'Subject': str}, keep_default_na=False,
-                            na_values={'FlankDataLoss': '', 'FracInterpolated': '', 'Cutoff': '', 'RMSxy': '', 'BCEA': ''})
-        done = dict(list(table.groupby(['Subject', 'RunNr'])))
+        columns = pd.read_csv(file, sep='\t', nrows=0).columns
+        table = pd.read_csv(file, sep='\t', dtype={'Subject': str, 'Stimulus': str}, keep_default_na=False,
+                            na_values={name: ['', 'NaN'] for name in columns if name not in ('Subject', 'Stimulus')})
+        done = set(zip(table.Subject, table.RunNr))
+        table = table.dropna(subset='FixStart')         # the rows of trials without fixations
+        table = table.astype({name: int for name in ('StartSample', 'EndSample') if name in table and table[name].notna().all()})
+        groups = dict(list(table.groupby(['Subject', 'RunNr'])))
     for file in find_recordings(folder):
         for trial in _find_trials(load_recording(file, gaze), file.stem):
             if fixations:
-                trial.fixations = done[trial.subject, trial.run] if (trial.subject, trial.run) in done else table.iloc[:0]
+                key = trial.subject, trial.run
+                if key not in done:
+                    raise ValueError(f'{trial.id} is not in results/allfixations.txt. Run b_detFix.py again.')
+                trial.fixations = groups.get(key, table.iloc[:0])
             yield trial
 
 

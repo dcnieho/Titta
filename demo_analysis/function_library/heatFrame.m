@@ -13,10 +13,13 @@ n = max(id);
 if opt.normalize
     total = accumarray(id,w);
     w = w./total(id)/n;
-elseif isfield(opt,'mode') && strcmp(opt.mode,'window')
+else
     % A participant with missing data contributes proportionally less.
     % Average repeated presentations before averaging participants.
-    w = w./a(:,7)/(opt.windowMs*opt.participantCount);
+    w = w./a(:,7)/opt.participantCount;
+    if isfield(opt,'mode') && strcmp(opt.mode,'window')
+        w = w/opt.windowMs;
+    end
 end
 for k=unique(a(:,6)).'
     sel = a(:,6)==k;

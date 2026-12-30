@@ -38,7 +38,7 @@ class Titta:
         ...
         tracker.buffer.stop('gaze')
         session = tracker.collect_session_data()
-        session.save('subject01')
+        session.save('recordings/subject01')
         tracker.deinit()
 
     It can also be used in a ``with`` statement, which calls :meth:`init` and :meth:`deinit`::
@@ -47,7 +47,7 @@ class Titta:
             tracker.buffer.start('gaze')
             ...
             session = tracker.collect_session_data()
-        session.save('subject01')
+        session.save('recordings/subject01')
 
     Messages can be sent and ``tracker.buffer`` can be used from any thread. Everything
     else should be done in the thread that has the window.

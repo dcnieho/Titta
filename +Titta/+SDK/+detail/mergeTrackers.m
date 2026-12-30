@@ -1,6 +1,8 @@
 function trackers = mergeTrackers(trackers,others)
 % Prefer the first SDK's metadata. A device may use a different protocol
 % and address with each SDK, so retain both for explicit SDK selection.
+% If one SDK found a device at more than one address, only the first is kept.
+trackers = trackers(:);
 for k = 1:numel(others)
     other = others(k);
     match = false(size(trackers));

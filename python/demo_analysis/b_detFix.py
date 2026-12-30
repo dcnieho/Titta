@@ -1,12 +1,11 @@
 """Classify fixations with I2MC, and save them to results/allfixations.txt.
 
 The other scripts read this file. To use another algorithm, write a file with the same columns. Times are in ms from
-stimulus onset, and positions in pixels on the screen. RMSxy, BCEA and the range are in degrees.
+stimulus onset, and positions in pixels on the screen. RMSxy, BCEA and the range are in degrees. A trial without
+fixations has one row, with only Subject, RunNr and Stimulus. The other scripts need rows for all trials.
 
 Install I2MC first, with: pip install I2MC. Please cite https://doi.org/10.3758/s13428-016-0822-1 when you use it.
 """
-import pandas as pd
-
 from load_recording import analysis_folder, load_trials
 from titta.analysis import detect_fixations
 
@@ -25,9 +24,13 @@ for trial in load_trials(folder):
         print('Be careful with I2MC for data at 30 Hz. In a brief test, it did not work well with these settings.')
     fixations = detect_fixations(trial, DISTANCE, **OPTIONS)
     print(f'{trial.id}: {len(fixations)} fixations')
+    if not len(fixations):
+        fixations = fixations.reindex([0])      # an empty row, that tells that this trial was done
     fixations.insert(0, 'Subject', trial.subject)
     fixations.insert(1, 'RunNr', trial.run)
     fixations.insert(2, 'Stimulus', trial.name)
     tables.append(fixations)
 if tables:
-    pd.concat(tables).to_csv(folder / 'results/allfixations.txt', sep='\t', index=False, float_format='%.6g')
+    with open(folder / 'results/allfixations.txt', 'w', newline='', encoding='utf-8') as file:
+        for k, table in enumerate(tables):
+            table.to_csv(file, sep='\t', index=False, header=k == 0, float_format='%.10g')

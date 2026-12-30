@@ -2,7 +2,9 @@
 
 Names are those of MATLAB in snake case. Colours are 0 to 255: one number for
 grey, or (red, green, blue), optionally followed by the opacity. Settings called
-``eye_colors`` hold a colour for the left and one for the right eye.
+``eye_colors`` hold a colour for the left and one for the right eye, such as (0, 255).
+Those of buttons can hold up to three: normally, with the mouse on it, and switched on.
+Three plain numbers are one colour there, so write three greys as ((0,), (100,), (200,)).
 """
 from __future__ import annotations
 
@@ -17,7 +19,7 @@ from typing import Any, Callable
 
 import numpy as np
 
-from .quality import get_cal_val_points
+from .quality import get_cal_val_points, number
 from .struct import get, same
 
 SANS_FONT = 'Segoe UI' if os.name == 'nt' else 'Liberation Sans'
@@ -100,7 +102,7 @@ def button(accelerator, string, kind, visible=True):
 
 @group
 class Button(Group):
-    accelerator: str            # key that does the same as clicking the button
+    accelerator: Any            # key that does the same as clicking the button, or a list of keys. Names are those of PsychoPy
     visible: bool
     string: str                 # can contain formatting, such as <i>italic<i>
     fill_color: Any
@@ -271,7 +273,7 @@ def _advanced_instruction(x, y, z, ref_x, ref_y, ref_z):
 
 def _position_text(label, position, reference):
     """The reference is NaN if none is set, and is then left out."""
-    return '\n'.join(f'{name}: {p:.1f} cm' + ('' if math.isnan(r) else f', {label}: {r:.1f} cm')
+    return '\n'.join(f"{name}: {number(p, '.1f')} cm" + ('' if math.isnan(r) else f', {label}: {r:.1f} cm')
                      for name, p, r in zip(('X', 'Y', 'Distance'), position, reference))
 
 
@@ -534,6 +536,8 @@ class Settings(Group):
     def normalized(self):
         """A copy with colours as (red, green, blue, opacity). Raises an error if a setting is not usable."""
         out = self.copy()
+        if out.tracker not in _MODELS:
+            raise ValueError(f'Unknown eye tracker model: {out.tracker!r}.')
         if not isinstance(out.num_tries, numbers.Integral) or out.num_tries < 1:
             raise ValueError('settings.num_tries must be a whole number of at least 1.')
         if not isinstance(out.freq, numbers.Real) or not out.freq > 0:
@@ -551,7 +555,9 @@ class Settings(Group):
         for name, points in stages:
             for key in ('point_pos', 'point_pos_tracker_space'):
                 pos = getattr(points, key, None)
-                if pos is None and key != 'point_pos':
+                if key != 'point_pos' and (pos is None or not len(pos)):
+                    if pos is not None:
+                        setattr(points, key, None)      # not set
                     continue
                 pos = np.empty((0, 2)) if pos is None or not len(pos) else np.array(pos, np.float64)
                 if pos.ndim == 1:
@@ -570,7 +576,7 @@ class Settings(Group):
                 raise ValueError(f'settings.{name}.point_pos_tracker_space must have as many points as point_pos.')
             if np.array_equal(pos, points.point_pos):
                 raise ValueError(f'settings.{name}.point_pos_tracker_space must not be the same as point_pos.')
-        _normalize_colors(out, 'settings')
+        _normalize_ui(out, 'settings')
         return out
 
 
@@ -617,26 +623,56 @@ def get_defaults(tracker):
 
 
 def to_rgba(color):
-    """A colour, or a list of colours, as (red, green, blue, opacity)."""
-    if isinstance(color, (list, tuple, np.ndarray)) and len(color) and not np.isscalar(color[0]) and np.ndim(color[0]):
-        return tuple(to_rgba(c) for c in color)
-    c = tuple(np.atleast_1d(color).tolist())
-    if len(c) == 1:
-        c = c * 3
+    """A colour as (red, green, blue, opacity)."""
+    c = tuple(np.atleast_1d(color).tolist()) if isinstance(color, np.ndarray) else tuple(color) if isinstance(color, (list, tuple)) else (color,)
+    if len(c) in (1, 2):
+        c = c[:1] * 3 + c[1:]
     if len(c) == 3:
         c += (255,)
     if len(c) != 4 or not all(isinstance(x, numbers.Real) and 0 <= x <= 255 for x in c):
-        raise ValueError(f'Not a colour: {color!r}. Use one, three or four numbers of 0 to 255.')
+        raise ValueError(f'Not a colour: {color!r}. Use one or three numbers of 0 to 255, optionally followed by the opacity.')
     return c
 
 
-def _normalize_colors(settings, path):
+def _eye_colors(colors):
+    if not isinstance(colors, (list, tuple, np.ndarray)) or len(colors) != 2:
+        raise ValueError(f'Provide a colour for each of the two eyes, not {colors!r}.')
+    return tuple(to_rgba(c) for c in colors)
+
+
+def _button_colors(colors):
+    if not isinstance(colors, (list, tuple, np.ndarray)) or not any(isinstance(c, (list, tuple, np.ndarray)) for c in colors):
+        if np.size(colors) == 2:
+            raise ValueError(f'{colors!r} can mean two greys, or a grey and its opacity. Write ((0,), (255,)) for two greys, '
+                             'and ((0, 255),) for one with opacity.')
+        return to_rgba(colors)
+    if len(colors) > 3:
+        raise ValueError('Provide at most three colours for a button.')
+    return tuple(to_rgba(c) for c in colors)
+
+
+def _key_names(keys):
+    """One name, or several, in lower case as those of PsychoPy are."""
+    several = isinstance(keys, (list, tuple))
+    if not (keys or several) or not all(isinstance(k, str) for k in (keys if several else [keys])):
+        raise ValueError(f'Provide the name of a key, or a list of names, not {keys!r}.')
+    return tuple(k.lower() for k in keys) if several else keys.lower()
+
+
+def _normalize_ui(settings, path):
+    """Make colours and names of keys uniform."""
     for name in settings.__dataclass_fields__:
         value = getattr(settings, name)
         if isinstance(value, Group):
-            _normalize_colors(value, f'{path}.{name}')
+            _normalize_ui(value, f'{path}.{name}')
+            continue
+        convert = None
+        if name == 'accelerator':
+            convert = _key_names
         elif name.endswith(('color', 'colors', '_clr', 'color_active', '_clr_pos_missing')):
+            convert = _eye_colors if name == 'eye_colors' else _button_colors if isinstance(settings, Button) else to_rgba
+        if convert is not None:
             try:
-                setattr(settings, name, to_rgba(value))
+                setattr(settings, name, convert(value))
             except ValueError as e:
                 raise ValueError(f'{path}.{name}: {e}') from None

@@ -49,7 +49,7 @@ calibration = tracker.calibrate_advanced((win, operator_win))
 
 # The experiment comes here
 
-tracker.collect_session_data().save('advanced_calibration', append_version=True)
+tracker.collect_session_data().save('./advanced_calibration', append_version=True)
 tracker.deinit()
 operator_win.close()
 win.close()

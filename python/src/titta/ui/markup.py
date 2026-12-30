@@ -2,13 +2,17 @@ r"""Text with formatting, as in Psychtoolbox's DrawFormattedText2.
 
 ``<i>``, ``<b>`` and ``<u>`` switch italic, bold and underline on and off.
 ``<color=ff0000>``, ``<font=Arial>`` and ``<size=20>`` change the text after them, and
-``<color>``, ``<font>`` and ``<size>`` go back to what it was before. A new line is a line
-end or ``\n`` as two characters. ``\<`` is a normal <.
+``<color>``, ``<font>`` and ``<size>`` go back to what it was before. Colours are 1, 2 (both
+grey), 6 or 8 hexadecimal digits, or 1, 3 or 4 fractions with a decimal point, such as
+``<color=1.,0.,0.>``. A new line is a line end or ``\n`` as two characters. A slash before a tag
+shows the tag itself, as in ``/<i>``. For a slash followed by a tag that works, use two.
 """
 import re
 from typing import NamedTuple
 
-_TAG = re.compile(r'\\<|\\n|\r\n?|\n|<(?P<switch>[ibu])>|<(?P<name>color|font|size)(?:=(?P<value>[^<>]*))?>')
+_ANY = '<(?:[ibu]|(?:color|font|size)(?:=[^<>]+)?)>'
+_TAG = re.compile(rf'(?<!/)/(?P<literal>{_ANY})|/(?P<slash>/)(?={_ANY})|\\n|\r\n?|\n|<(?P<switch>[ibu])>|'
+                  r'<(?P<name>color|font|size)(?:=(?P<value>[^<>]+))?>', re.IGNORECASE)
 
 
 class Run(NamedTuple):
@@ -43,15 +47,17 @@ def parse(text, font, size, style=0, color=(0, 0, 0, 255), wrap_at=None):
             add(text[end:m.start()])
         end = m.end()
         if m['switch']:
-            switches[m['switch']] = not switches[m['switch']]
+            name = m['switch'].lower()
+            switches[name] = not switches[name]
         elif m['name']:
-            stack = values[m['name']]
+            name = m['name'].lower()
+            stack = values[name]
             if m['value']:
-                stack.append(_value(m['name'], m['value'], color))
+                stack.append(_value(name, m['value'], color))
             elif len(stack) > 1:
                 stack.pop()
-        elif m[0] == r'\<':
-            add('<')
+        elif m['literal'] or m['slash']:
+            add(m['literal'] or m['slash'])
         else:
             add('')
             lines.append([])
@@ -64,10 +70,15 @@ def _value(name, value, color):
     if name == 'size':
         return float(value)
     if name == 'color':
-        rgb = bytes.fromhex(value)
-        if len(rgb) not in (3, 4):
+        if '.' in value or ',' in value:
+            parts = [int(float(x) * 255 + .5) for x in value.rstrip(',').split(',')]
+        elif len(value) in (1, 2, 6, 8):
+            parts = [16 * int(value, 16)] if len(value) == 1 else list(bytes.fromhex(value))
+        else:
+            parts = []
+        if len(parts) not in (1, 3, 4):
             raise ValueError(f'Not a colour: {value}')
-        return (*rgb, color[3])[:4] if len(rgb) == 3 else tuple(rgb)
+        return (*(parts * 3 if len(parts) == 1 else parts), color[3])[:4]
     return value
 
 

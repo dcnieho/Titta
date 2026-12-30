@@ -201,7 +201,7 @@ def show_plots(ui, validation, advanced=False, draw=lambda: None):
         if events.clicked:
             leave, toggle = plots.exit.contains(mouse), plots.val_sel.contains(mouse)
         else:
-            leave, toggle = (b.accelerator in events.keys for b in (plots.exit, plots.val_sel))
+            leave, toggle = (b.is_pressed(events.keys) for b in (plots.exit, plots.val_sel))
         if leave:
             return None
         if toggle:

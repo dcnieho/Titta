@@ -313,7 +313,7 @@ if prolab:
 
 session = tracker.collect_session_data()    # this also stops the recording
 session.expt = {'resolution': win.size, 'trials': trials, 'screen_height': SCREEN_HEIGHT, 'viewing_distance': VIEWING_DISTANCE}
-session.save('antisaccade', append_version=True)
+session.save('./antisaccade', append_version=True)
 
 tracker.deinit()
 win.close()

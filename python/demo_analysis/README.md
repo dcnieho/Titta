@@ -23,7 +23,7 @@ Run `b_detFix.py` before the scripts that need fixations. Each script has its op
 | --- | --- | --- |
 | `a_ophakker.py` | Text files with the gaze and messages of each trial, for use in other programs. Also copies the stimuli to `stimuli` | |
 | `a_validationAccuracy.py` | A table with the accuracy, precision and data loss of each recording, as measured in the validation | |
-| `a_showValidation.py` | Pictures of the gaze during the validation | |
+| `a_showValidation.py` | Pictures of the gaze during the validation, and optionally the calibration | |
 | `a_trialDataQuality.py` | A table with the missing and invalid samples of each trial | |
 | `b_detFix.py` | `results/allfixations.txt`, with the fixations of all trials, classified with [I2MC](https://doi.org/10.3758/s13428-016-0822-1) | |
 | `c_showFix.py` | Plots of gaze and fixations over time, one trial after the other | yes |
@@ -31,11 +31,11 @@ Run `b_detFix.py` before the scripts that need fixations. Each script has its op
 | `c_gazeVideo.py` | Videos of the gaze on the stimulus | optional |
 | `d_drawAOIs.py` | Pictures of the areas of interest on the stimuli, to check them | |
 | `d_AOIfix.py` | A table with the area of interest of each fixation | yes |
-| `d_heatmap.py` | A heatmap for each stimulus | yes |
+| `d_heatmap.py` | A heatmap for each stimulus | unless made from samples |
 | `d_heatmapVideo.py` | A video with a heatmap for each stimulus | optional |
 | `lsl_showGaze.py` | The gaze of all participants of the [networked experiment](../demos/lsl/README.md) | |
 
-To use another algorithm for fixations, write a file `results/allfixations.txt` with the same columns, and the other scripts will use that.
+To use another algorithm for fixations, write a file `results/allfixations.txt` with the same columns, and the other scripts will use that. It must contain each trial: for one without fixations, write a row with only `Subject`, `RunNr` and `Stimulus`. When you add recordings, run `b_detFix.py` again.
 
 ## Your own experiment
 
@@ -48,7 +48,7 @@ from titta import stimulus_info
 
 session = tracker.collect_session_data()
 session.expt = {'resolution': win.size, 'stim': [stimulus_info(image) for image in images]}
-session.save('subj1', append_version=True)
+session.save('recordings/subj1', append_version=True)
 ```
 
 For recordings that do not have this, fill in these options in [load_recording.py](load_recording.py):
@@ -81,4 +81,5 @@ Version 2 used other formulas for accuracy and precision. Do not compare those v
 
 - Recordings go in `data/recordings`, not `data/mat`. The scripts do not read `.mat` files. In MATLAB, save recordings with `saveDataToHDF5`.
 - All fixations are in one file, `results/allfixations.txt`, and those in areas of interest in `results/AOIfixations.tsv`.
+- A trial without fixations has a row with only `Subject`, `RunNr` and `Stimulus` in `results/allfixations.txt`. In MATLAB, it has a file in `data/fixDet`, but no row in the text file.
 - Only `a_ophakker.py` writes text files with samples. The other scripts read the recordings themselves.

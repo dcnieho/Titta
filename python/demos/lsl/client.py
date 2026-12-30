@@ -206,7 +206,7 @@ shown = time.monotonic()
 session = tracker.collect_session_data()
 session.expt = {'resolution': win.size, 'stim': [stimulus_info(face), stimulus_info(picture)], 'search_time': search_time}
 session.remote = [{'host': p.name, 'calibrated_eyes': p.eyes, 'gaze': p.source.consume_n()} for p in participants if not p.is_local]
-file = session.save('lsl', append_version=True)
+file = session.save('./lsl', append_version=True)
 if SAVE_SCREENSHOTS:
     for k, image in enumerate(win.movieFrames, 1):
         image.save(f'{Path(file).stem}_{k}.png')

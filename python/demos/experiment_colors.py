@@ -92,7 +92,7 @@ tracker.send_message(f'STIM OFF: {FILE.name}', win.flip())
 
 session = tracker.collect_session_data()    # this also stops the recording
 session.expt = {'resolution': win.size, 'stim': [stimulus_info(image)]}
-session.save('colors', append_version=True)
+session.save('./colors', append_version=True)
 
 tracker.deinit()
 for window in windows:

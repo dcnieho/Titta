@@ -7,7 +7,7 @@ from ..calibration.records import CONTINUE, EXIT, RESTART, REVALIDATE, SETUP
 from ..eyes import eye_mask, snapshot_eyes
 from ..quality import latest_validation
 from . import rects
-from .button import Button, place_row
+from .button import Button, key_names, place_row
 from .gaze import draw_fix_points
 from .menu import Menu
 from .plots import show_plots
@@ -78,7 +78,7 @@ class _Results:
         self._setup = settings.ui.operator.val if ui.has_operator else settings.ui.val
 
         b, margins = settings.ui.button.val, settings.ui.button.margins
-        if ui.has_operator and b.togg_gaze.accelerator in ('escape', 's', 'd', 'o'):
+        if ui.has_operator and not {'escape', 's', 'd', 'o'}.isdisjoint(key_names(b.togg_gaze)):
             raise ValueError("settings.ui.button.val.togg_gaze.accelerator cannot be 'escape', 's', 'd' or 'o', as these have "
                              'another function together with shift.')
         self._b = {name: Button(canvas, getattr(b, name), b.text, margins) for name in
@@ -353,7 +353,7 @@ class _Results:
                 return status
             if events.keys:
                 action, item = menu.key(events.keys)
-            pressed = [name for name, b in self._b.items() if b.accelerator in events.keys and self._can(name)
+            pressed = [name for name, b in self._b.items() if b.is_pressed(events.keys) and self._can(name)
                        and (name == 'togg_gaze' or not events.shift)] if action == 'none' else []
         if action == 'chosen':
             menu.close()

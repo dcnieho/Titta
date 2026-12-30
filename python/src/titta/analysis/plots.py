@@ -2,13 +2,15 @@
 import numpy as np
 
 _COLORS = 'tab:red', 'tab:blue'
+_RAW = 'gaze below fixations'
 
 
 def plot_trial(trial, image=None, figure=None):
     """Plot gaze position and pupil size over time, and fixations and gaze on the screen.
 
     ``image`` is the stimulus, see :func:`titta.analysis.trial_image`. Zooming in on a period in the plots over time also
-    limits the plots of the screen to that period. Returns the matplotlib figure.
+    limits the plots of the screen to that period. :func:`add_gaze_button` adds a button to show the gaze below the fixations
+    too. Returns the matplotlib figure.
     """
     if figure is None:
         from matplotlib import pyplot as plt
@@ -48,6 +50,8 @@ def plot_trial(trial, image=None, figure=None):
     ax_gaze.set(title='gaze samples')
     gaze = [(ax_gaze.plot([], [], color=color, linewidth=1)[0], s[[f'{eye}_x', f'{eye}_y']].to_numpy())
             for eye, color in zip(('left', 'right'), _COLORS)]
+    gaze += [(ax_fix.plot([], [], color=color, linewidth=1, alpha=.45, gid=_RAW, visible=False)[0], xy)
+             for (_, xy), color in zip(gaze, _COLORS)]
     path = ax_fix.plot([], [], 'o-', color='tab:blue', markerfacecolor='lime', markeredgecolor='black', markersize=6)[0]
 
     def show_period(axes):
@@ -62,3 +66,22 @@ def plot_trial(trial, image=None, figure=None):
     ax_x.callbacks.connect('xlim_changed', show_period)
     show_period(ax_x)
     return figure
+
+
+def add_gaze_button(figure):
+    """Add a button to a figure of :func:`plot_trial`, that shows or hides the gaze below the fixations.
+
+    Returns the button. Keep it, as matplotlib buttons stop working when they are no longer used.
+    """
+    from matplotlib.widgets import Button
+    lines = figure.findobj(lambda artist: artist.get_gid() == _RAW)
+    button = Button(figure.add_axes((.47, .485, .06, .03)), 'show gaze')
+
+    def toggle(_):
+        visible = not lines[0].get_visible()
+        for line in lines:
+            line.set_visible(visible)
+        button.label.set_text('hide gaze' if visible else 'show gaze')
+        figure.canvas.draw_idle()
+    button.on_clicked(toggle)
+    return button

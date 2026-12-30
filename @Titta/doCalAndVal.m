@@ -24,7 +24,7 @@ function out = doCalAndVal(obj,wpnt,kCal,out)
     % do calibration
     if qDoCal
         % show display
-        [out.cal,tick] = obj.doCalPointDisplay(wpnt,true,-1,[],kCal==1);
+        [out.cal,tick,lastFlip] = obj.doCalPointDisplay(wpnt,true,-1,[],kCal==1);
         out.cal.data        = obj.consumeAllData(calStartT);
         out.cal.timestamp   = datestr(now,'yyyy-mm-dd HH:MM:SS.FFF');
         if out.cal.status==1
@@ -39,7 +39,7 @@ function out = doCalAndVal(obj,wpnt,kCal,out)
                     for w=wpnt
                         Screen('FillRect', w, obj.getColorForWindow(obj.settings.cal.bgColor,w));
                     end
-                    DrawFormattedText(wpnt(end),obj.settings.UI.cal.errMsg.string,'center','center',obj.getColorForWindow(obj.settings.UI.cal.errMsg.color,wpnt(end)));
+                    DrawFormattedText(wpnt(end),obj.settings.UI.cal.errMsg.string,'center','center',obj.getColorForWindow(obj.settings.UI.cal.errMsg.color,wpnt(end)),obj.settings.UI.cal.errMsg.wrapAt);
                     Screen('Flip',wpnt(1),[]);
                     if length(wpnt)>1
                         Screen('Flip',wpnt(2),[],[],2);
@@ -68,8 +68,8 @@ function out = doCalAndVal(obj,wpnt,kCal,out)
             end
         end
         obj.sendMessage(sprintf('STOP CALIBRATION ROUTINE (%s), calibration no. %d',eyeLbl,kCal));
-        if ~isempty(out.cal.flips)
-            calLastFlip = {tick,out.cal.flips(end)};
+        if ~isempty(lastFlip)
+            calLastFlip = {tick,lastFlip};
         else
             calLastFlip = {-1};
         end

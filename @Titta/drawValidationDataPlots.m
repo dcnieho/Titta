@@ -270,7 +270,7 @@ for f=1:length(vars)
                 else
                     xyo(1:2,idxs(l)+[-1 0],q) = [xyo(1,idxs(l))+[-1 1]*lineWidth/2; xyo(2,idxs([l l]))];
                     % remove next line segment
-                    xyo(1:2,idxs(l)+1) = nan;
+                    xyo(1:2,idxs(l)+1,q) = nan;
                 end
             end
         end

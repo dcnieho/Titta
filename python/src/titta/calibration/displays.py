@@ -15,15 +15,29 @@ from typing import Any
 
 import numpy as np
 
+from ..checked import Checked
+
+
+def _is_off(elapsed, blink_interval):
+    """While blinking, it is off during the first half of each blink."""
+    return blink_interval > 0 and elapsed / blink_interval / 2 % 1 <= .5
+
+
+def _pulse(elapsed, period):
+    """From 1 to 0 and back in each period."""
+    return math.cos(elapsed / period * 2 * math.pi) / 2 + .5
+
 
 @dataclass(eq=False)
-class AnimatedDisplay:
+class AnimatedDisplay(Checked):
     """A fixation point that moves to each next point, shrinks there, and then pulsates until data were collected.
 
     It blinks if the operator wants to do a point again. Data collection can start once the
     point has arrived. Change what it does by naming settings, for example
     ``AnimatedDisplay(move_time=.5, do_oscillate=False)``, or by assigning to them later.
     """
+
+    covers_window = True    # hide everything else in the window while a point is shown, see README.md
 
     do_shrink: bool = True
     shrink_time: float = .5
@@ -78,8 +92,7 @@ class AnimatedDisplay:
                 else:
                     self._arrive(now)
         elapsed = now - self._start
-        # It is off during the first half of each blink
-        if self._state != 'blinking' or elapsed / self.blink_interval / 2 % 1 > .5:
+        if self._state != 'blinking' or not _is_off(elapsed, self.blink_interval):
             self.draw_point(win, self._current_pos(elapsed), self._current_size(elapsed))
         # The participant should not be measured while the point is on its way
         return self._state in ('shrinking', 'waiting')
@@ -92,7 +105,7 @@ class AnimatedDisplay:
         self._state, self._start = state, now
 
     def _arrive(self, now):
-        self._enter('shrinking' if self.do_shrink else 'waiting', now)
+        self._enter('shrinking' if self.do_shrink and self.shrink_time > 0 else 'waiting', now)
 
     def _current_pos(self, elapsed):
         if self._state != 'moving':
@@ -109,21 +122,23 @@ class AnimatedDisplay:
             return self.back_size_max + (self.back_size_min - self.back_size_max) * min(elapsed / self.shrink_time, 1)
         if self._state == 'blinking':
             return self.back_size_blink
-        if not self.do_oscillate:
+        if not self.do_oscillate or not self.oscillate_period > 0:
             return self.back_size_min
         # Start small after shrinking, else big
-        phase = math.cos(elapsed / self.oscillate_period * 2 * math.pi) / 2 + .5
+        phase = _pulse(elapsed, self.oscillate_period)
         fraction = 1 - phase if self.do_shrink else phase
         return self.back_size_min + fraction * (self.back_size_max_osc - self.back_size_min)
 
 
 @dataclass(eq=False)
-class MultiTargetDisplay:
+class MultiTargetDisplay(Checked):
     """Shows several fixation points at the same time, of which the active one pulsates.
 
     :class:`titta.calibration.MultiStepController` uses this to show all points of a step, and
     activates the one that the participant looks at. Data collection can always start.
     """
+
+    covers_window = True
 
     do_oscillate: bool = True
     oscillate_period: float = 1.5
@@ -189,13 +204,13 @@ class MultiTargetDisplay:
         self._point.draw(win, pos, size, self.front_size, self.back_color, self.front_color)
 
     def _current_size(self, point_id):
-        if point_id != self._active or not self.do_oscillate:
+        if point_id != self._active or not self.do_oscillate or not self.oscillate_period > 0:
             return self.back_size_min
-        phase = math.cos((time.perf_counter() - self._start) / self.oscillate_period * 2 * math.pi) / 2 + .5
+        phase = _pulse(time.perf_counter() - self._start, self.oscillate_period)
         return self.back_size_min + (1 - phase) * (self.back_size_max - self.back_size_min)
 
 
-class ImageDisplay:
+class ImageDisplay(Checked):
     """Shows images or animated GIFs at each point, one after the other and then again.
 
     ``files`` are one or more names of image files. ``durations`` tells how long each is
@@ -209,6 +224,8 @@ class ImageDisplay:
     point to the next.
     """
 
+    covers_window = True
+
     def __init__(self, files, durations=None, scales=1, *, restart_for_each_point=True, blink_interval=.3, blink_count=2):
         from PIL import Image, ImageSequence    # part of PsychoPy
         self.restart_for_each_point = restart_for_each_point
@@ -218,9 +235,10 @@ class ImageDisplay:
         in_files = []
         for file in [files] if isinstance(files, str) or hasattr(files, '__fspath__') else files:
             with Image.open(file) as image:
-                for frame in ImageSequence.Iterator(image):
+                # Other files can also contain several images, such as a photo with a preview. Then use the first
+                for frame in ImageSequence.Iterator(image) if image.format in ('GIF', 'TIFF') else [image]:
                     in_files.append(frame.info.get('duration', 0) / 1000)   # is in ms
-                    self._images.append(frame.convert('RGBA'))
+                    self._images.append(_to_rgba(frame))
         n = len(self._images)
         if not n:
             raise ValueError('Provide at least one image.')
@@ -275,8 +293,7 @@ class ImageDisplay:
             self._blink_start = None
         if self._blink_start is None:
             self.draw_image(self._stimuli[self._current_image(now)], self._pos)
-        # It is off during the first half of each blink
-        elif (now - self._blink_start) / self.blink_interval / 2 % 1 > .5:
+        elif not _is_off(now - self._blink_start, self.blink_interval):
             self.draw_image(self._stimuli[0], self._pos)
         return self._blink_start is None
 
@@ -290,7 +307,15 @@ class ImageDisplay:
         return min(int(np.searchsorted(ends, (now - self._start) % ends[-1], side='right')), len(ends) - 1)
 
 
-class VideoDisplay:
+def _to_rgba(image):
+    if image.mode.startswith(('I', 'F')):   # 16 bits, or fractions. Pillow would cut off values above 255
+        from PIL import Image
+        values = np.asarray(image, float) / (1 if image.mode == 'F' else 65535)
+        image = Image.fromarray(np.uint8(np.clip(values, 0, 1) * 255 + .5))
+    return image.convert('RGBA')
+
+
+class VideoDisplay(Checked):
     """Shows videos at each point, one after the other.
 
     ``player`` is a :class:`VideoPlayer`, which can also be set later. ``size`` is the (width,
@@ -302,6 +327,8 @@ class VideoDisplay:
     unless it blinks. Between points the video goes on without sound. At the end, it goes back
     to its start, and stays loaded until ``player.close()``.
     """
+
+    covers_window = True
 
     def __init__(self, player=None, size=None, do_mask=True, bg_color=127, blink_interval=.3, blink_count=2):
         self.player = player
@@ -339,8 +366,7 @@ class VideoDisplay:
         elif self._blink_start is not None and now - self._blink_start > self.blink_interval * self.blink_count * 2:
             self._blink_start = None
         blinking = self._blink_start is not None
-        # It is off during the first half of each blink
-        if self.pos is not None and (not blinking or (now - self._blink_start) / self.blink_interval / 2 % 1 > .5):
+        if self.pos is not None and not (blinking and _is_off(now - self._blink_start, self.blink_interval)):
             self.draw_video(win, self.pos, self.size)
         return not blinking
 

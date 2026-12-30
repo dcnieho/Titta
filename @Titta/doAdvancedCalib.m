@@ -153,6 +153,9 @@ function out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)
     end
     logFrameMessages(obj,state);
 
+    % stored on the clock of the eye tracker data, in seconds
+    out.flips       = double(Titta.getTimeAsSystemTime(out.flips))/1e6;
+
     % return selected cal
     out.attempt     = state.attempts;
     out.status      = state.finished;

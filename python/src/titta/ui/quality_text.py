@@ -2,10 +2,15 @@
 import numpy as np
 
 from ..eyes import eye_mask
+from ..quality import number
 from ..struct import get
 
 DEG = '\N{DEGREE SIGN}'
 HEADER = '<u>Validation<u>  <i>offset   SD    RMS-S2S  loss<i>'
+
+
+def _deg(x):
+    return number(x, '.2f') + DEG
 
 
 def hex_color(color):
@@ -27,13 +32,13 @@ def average_text(eye, colors, val):
     for name, colored, get_ in _per_eye(eye, colors, val):
         acc, std, rms, loss = map(get_, ('acc_1d', 'std_1d', 'rms_1d', 'data_loss'))
         label = {'Left': ' ', 'Right': ''}[name] + colored(f'{name} eye')
-        lines.append(f'{label}:  {acc:.2f}{DEG}   {std:.2f}{DEG}   {rms:.2f}{DEG}  {loss:3.0f}%')
+        lines.append(f'{label}:  {_deg(acc)}   {_deg(std)}   {_deg(rms)}  {number(loss, "3.0f")}%')
     return '\n'.join(lines)
 
 
 def menu_text(eye, colors, val):
     """One line for in a menu."""
-    return 'val: ' + ', '.join(f'{colored(name)}: {get_("acc_1d"):.2f}{DEG} (loss {get_("data_loss"):.0f}%)'
+    return 'val: ' + ', '.join(f'{colored(name)}: {_deg(get_("acc_1d"))} (loss {number(get_("data_loss"), ".0f")}%)'
                                for name, colored, get_ in _per_eye(eye, colors, val))
 
 
@@ -45,8 +50,8 @@ def point_text(colors, quality):
             continue
         q = quality[eye]
         x, y = np.ravel(q.acc_2d)
-        offset = f'{q.acc_1d:.2f}{DEG}, ({x:.2f}{DEG},{y:.2f}{DEG})'
-        for column, text in zip(columns, (offset, f'{q.std_1d:.2f}{DEG}', f'{q.rms_1d:.2f}{DEG}', f'{q.data_loss:3.0f}%')):
+        offset = f'{_deg(q.acc_1d)}, ({_deg(x)},{_deg(y)})'
+        for column, text in zip(columns, (offset, _deg(q.std_1d), _deg(q.rms_1d), number(q.data_loss, '3.0f') + '%')):
             column.append((f'<color={hex_color(colors[k])}>', text))
     lines = []
     for label, column in zip(('Offset:', 'Precision SD:', 'Precision RMS:', 'Data loss:'), columns):

@@ -36,6 +36,9 @@ class MultiStepController(GazeController):
     reward_target_radius = .15      # as a fraction of the width of the screen
     reward_target_color = (255, 0, 0)
 
+    _stages = ('cal',)
+    _display_needs = 'set_points', 'set_active_point', 'hide_point', 'show_point'
+
     def __init__(self, tracker, display, resolution, reward_provider=None, **settings):
         self._steps, self._pos = [], {}
         super().__init__(tracker, display, resolution, reward_provider, **settings)

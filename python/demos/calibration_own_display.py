@@ -43,6 +43,6 @@ win = visual.Window(fullscr=True, units='pix', color='gray', multiSample=True, n
 tracker = Titta(settings)
 tracker.init()
 tracker.calibrate(win)
-tracker.collect_session_data().save('own_display', append_version=True)
+tracker.collect_session_data().save('./own_display', append_version=True)
 tracker.deinit()
 win.close()

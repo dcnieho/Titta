@@ -34,7 +34,7 @@ controller.log_actions = True
 controller.log_function = tracker.send_message
 
 tracker.calibrate_advanced((win, operator_win), controller=controller)
-tracker.collect_session_data().save('auto', append_version=True)
+tracker.collect_session_data().save('./auto', append_version=True)
 tracker.deinit()
 operator_win.close()
 win.close()

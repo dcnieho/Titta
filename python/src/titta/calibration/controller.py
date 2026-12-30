@@ -78,8 +78,8 @@ class Controller:
         position in the window of the participant to one in that of the operator, both in
         PsychoPy pixels. After a ``collect_point`` command, Titta itself shows the point
         from the next frame until the ``<stage>_collect_done`` or ``<stage>_collect_cancelled`` event.
-        If ``visible_with_point`` is False, what the controller draws for the participant is not
-        visible in these frames.
+        What the controller draws for the participant is not visible in these frames if
+        ``visible_with_point`` is False, or if the display that shows the point has ``covers_window``.
         """
 
     def receive_update(self, event):

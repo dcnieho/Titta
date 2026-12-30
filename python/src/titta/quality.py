@@ -153,6 +153,11 @@ def last_samples(data, count):
     return Struct({k: last_samples(data[k], count) if isinstance(data[k], Struct) else data[k][-count:] for k in data})
 
 
+def number(x, spec):
+    """Format a number. NaN and Inf are written as in MATLAB."""
+    return format(float(x), spec).replace('nan', 'NaN').replace('inf', 'Inf')
+
+
 def round_half_up(x):
     """Round as MATLAB does, halves away from zero."""
     return int(np.floor(abs(x) + 0.5)) * (1 if x >= 0 else -1)
@@ -213,14 +218,14 @@ def get_validation_quality_message(calibration, selected_cal=None):
     lines = [f'CALIBRATION {text}:', f'point\tacc ({deg})\taccX ({deg})\taccY ({deg})\tSTD ({deg})\tRMS ({deg})\tdata loss (%)']
 
     def row(name, *values, loss):
-        return '\t'.join([name, *(f'{x:.4f}' for x in values), f'{loss:.1f}'])
+        return '\t'.join([name, *(number(x, '.4f') for x in values), number(loss, '.1f')])
     acc = np.asarray(val.acc_2d, np.float64).reshape(2, -1)
     for e, eye in enumerate(val.quality[0]):
         lines.append(f'{eye} eye:')
         for k, (point, quality) in enumerate(zip(np.atleast_2d(val.point_pos), val.quality), 1):
             q = quality[eye]
             x, y = np.ravel(q.acc_2d)
-            lines.append(row(f'{k} @ ({point[1]:.0f},{point[2]:.0f})', q.acc_1d, x, y, q.std_1d, q.rms_1d, loss=q.data_loss))
+            lines.append(row(f"{k} @ ({number(point[1], '.0f')},{number(point[2], '.0f')})", q.acc_1d, x, y, q.std_1d, q.rms_1d, loss=q.data_loss))
         mean = [np.atleast_1d(val[name])[e] for name in ('acc_1d', 'std_1d', 'rms_1d', 'data_loss')]
         lines.append(row('   average   ', mean[0], *acc[:, e], *mean[1:3], loss=mean[3]))
     return '\n'.join(lines)

@@ -919,14 +919,15 @@ classdef MultiStepController < handle
 
 
         function log_to_cmd(obj,msg,varargin)
-            message = sprintf(['%s: ' msg],mfilename('class'),varargin{:});
+            name    = regexp(class(obj),'[^.]+$','match','once');
+            message = sprintf(['%s: ' msg],name,varargin{:});
             switch obj.logReceiver
                 case 0
                     fprintf('%s\n',message);
                 case 1
                     obj.EThndl.sendMessage(message);
                 otherwise
-                    error('logReceived %d unknown',obj.logReceiver);
+                    error('logReceiver %d unknown',obj.logReceiver);
             end
         end
 

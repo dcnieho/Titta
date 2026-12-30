@@ -151,7 +151,7 @@ class _Setup:
             if status is not None:
                 return status
             action, item = menu.key(events.keys) if events.keys else ('none', None)
-            pressed = [b.accelerator in events.keys for b in self._buttons]
+            pressed = [b.is_pressed(events.keys) for b in self._buttons]
         if action == 'chosen':
             menu.close()
             self._set_eye(EYES[item])

@@ -1,4 +1,5 @@
 """Mouse and keyboard of the operator."""
+import sys
 from typing import NamedTuple
 
 import numpy as np
@@ -53,7 +54,13 @@ class Input:
 
     @property
     def mouse(self):
-        return float(self._pos[0]), float(self._canvas.size[1] - self._pos[1])
+        # On a Mac with a Retina screen, pyglet counts in points of several pixels
+        size = self._canvas.size
+        scale = [a / b if b else 1 for a, b in zip(size, self._window_size())]
+        return float(self._pos[0] * scale[0]), float(size[1] - self._pos[1] * scale[1])
+
+    def _window_size(self):
+        return self._window.get_size() if sys.platform == 'darwin' else self._canvas.size
 
     def read(self):
         """Presses and releases since the previous call."""

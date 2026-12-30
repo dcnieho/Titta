@@ -27,7 +27,7 @@ OWN = {'data', 'messages', 'tobii_log', 'system_info', 'software_info', 'geometr
 # Lists in those parts that are cell arrays in MATLAB, also if all elements have the same fields
 CELLS = {'calibration', 'attempt', 'val', 'cal', 'point_status', 'eye_colors', 'fill_color', 'edge_color', 'text_color'}
 # Arrays in those parts that keep two dimensions, also if one of them is 1
-MATRICES = {'point_pos', 'acc_2d', 'rms_2d', 'std_2d', 'offs'}
+MATRICES = {'point_pos', 'point_ts', 'acc_2d', 'rms_2d', 'std_2d', 'offs'}
 # Coordinates for one point, which are columns in MATLAB
 COLUMNS = re.compile(r'/calibration/.*(/quality(/\d+)?/(left|right)/(acc|rms|std)_2d|/points(/\d+)?/position)')
 # Lists with an element for each point. In MATLAB these are struct arrays, and in the file there is no difference between
@@ -205,6 +205,8 @@ class _Writer:
         if v.dtype.kind == 'f' and v.dtype.itemsize not in (4, 8):
             v = v.astype(np.float64)
         kind = 'numeric'
+        # In MATLAB vectors are matrices too, and these become arrays of one dimension here. Remember that this one is not
+        is_matrix = v.ndim == 2 and (1 in v.shape or v.shape == (0, 0)) and parent.name.split('/')[1] not in OWN and key not in OWN
         if v.dtype == bool:
             v, kind = v.astype(np.uint8), 'logical'
         fits = shape is not None and np.prod(shape) == v.size
@@ -229,6 +231,8 @@ class _Writer:
             ds[...] = v
         _text_attr(ds, 'kind', [kind])
         _shape_attr(ds, shape)
+        if is_matrix:
+            ds.attrs.create('python_dimensions', np.uint64(2))
 
     def images(self, parent, key, v):
         frames = [] if v is None else list(v)
@@ -485,6 +489,8 @@ def _read(parent, key, base, paths=(), in_table=False):
     v = obj[()]
     if kind == 'logical':
         v = v.astype(bool)
+    if 'python_dimensions' in obj.attrs:
+        return v.reshape(shape), info
     if obj.ndim == 0:
         return (bool(v) if kind == 'logical' else float(v) if v.dtype == np.float64 else v), info
     if shape == (0, 0):

@@ -170,6 +170,70 @@ def gaze_pixels(gaze, resolution, eyes=None, method='samples', min_fraction=0):
     return both, left, right
 
 
+def get_gaze_duration_in_area(tracker, start_time, end_time, resolution, corners, only_last_episode=False, state=None):
+    """For how long a participant looked at an area of the screen, while recording gaze. For example to end a trial then.
+
+    ``start_time`` and ``end_time`` are in microseconds on the system clock, such as from :func:`titta.time.to_system_time`.
+    None for ``end_time`` is now. ``resolution`` is that of the screen, and ``corners`` are those of the area, as pairs (x, y)
+    in pixels from the top left. An episode ends when gaze leaves the area, when samples are missing for more than 2.5
+    sample intervals, or when other eyes were calibrated.
+
+    Returns the duration in seconds of all episodes together, or with ``only_last_episode`` that of the last one, whether gaze
+    is in the area now, and a state. Provide this state the next time, to continue where this call ended. Do so only
+    for the same area and start time::
+
+        state = None
+        while True:
+            duration, is_inside, state = get_gaze_duration_in_area(tracker, start, None, win.size, corners, True, state)
+            if is_inside and duration > .35:
+                break
+    """
+    if state is None:
+        state = Struct(cursor=int(start_time), last=0, inside=False, total=0, episode=0, max_gap=max(1, 2.5e6 / tracker.frequency))
+    else:
+        state = Struct(state)
+    if end_time is None:
+        from .time import now
+        end_time = now()
+    gaze = tracker.buffer.peek_time_range('gaze', state.cursor, int(end_time))
+    if gaze is not None and len(gaze.system_time_stamp):
+        times = gaze.system_time_stamp.tolist()
+        changes = get_eye_changes(tracker)
+        position = gaze_pixels(gaze, resolution, get_eyes_to_use(tracker, gaze.system_time_stamp))[0]
+        for t, inside in zip(times, in_polygon(position, corners).tolist()):
+            if t < state.cursor:
+                continue
+            if ((changes > state.last) & (changes <= t)).any():
+                state.inside, state.episode = False, 0
+            if inside:
+                # Only the time between samples that are both in the area counts
+                if state.inside and t - state.last <= state.max_gap:
+                    state.total += t - state.last
+                    state.episode += t - state.last
+                else:
+                    state.episode = 0
+            state.inside, state.last, state.cursor = inside, t, t + 1
+    # The last position still counts for 50 ms, as the newest samples take some time to arrive
+    is_inside = state.inside and int(end_time) - state.last <= max(50000, state.max_gap)
+    return (state.episode if only_last_episode else state.total) / 1e6, is_inside, state
+
+
+def in_polygon(points, corners):
+    """Which points (n by 2) are in a polygon or on its edge."""
+    points, corners = np.asarray(points, float).reshape(-1, 2), np.asarray(corners, float)
+    if corners.ndim != 2 or corners.shape[1] != 2 or len(corners) < 3:
+        raise ValueError('The corners should be three or more pairs (x, y).')
+    x, y = points.T
+    inside, on_edge = np.zeros(len(points), bool), np.zeros(len(points), bool)
+    for (x1, y1), (x2, y2) in zip(corners, np.roll(corners, -1, axis=0)):
+        side = (x - x1) * (y2 - y1) - (y - y1) * (x2 - x1)
+        on_edge |= (side == 0) & (np.minimum(x1, x2) <= x) & (x <= np.maximum(x1, x2)) & (np.minimum(y1, y2) <= y) & (y <= np.maximum(y1, y2))
+        # Count the edges to the right of each point
+        crosses = (y1 > y) != (y2 > y)
+        inside ^= crosses & ((side < 0) == (y2 > y1))
+    return (inside | on_edge) & np.isfinite(points).all(axis=1)
+
+
 def nanmean(x, axis):
     """Mean without NaNs. Without any values it is NaN, and there is no warning."""
     x = np.asarray(x, np.float64)

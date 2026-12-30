@@ -37,14 +37,14 @@ class RewardProvider:
     def stop(self):
         """Stop giving a reward."""
         if self.is_on:
-            self.is_on = False
             self._switch(False, 'stop')
+            self.is_on = False      # not if that failed, so that it is tried again the next time
 
     def tick(self):
         """Start or end a pulse if it is time to."""
-        if self.is_on and self.duty_cycle:
+        if self.is_on:
             elapsed = time.perf_counter() - self._start
-            on = math.floor(elapsed * 1000 / self.duty_cycle) % 2 == 0
+            on = not self.duty_cycle or math.floor(elapsed * 1000 / self.duty_cycle) % 2 == 0
             if on != self.is_dispensing:
                 self._switch(on, f'pulse {"on" if on else "off"} {elapsed:.3f}')
 
@@ -53,8 +53,8 @@ class RewardProvider:
         self.stop()
 
     def _switch(self, on, what):
-        self.is_dispensing = on
         self.dispense(on)
+        self.is_dispensing = on
         if self.verbose:
             print(f'{type(self).__name__}: {what}')
 

@@ -36,6 +36,7 @@ class Session(Struct):
     def save(self, filename, append_version=False, compression=1):
         """Save to an HDF5 file, that also MATLAB can read. Returns the name of the file.
 
+        ``filename`` includes the folder, such as ``'recordings/subj1'``, or ``'./subj1'`` for the current one.
         ``append_version`` numbers the file if there is one already, otherwise
         that one is replaced. ``compression`` is 0 (none) to 9.
 

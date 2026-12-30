@@ -37,6 +37,7 @@ function setOptions(obj,settings)
 
     % calibration point setup
     assert(isempty(settings.cal.pointPosTrackerSpace       ) || isequal(size(settings.cal.pointPosTrackerSpace       ),size(settings.cal.pointPos))       ,'settings.cal.pointPosTrackerSpace should either be empty or the same size as settings.cal.pointPos')
+    assert(isempty(settings.val.pointPosTrackerSpace       ) || isequal(size(settings.val.pointPosTrackerSpace       ),size(settings.val.pointPos))       ,'settings.val.pointPosTrackerSpace should either be empty or the same size as settings.val.pointPos')
     if ~isempty(settings.cal.pointPosTrackerSpace)
         assert(~isequal(settings.cal.pointPosTrackerSpace,settings.cal.pointPos),'if settings.cal.pointPosTrackerSpace is set, it should not contain the same values as settings.cal.pointPos')
         assert(~isempty(settings.val.pointPosTrackerSpace),'If the position of calibration points is specified using settings.cal.pointPosTrackerSpace, the position of validation points in tracker space should also be specified using settings.val.pointPosTrackerSpace')
@@ -50,17 +51,32 @@ function setOptions(obj,settings)
     if obj.isInitialized
         % setting frequency and tracking mode on the Titta object has
         % them changed on the eye tracker
-        if settings.freq ~= obj.settings.freq
-            obj.frequency = settings.freq;
-        end
-        if ~strcmp(settings.trackingMode,obj.settings.trackingMode)
-            obj.trackingMode = settings.trackingMode;
-        end
-        if settings.includeEyeOpennessInGaze~=obj.settings.includeEyeOpennessInGaze
-            obj.configureEyeOpenness(settings.includeEyeOpennessInGaze);
+        old = obj.settings;
+        try
+            configureTracker(obj,settings);
+        catch ME
+            % one of these was refused, undo those that were accepted
+            try
+                configureTracker(obj,old);
+            catch ME2
+                warning('Titta:setOptions:notRestored','Could not restore the previous configuration of the eye tracker: %s',ME2.message);
+            end
+            rethrow(ME);
         end
     end
     obj.settings = settings;
+end
+
+function configureTracker(obj,settings)
+    if settings.freq ~= obj.settings.freq
+        obj.frequency = settings.freq;
+    end
+    if ~strcmp(settings.trackingMode,obj.settings.trackingMode)
+        obj.trackingMode = settings.trackingMode;
+    end
+    if settings.includeEyeOpennessInGaze~=obj.settings.includeEyeOpennessInGaze
+        obj.configureEyeOpenness(settings.includeEyeOpennessInGaze);
+    end
 end
 
 function settings = normalizeColors(settings)

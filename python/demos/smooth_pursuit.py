@@ -57,7 +57,7 @@ end = tracker.send_message('STIM OFF', win.flip())      # send_message returns t
 
 session = tracker.collect_session_data()    # this also stops the recording
 session.expt = {'resolution': win.size, 'stim': {'t': time, 'x': x, 'y': y}}
-session.save('smooth_pursuit', append_version=True)
+session.save('./smooth_pursuit', append_version=True)
 tracker.deinit()
 win.close()
 

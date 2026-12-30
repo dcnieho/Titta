@@ -4,6 +4,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+from ..checked import Checked
 from ..eyes import eye_mask, gaze_pixels
 from ..struct import Struct, get
 from .controller import Controller
@@ -23,7 +24,7 @@ class GazeFrame(NamedTuple):
     order: Any = None           # order in which to validate points, starting at 0
 
 
-class GazeController(Controller):
+class GazeController(Checked, Controller):
     """Base class of the controllers of Titta, which react to where the participant looks.
 
     ``display`` shows the points, and should also be ``settings.advcal.draw_function``.
@@ -34,6 +35,9 @@ class GazeController(Controller):
     A class that is based on this one provides ``_decide``, which returns commands, and
     ``_handle``, which receives events.
     """
+
+    _display_needs = ()         # attributes that this uses of the display
+    _stages = 'cal', 'val'      # in which this controller does something
 
     visible_with_point = False  # Titta shows the points instead, once asked to
     gaze_fetch_dur = 100        # use gaze of this last period
@@ -47,9 +51,13 @@ class GazeController(Controller):
     log_function = staticmethod(print)      # receives the text. Use tracker.send_message to store it with the recording
 
     def __init__(self, tracker, display, resolution, reward_provider=None, **settings):
+        missing = [k for k in self._display_needs if not hasattr(display, k)]
+        if missing or isinstance(display, type):
+            raise TypeError(f'{display!r} cannot be the display of a {type(self).__name__}. ' + (
+                f"It has no {', '.join(missing)}. " if missing else 'Provide an object, not a class. ') + 'See its documentation.')
         self.tracker = tracker
         self.display = display
-        self.resolution = np.array(resolution, float)
+        self.resolution = resolution
         self.reward_provider = reward_provider
         for name, value in settings.items():
             if name.startswith('_') or not hasattr(type(self), name) or callable(getattr(type(self), name)) and name != 'log_function':
@@ -57,6 +65,18 @@ class GazeController(Controller):
             setattr(self, name, value)
         self._paces = {}        # those of the settings, which are restored when the controller is switched off
         self._reset()
+
+    @property
+    def resolution(self):
+        """Width and height of the participant's screen in pixels."""
+        return self._resolution
+
+    @resolution.setter
+    def resolution(self, resolution):
+        resolution = np.array(resolution, float)
+        if resolution.shape != (2,):
+            raise ValueError('The resolution must be a width and a height.')
+        self._resolution = resolution
 
     def _reset(self):
         """Forget the state, but not the points."""
@@ -103,7 +123,26 @@ class GazeController(Controller):
 
     def receive_update(self, event):
         self._log('event', f'received event: {event.type}')
+        text = self._describe_event(event) if event.type.split('_')[0] in self._stages else None
+        if text and not event.type.endswith('enter'):
+            self._log('event', text)
         self._handle(event)
+        if text and event.type.endswith('enter'):
+            self._log('event', text)
+
+    def _describe_event(self, event):
+        stage, what = event.type.split('_', 1)
+        name = _NAMES[stage]
+        if what == 'enter':
+            return f'{name} mode entered'
+        if what == 'cleared':
+            return 'calibration clear result received'
+        if what in ('collect_done', 'discard'):
+            is_ok = stage == 'val' or event.result.status == 0
+            return f"{name} point {'collect' if what == 'collect_done' else what}: {'success' if is_ok else 'failed'}"
+        if what == 'compute_and_apply':
+            return f"calibration compute and apply result received: {'success' if succeeded(event.result) else 'failed'}"
+        return None
 
     def shutdown(self):
         """Stop the reward, and restore the settings."""

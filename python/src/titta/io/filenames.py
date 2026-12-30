@@ -11,7 +11,13 @@ def get_filename(filename, append_version=False, ext='h5', ignore_suffix=False, 
     ``_2`` and so on, one more than the highest number that is present. With
     ``ignore_suffix``, files such as ``subj1_gaze.tsv`` count as a version of
     ``subj1``. An extension other than ``ext`` stays part of the name.
+
+    The file name needs a folder, so that it is clear where the file goes. Use for
+    example ``'./subj1'`` for the current folder.
     """
+    if not os.path.dirname(os.fspath(filename)):
+        raise ValueError(f"Provide the folder too, for example 'recordings/{filename}', or './{filename}' for the current "
+                         'folder (as text, as a Path leaves out the dot).')
     path = Path(filename)
     name = path.name
     if not name:

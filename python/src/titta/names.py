@@ -3,6 +3,7 @@
 Python and the files use the same snake_case names. The files also store the
 MATLAB names, so that MATLAB gets back the names that it uses.
 """
+import functools
 import keyword
 import re
 
@@ -17,6 +18,7 @@ _EXCEPTIONS = {
 }
 
 
+@functools.lru_cache(4096)      # as this is used for each field of each sample that is read
 def file_name(name):
     """The name in Python and in the file for a MATLAB name, as in ``tittaH5Names.m``."""
     name = re.sub(r'(\d+)D(?![a-z])', r'_\1d', name)

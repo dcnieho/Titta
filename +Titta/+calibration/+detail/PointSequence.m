@@ -40,7 +40,7 @@ classdef PointSequence < handle
         % record, one row per time a point was shown. A point that is shown
         % again after failing has more than one
         pointPos        = [];       % [ID x_pix y_pix x_tracker y_tracker]
-        pointTs         = [];       % [ID on off], flip times
+        pointTs         = [];       % [ID on off], flip times (Psychtoolbox time)
         pointStatus     = {};       % calibration: result of last collection
         gazeData        = [];       % validation: gaze data
     end

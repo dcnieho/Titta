@@ -1,4 +1,7 @@
-function [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalAttempt)
+function [out,tick,lastFlip] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalAttempt)
+    % LASTFLIP is Psychtoolbox time. The times in OUT are on the clock of the
+    % eye tracker data, in seconds.
+    %
     % status output (in out.status):
     %  1: finished succesfully (you should out.result.status though
     %     to verify that the eye tracker agrees that the
@@ -60,6 +63,7 @@ function [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalA
     end
     nPoint = size(points,1);
     if nPoint==0
+        lastFlip = [];
         return;
     end
     if qShowEyeImage && ~obj.settings.cal.doRecordEyeImages
@@ -264,6 +268,14 @@ function [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalA
     obj.sendMessage(sprintf('POINT OFF %d',point.id),flipT);
     seq.finish(flipT);
     out = seq.addTo(out);
+    lastFlip = flipT;
+    % Until here, Psychtoolbox time was needed to schedule flips. Convert all
+    % at once, so that all use the same offset between the clocks
+    shown    = out.pointTs(:,2:3);
+    times    = double(Titta.getTimeAsSystemTime([out.flips(:); shown(:)]))/1e6;
+    nFlip    = numel(out.flips);
+    out.flips(:)        = times(1:nFlip);
+    out.pointTs(:,2:3)  = reshape(times(nFlip+1:end),[],2);
 
     if qShowEyeImage && ~obj.settings.cal.doRecordEyeImages
         obj.buffer.stop('eyeImage');

@@ -1,6 +1,7 @@
 """The advanced calibration procedure of :meth:`titta.Titta.calibrate_advanced`."""
 import contextlib
 import time as _time
+import warnings
 
 import numpy as np
 
@@ -61,8 +62,11 @@ def _shut_down(controller):
     try:
         yield
     finally:
-        if controller is not None:
-            controller.shutdown()
+        if hasattr(controller, 'shutdown'):
+            try:
+                controller.shutdown()
+            except Exception as e:      # do not lose the calibration, or hide another error
+                warnings.warn(f'The controller could not be shut down: {type(e).__name__}: {e}', stacklevel=2)
 
 
 class _Procedure:
@@ -168,7 +172,9 @@ class _Procedure:
             ready = False
             if state.active is not None:
                 p, points = state.active.point, state.points[state.stage]
-                if self._use_controller and not getattr(self.controller, 'visible_with_point', True):
+                draw = ui.display.draw_function
+                if getattr(draw, 'covers_window', False) or draw is not None and self._use_controller and not getattr(
+                        self.controller, 'visible_with_point', True):
                     ui.participant.fill(ui.display.bg_color)
                 point = Point(p, tuple(points.pos[p - 1].tolist()), tuple(points.pix[p - 1].tolist()), None)
                 ready = ui.draw_point('new' if state.active.is_new else 'draw', point, self._tick, state.stage)

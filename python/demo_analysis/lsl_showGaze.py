@@ -1,7 +1,8 @@
 """Show the gaze of all participants of the networked experiment in demos/lsl, as recorded at one of the computers.
 
 Put that recording in data/recordings, like others. The times of gaze from the other computers were already converted to
-the clock of this computer during the experiment.
+the clock of this computer during the experiment. Recordings of the demo for MATLAB can be read too, if they were saved with
+Titta.saveDataToHDF5.
 """
 import matplotlib.pyplot as plt
 import numpy as np
@@ -29,10 +30,21 @@ def make_frames(image, scale, trial, paths):
         yield frame
 
 
+def remote_gaze(session):
+    """Name, gaze and calibrated eyes for each of the other computers."""
+    if 'remote' in session:
+        return [(r.host, r.gaze, r.calibrated_eyes) for r in session.remote]
+    # MATLAB has a cell array with the names in the first column, and the gaze in the second
+    cells = session.remote_gaze or []
+    n = len(cells) // 2
+    eyes = np.reshape(session.remote_calibrated_eyes, (n, 2)) if 'remote_calibrated_eyes' in session and n else np.ones((n, 2), bool)
+    return [(name, gaze, tuple(e) if any(e) else (True, True)) for name, gaze, e in zip(cells[:n], cells[n:], eyes.tolist())]
+
+
 folder = analysis_folder()
 for file in find_recordings(folder):
     session = load_session(file)
-    if 'remote' not in session:
+    if 'remote' not in session and 'remote_gaze' not in session:
         print(f'{file.name} is not a recording of the networked experiment')
         continue
     for trial in find_trials(session, file.stem):
@@ -40,8 +52,8 @@ for file in find_recordings(folder):
         # Time from stimulus onset in ms, and position on the screen
         gaze = session.data.gaze
         sources = {'this computer': (gaze, gaze.system_time_stamp, session)}
-        for remote in session.remote:
-            sources[remote.host] = remote.gaze, remote.gaze.local_system_time_stamp, remote.calibrated_eyes
+        for name, remote, eyes in remote_gaze(session):
+            sources[name] = remote, remote.local_system_time_stamp, eyes
         paths = {}
         for name, (gaze, times, eyes) in sources.items():
             during = (times >= trial.start) & (times < trial.end)

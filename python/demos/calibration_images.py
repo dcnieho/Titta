@@ -20,6 +20,6 @@ display.load(win)       # optional, so that the first point does not need to wai
 tracker = Titta(settings)
 tracker.init()
 tracker.calibrate(win)
-tracker.collect_session_data().save('images', append_version=True)
+tracker.collect_session_data().save('./images', append_version=True)
 tracker.deinit()
 win.close()

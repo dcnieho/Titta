@@ -280,6 +280,9 @@ class TalkToProLab:
 
         The area is not active before the first one. The other arguments are as for :meth:`attach_aoi_to_image`.
         """
+        for k in key_frames:
+            if get(k, 'is_active') is None:
+                raise ValueError("Each key frame needs 'is_active', which tells whether the area is there from then on.")
         key_frames = [(bool(get(k, 'is_active')), _media_time(get(k, 'time')), get(k, 'vertices')) for k in key_frames]
         times = [k[1] for k in key_frames]
         if not times or times[0] < 0 or any(b <= a for a, b in zip(times, times[1:])):
@@ -292,6 +295,7 @@ class TalkToProLab:
 
     def _attach_aoi(self, media_name, kind, name, color, key_frames, tags):
         tags = [dict(tags)] if isinstance(tags, dict) else [dict(t) for t in tags or ()]
+        tags = [{k: v for k, v in t.items() if k != 'group_name' or v} for t in tags]       # without a group
         aoi = {'name': name, 'color': _hex(color), 'key_frames': key_frames, 'tags': tags}
         media = self._find_media(media_name, True)
         if kind not in media.mime_type:
@@ -497,7 +501,7 @@ def media_position(stimulus):
 
 
 def _media_time(time):
-    if isinstance(time, bool) or not isinstance(time, numbers.Integral):
+    if isinstance(time, bool) or not isinstance(time, numbers.Real) or time % 1:     # also not NaN or infinity
         raise TypeError(f'The time of a key frame should be a whole number of microseconds, not {time!r}.')
     return int(time)
 

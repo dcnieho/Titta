@@ -75,7 +75,7 @@ class Sender(_Connection):
 
     def get_eye_tracker(self):
         """Properties of the eye tracker."""
-        return Struct(self._get().get_eye_tracker())
+        return sdk.properties(self._get().get_eye_tracker())
 
     def get_stream_source_id(self, stream):
         """The ID with which a :class:`Receiver` can connect to this stream."""
@@ -112,7 +112,14 @@ class Sender(_Connection):
 
 def get_streams(stream=None, timeout=None):
     """Streams of Titta on the network. ``timeout`` is in seconds."""
-    return [Struct(s) for s in module().Receiver.get_streams(stream, timeout)]
+    return [_stream_info(s) for s in module().Receiver.get_streams(stream, timeout)]
+
+
+def _stream_info(info):
+    out = Struct(info)
+    name = out.channel_format.name
+    out.channel_format = {'float32': 'float', 'double64': 'double'}.get(name, name)
+    return out
 
 
 class Receiver(_Connection):
@@ -138,7 +145,7 @@ class Receiver(_Connection):
 
     def get_info(self):
         """Information about the stream, as :func:`get_streams` returns."""
-        return Struct(self._get().get_info())
+        return _stream_info(self._get().get_info())
 
     def start(self):
         """Start receiving."""
@@ -153,15 +160,15 @@ class Receiver(_Connection):
 
     def consume_n(self, n=None, side=None):
         """Take ``n`` samples (default all) from the ``'start'`` (default) or ``'end'`` of the buffer."""
-        return self._convert(self._get().consume_N(n, side))
+        return self._convert(self._get().consume_N(sdk.sample_count(n), side))
 
     def consume_time_range(self, start=None, end=None, time_is_local_time=None):
         """Take the samples from ``start`` up to and including ``end``."""
         return self._convert(self._get().consume_time_range(*sdk._range(start, end), time_is_local_time))
 
     def peek_n(self, n=None, side=None):
-        """Get ``n`` samples (default 1) from the ``'start'`` or ``'end'`` (default) of the buffer."""
-        return self._convert(self._get().peek_N(n, side))
+        """Get ``n`` samples (default 1) from the ``'start'`` or ``'end'`` (default) of the buffer. For all, use ``math.inf``."""
+        return self._convert(self._get().peek_N(sdk.sample_count(n), side))
 
     def peek_time_range(self, start=None, end=None, time_is_local_time=None):
         """Get the samples from ``start`` up to and including ``end``."""

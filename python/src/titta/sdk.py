@@ -6,6 +6,7 @@ older ones. Both can be used at the same time.
 import importlib
 import numbers
 import re
+import sys
 import threading
 import warnings
 
@@ -382,15 +383,15 @@ class EyeTracker:
 
     def consume_n(self, stream, n=None, side=None):
         """Take ``n`` samples (default all) from the ``'start'`` (default) or ``'end'`` of the buffer."""
-        return convert(stream, self._get().consume_N(stream, n, side))
+        return convert(stream, self._get().consume_N(stream, sample_count(n), side))
 
     def consume_time_range(self, stream, start=None, end=None):
         """Take the samples from ``start`` up to and including ``end``, in microseconds on the system clock."""
         return convert(stream, self._get().consume_time_range(stream, *_range(start, end)))
 
     def peek_n(self, stream, n=None, side=None):
-        """Get ``n`` samples (default 1) from the ``'start'`` or ``'end'`` (default) of the buffer."""
-        return convert(stream, self._get().peek_N(stream, n, side))
+        """Get ``n`` samples (default 1) from the ``'start'`` or ``'end'`` (default) of the buffer. For all, use ``math.inf``."""
+        return convert(stream, self._get().peek_N(stream, sample_count(n), side))
 
     def peek_time_range(self, stream, start=None, end=None):
         """Get the samples from ``start`` up to and including ``end``, in microseconds on the system clock."""
@@ -423,16 +424,33 @@ def _camel(name):
     return ''.join(part[:1].upper() + part[1:] for part in name.split('_'))
 
 
+def sample_count(n):
+    """Check a number of samples. Infinity means all of them."""
+    if n is None:
+        return None
+    if isinstance(n, numbers.Real) and n == np.inf:
+        return sys.maxsize
+    if isinstance(n, bool) or not isinstance(n, numbers.Real) or n != n or n < 0 or n != int(n):
+        raise ValueError('The number of samples must be a whole number of at least 0, or infinity.')
+    return int(n)
+
+
 def _constant(prefix, value):
     return f'TOBII_RESEARCH_{prefix}_{value.name.upper()}'
 
 
-def _info(info, version):
+def properties(info):
+    """Properties of an eye tracker, from those of the native package."""
     out = Struct(info)
     out.frequency = float(out.frequency)
     out.capabilities = [_camel(c.name) for c in out.capabilities]
     out.supported_frequencies = np.array(out.supported_frequencies, np.float64)
     out.supported_modes = list(out.supported_modes)
+    return out
+
+
+def _info(info, version):
+    out = properties(info)
     out.sdk_version = module(version).get_SDK_version()
     out.sdk_major_version = version
     out.available_sdks = [version]

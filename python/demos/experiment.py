@@ -99,9 +99,9 @@ tracker.stop_record_all()
 # Take the data out of the buffers, and add what you want to know about the experiment
 session = tracker.collect_session_data()
 session.expt = {'resolution': win.size, 'stim': stimuli}
-session.save('experiment', append_version=True)
+session.save('./experiment', append_version=True)
 # To save gaze and messages as text files:
-# session.save_tsv('experiment', append_version=True)
+# session.save_tsv('./experiment', append_version=True)
 
 tracker.deinit()
 win.close()

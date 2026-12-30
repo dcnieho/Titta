@@ -25,7 +25,7 @@ win.flip()                                                  t = win.flip()
 tracker.send_message('onset_im1.jpeg')                      tracker.send_message('STIM ON: im1.jpeg', t)
 tracker.stop_recording(gaze=True)                           tracker.buffer.stop('gaze')
 tracker.save_data()                                         session = tracker.collect_session_data()
-                                                            session.save('subj1', append_version=True)
+                                                            session.save('./subj1', append_version=True)
                                                             tracker.deinit()
 ```
 
@@ -40,7 +40,7 @@ tracker.save_data()                                         session = tracker.co
 | `tracker.start_recording(gaze=True, eye_image=True)` | `tracker.buffer.start('gaze')` and `tracker.buffer.start('eye_image')` |
 | `start_recording(..., block_until_data_available=True)` | `tracker.wait_for('gaze')` after starting |
 | `tracker.stop_recording(gaze=True)` | `tracker.buffer.stop('gaze')` |
-| `tracker.save_data('subj1')` | `tracker.collect_session_data().save('subj1', append_version=True)`. Without `append_version`, an existing file is replaced |
+| `tracker.save_data('subj1')` | `tracker.collect_session_data().save('./subj1', append_version=True)`. The file name must contain a folder. Without `append_version`, an existing file is replaced |
 | `tracker.calibration_history()` | `tracker.calibrate_history` for all details, or `titta.get_validation_summary(tracker.calibrate_history)` for a table |
 | `tracker.system_info()` | `tracker.system_info` |
 | `tracker.get_sample_rate()`, `tracker.set_sample_rate(600)` | `tracker.frequency`, `tracker.frequency = 600` |

@@ -51,7 +51,7 @@ for file, image in zip(FILES, images):
 
 session = tracker.collect_session_data()    # this also stops the recording
 session.expt = {'resolution': win.size, 'stim': [stimulus_info(image) for image in images]}     # for the analysis
-session.save('minimal', append_version=True)
+session.save('./minimal', append_version=True)
 
 tracker.deinit()
 win.close()

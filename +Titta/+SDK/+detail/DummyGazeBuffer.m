@@ -72,6 +72,9 @@ classdef DummyGazeBuffer < handle
                 try
                     KbQueueStart(obj.device);
                     [x,y,b] = GetMouse();
+                    if IsWin && numel(b)>2
+                        b = b([1 3 2]);     % left, middle, right there. The queue has left, right, middle
+                    end
                     obj.mouse = [x y];
                     obj.buttons = false(1,3);
                     obj.buttons(1:min(3,numel(b))) = b(1:min(3,numel(b)));

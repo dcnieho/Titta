@@ -102,12 +102,12 @@ for p=1:nfiles
     for r=1:size(fixAOI,1)
         fnr = originalIDs(fixAOI{r,2});
         fixAOI{r,2} = fnr;
-        fixAOI(r,[1 3:9]) = {what{1},dat.fix.startT(fnr)/1000,dat.fix.dur(fnr)/1000,dat.fix.xpos(fnr),dat.fix.ypos(fnr),dat.fix.RMSxy(fnr),dat.fix.BCEA(fnr),dat.fix.fracinterped(fnr)*100};
+        fixAOI(r,[1 3:9]) = {what{1},dat.fix.startT(fnr),dat.fix.dur(fnr),dat.fix.xpos(fnr),dat.fix.ypos(fnr),dat.fix.RMSxy(fnr),dat.fix.BCEA(fnr),dat.fix.fracinterped(fnr)*100};
     end
     
     % open file, write data
     fid = fopen(fullfile(dirs.AOIfix,[files(p).fname '.tsv']),'wt');
-    fprintf(fid,'stimulus name\tfixNr\tstartT\tduration\tX (pix)\tY (pix)\tRMS\tBCEA\tdata loss (%%)\tAOI nr\tAOI name\n');
+    fprintf(fid,'stimulus name\tfixNr\tstartT (ms)\tduration (ms)\tX (pix)\tY (pix)\tRMS\tBCEA\tdata loss (%%)\tAOI nr\tAOI name\n');
     schrijfdata = fixAOI.';
     if ~isempty(schrijfdata)
         fprintf(fid,'%s\t%d\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.1f\t%d\t%s\n',schrijfdata{:});

@@ -131,7 +131,7 @@ def gaze_video(trial, image, scale=1, fps=60, speed=1, timecode=True, separate_e
     def to_image(xy):
         return (np.asarray(xy, float) - trial.rect[:2]) * scale
 
-    s = trial.samples
+    s = trial.samples if include_baseline else trial.samples[trial.samples.time >= 0]
     time = s.time.to_numpy()
     if separate_eyes:
         paths = [(s[['left_x', 'left_y']], (255, 40, 40)), (s[['right_x', 'right_y']], (40, 120, 255))]

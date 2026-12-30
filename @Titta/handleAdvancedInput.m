@@ -110,7 +110,7 @@ function ui = handleKey(obj,wpnt,ui,state,keys,shiftIsDown)
     is      = @(name) any(strcmpi(keys,name));
     acc     = obj.settings.UI.button.advcal;
     isAcc   = @(but) any(strcmpi(keys,acc.(but).accelerator));
-    digit   = keys(ismember(keys,'123456789'));    % key 1 is '1!', for instance, so check if it contains 1 instead of strcmp
+    digit   = regexp(keys,'^(?:kp_)?([1-9])','tokens','once','ignorecase');     % key 1 is '1!', for instance. Not the function keys
     ui.qUpdate = true;
 
     % these key combinations should always be available, and override
@@ -145,7 +145,7 @@ function ui = handleKey(obj,wpnt,ui,state,keys,shiftIsDown)
         end
     elseif ~isempty(digit)
         % calibration/validation point
-        point = str2double(digit(1));
+        point = str2double(digit{1});
         if point<=size(ui.selRects,2)
             pressPoint(state,point,shiftIsDown);
         end

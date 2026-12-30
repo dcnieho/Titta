@@ -13,10 +13,8 @@ end
 for k = 1:numel(versions)
     fnc = Titta.detail.getMexFunction('SDK',versions(k));
     found = Titta.SDK.detail.trackerInfo(fnc('findAllEyeTrackers'),fnc,versions(k));
-    if k==1
-        trackers = found;
-    else
-        trackers = Titta.SDK.detail.mergeTrackers(trackers,found);
-    end
+    if k==1, trackers = found(1:0); end
+    % also for one SDK, which may list an eye tracker once per network interface
+    trackers = Titta.SDK.detail.mergeTrackers(trackers,found);
 end
 end

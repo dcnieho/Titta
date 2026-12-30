@@ -374,7 +374,7 @@ classdef NonHumanPrimateController < handle
 
             % event communicated to the controller:
             if bitget(obj.logTypes,2)
-                obj.log_to_cmd('received update of type: %s',type);
+                obj.log_to_cmd('received event: %s',type);
             end
             switch type
                 case {'cal_activate','val_activate'}
@@ -712,6 +712,8 @@ classdef NonHumanPrimateController < handle
             obj.valPointsState      = [];
 
             obj.awaitingPointResult = 0;
+            obj.lastUpdate          = {};
+            obj.trackerFrequency    = [];
 
             obj.drawState           = 1;
             obj.backupPaceDuration  = struct('cal',[],'val',[]);
@@ -1213,14 +1215,15 @@ classdef NonHumanPrimateController < handle
         end
 
         function log_to_cmd(obj,msg,varargin)
-            message = sprintf(['%s: ' msg],mfilename('class'),varargin{:});
+            name    = regexp(class(obj),'[^.]+$','match','once');
+            message = sprintf(['%s: ' msg],name,varargin{:});
             switch obj.logReceiver
                 case 0
                     fprintf('%s\n',message);
                 case 1
                     obj.EThndl.sendMessage(message);
                 otherwise
-                    error('logReceived %d unknown',obj.logReceiver);
+                    error('logReceiver %d unknown',obj.logReceiver);
             end
         end
     end

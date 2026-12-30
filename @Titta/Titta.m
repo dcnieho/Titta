@@ -369,7 +369,7 @@ classdef Titta < handle
         % Calibration interfaces
         [status,qCalReset] = showHeadPositioning(obj,wpnt,out)
         out = doCalAndVal(obj,wpnt,kCal,out)
-        [out,tick] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalAttempt)
+        [out,tick,lastFlip] = doCalPointDisplay(obj,wpnt,qCal,tick,lastFlip,qIsFirstCalAttempt)
         [out,tick,flipT] = computeCalibration(obj,wpnt,out,drawFrame,eyeIms,tick,flipT)
         [cal,selection,qCalLost] = showCalValResult(obj,wpnt,cal,selection)
         out = doAdvancedCalib(obj,wpnt,out,currentSelection,controller)

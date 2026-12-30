@@ -25,7 +25,8 @@ class TrialMessages:
 
 #: The messages of the Titta demos, and those of the demos of version 2 of Titta for Python
 KNOWN_MESSAGES = (TrialMessages(r'STIM ON:\s*(.+?)(?:\s+\[[-+.\d\s]+\])?', r'STIM OFF:\s*(.+)', 'FIX ON'),
-                  TrialMessages('onset_(.+)', 'offset_(.+)', 'fix on'))
+                  # The LSL demo for MATLAB adds the search time to the last one
+                  TrialMessages('onset_(.+)', r'offset_(.+?)(?:_\d+\.\d{3})?', 'fix on'))
 
 
 @dataclass
@@ -113,7 +114,7 @@ def find_trials(session, subject='', messages=None):
         'frequency': get_frequency(session), 'resolution': resolution,
         'screen_size': None if area is None else (float(area.width), float(area.height))}
     stimuli = get(expt, 'stim', [])
-    stimuli = {info.f_info.name: info for info in ([stimuli] if isinstance(stimuli, Struct) else stimuli)}
+    stimuli = [stimuli] if isinstance(stimuli, Struct) else stimuli
     gaze = get(get(session, 'data', Struct()), 'gaze')
     changes = get_eye_changes(session)
 
@@ -122,11 +123,14 @@ def find_trials(session, subject='', messages=None):
         begin, onset, offset = (log[k][0] for k in (first, start, end))
         if offset <= onset:
             raise ValueError(f'Trial {run} ({name}) ends at or before its start.')
+        info = [s for s in stimuli if s.f_info.name == name]
+        if len(info) > 1:
+            raise ValueError(f'Expected one stimulus called {name} in session.expt.stim, but there are {len(info)}.')
         edges = [onset, *changes[(changes > onset) & (changes < offset)].tolist(), offset]
         eyes = get_eyes_to_use(session, edges[:-1]).tolist()
         trials.append(Trial(
             subject, run, name, onset, offset, begin if first < start else None, log[first:end + 1],
-            stimulus=stimuli.get(name), eye_periods=list(zip(edges, edges[1:], map(tuple, eyes))),
+            stimulus=info[0] if info else None, eye_periods=list(zip(edges, edges[1:], map(tuple, eyes))),
             samples=None if gaze is None else _samples(session, gaze, begin, onset, offset, resolution), **common))
     return trials
 

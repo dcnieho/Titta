@@ -86,7 +86,7 @@ for image, operator_image, stimulus in zip(images, operator_images, stimuli):
 
 session = tracker.collect_session_data()    # this also stops the recording
 session.expt = {'resolution': win.size, 'stim': stimuli}
-session.save('two_screens', append_version=True)
+session.save('./two_screens', append_version=True)
 
 tracker.deinit()
 operator_win.close()
