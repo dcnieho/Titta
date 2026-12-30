@@ -403,7 +403,8 @@ class _Mouse:
         self._pos = _mouse_position()
         self._buttons = _mouse_buttons()
         self._event = None
-        PsychHID('KbQueueCreate', self._device, None, 2, QUEUE_SIZE)
+        # Psychtoolbox refuses to record positions on macOS, see ``events``
+        PsychHID('KbQueueCreate', self._device, None, 0 if sys.platform == 'darwin' else 2, QUEUE_SIZE)
         try:
             PsychHID('KbQueueStart', self._device)
             self._offset = now() - GetSecs() * 1e6 if os.name != 'nt' else 0

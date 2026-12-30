@@ -2,6 +2,8 @@ classdef DummyGazeBuffer < handle
     % PTB collects mouse events even while MATLAB is blocked in Screen('Flip').
     % Resample the history only on reads, clears and stop. No MATLAB timer
     % or PTB calls from a background MATLAB thread are needed.
+    % On macOS, PTB cannot collect mouse positions. The mouse is only read on
+    % each of these calls there, for all samples since the previous call.
     properties (Access=private)
         % Mouse columns: system us, left x/y/valid, right x/y/valid, 0.
         % Replay columns: system us, original column, five zeros, source ID.
@@ -48,15 +50,6 @@ classdef DummyGazeBuffer < handle
                 obj.sources = obj.sources(used);
             end
             if isempty(replay)
-                devices = GetMouseIndices();
-                assert(~isempty(devices),'No Psychtoolbox mouse device found.')
-                % A device has only one queue. KbQueueCreate would silently
-                % delete the experiment's queue and its unread events.
-                assert(~hasQueue(devices(1)),'Titta:mouseQueueInUse',...
-                    ['Cannot use the mouse as dummy gaze: there already is a Psychtoolbox event queue for this mouse, '...
-                    'created by your code or by another dummy mode instance. Either release it first '...
-                    '(KbQueueRelease(%d), or stop gaze recording in the other instance), or set buffer.replayGaze '...
-                    'to use recorded gaze instead of the mouse.'],devices(1))
                 screens = Screen('Screens');
                 obj.screens = zeros(numel(screens),4);
                 for k=1:numel(screens)
@@ -66,21 +59,10 @@ classdef DummyGazeBuffer < handle
                 rects = obj.screens;
                 [~,order] = sort((rects(:,3)-rects(:,1)).*(rects(:,4)-rects(:,2)));
                 obj.screens = rects(order,:);
-                % Request absolute cursor coordinates and button transitions.
-                KbQueueCreate(devices(1),[],2,100000);
-                obj.device = devices(1);
-                try
-                    KbQueueStart(obj.device);
-                    [x,y,b] = GetMouse();
-                    if IsWin && numel(b)>2
-                        b = b([1 3 2]);     % left, middle, right there. The queue has left, right, middle
-                    end
-                    obj.mouse = [x y];
-                    obj.buttons = false(1,3);
-                    obj.buttons(1:min(3,numel(b))) = b(1:min(3,numel(b)));
-                catch ME
-                    obj.releaseQueue();
-                    rethrow(ME)
+                if IsOSX
+                    obj.readMouse();
+                else
+                    obj.startQueue();
                 end
             else
                 times = replay.systemTimeStamp;
@@ -140,6 +122,38 @@ classdef DummyGazeBuffer < handle
             end
         end
 
+        function startQueue(obj)
+            devices = GetMouseIndices();
+            assert(~isempty(devices),'No Psychtoolbox mouse device found.')
+            % A device has only one queue. KbQueueCreate would silently
+            % delete the experiment's queue and its unread events.
+            assert(~hasQueue(devices(1)),'Titta:mouseQueueInUse',...
+                ['Cannot use the mouse as dummy gaze: there already is a Psychtoolbox event queue for this mouse, '...
+                'created by your code or by another dummy mode instance. Either release it first '...
+                '(KbQueueRelease(%d), or stop gaze recording in the other instance), or set buffer.replayGaze '...
+                'to use recorded gaze instead of the mouse.'],devices(1))
+            % Request absolute cursor coordinates and button transitions.
+            KbQueueCreate(devices(1),[],2,100000);
+            obj.device = devices(1);
+            try
+                KbQueueStart(obj.device);
+                obj.readMouse();
+            catch ME
+                obj.releaseQueue();
+                rethrow(ME)
+            end
+        end
+
+        function readMouse(obj)
+            [x,y,b] = GetMouse();
+            if IsWin && numel(b)>2
+                b = b([1 3 2]);     % left, middle, right there. The queue has left, right, middle
+            end
+            obj.mouse = [x y];
+            obj.buttons = false(1,3);
+            obj.buttons(1:min(3,numel(b))) = b(1:min(3,numel(b)));
+        end
+
         function releaseQueue(obj)
             obj.recording = false;
             obj.replayTimes = [];
@@ -186,6 +200,11 @@ classdef DummyGazeBuffer < handle
                 obj.next = last;
                 return
             end
+            if isempty(obj.device)      % macOS, no queue
+                obj.readMouse();
+                obj.sampleUntil(nowPTB);
+                return
+            end
             % Only drain the events already queued. A continuously moving
             % mouse must not prevent a call to peekN from returning.
             for k=1:KbEventAvail(obj.device)
@@ -216,7 +235,7 @@ classdef DummyGazeBuffer < handle
                 rect = rects(idx,:);
                 xy = ((obj.mouse-rect(1:2))./(rect(3:4)-rect(1:2))).';
             end
-            % PTB button order is left/right/middle on Windows and
+            % PTB button order is left/right/middle on Windows and macOS, and
             % left/middle/right on X11. Middle invalidates both eyes.
             buttons = obj.buttons;
             if IsLinux, buttons = buttons([1 3 2]); end
