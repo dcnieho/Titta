@@ -237,7 +237,7 @@ class _Procedure:
         if result is None:
             return False
         extra = None
-        if kind == 'Compute':
+        if kind == 'Compute':       # also removes it from the event that is sent to the controller
             extra = without_other_eye(result.calibration_result, tracker.calibration_eye)
         elif kind == 'GetCalibrationData':
             extra = tracker.calibrated_eyes

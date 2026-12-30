@@ -279,7 +279,7 @@ Finally, an automated calibration controller class has been developed that uses 
 |`val_collect_done`|`val`|Collection for a point ended|The validation record|
 |`cal_discard`|`cal`|Data for a point was discarded|SDK result, success if `result.status==0`|
 |`val_discard`|`val`|Data for a point was discarded|`[]`|
-|`cal_compute_and_apply`|`cal`|Computation of a calibration ended|SDK result. Successful if `result.status==0` and `result.calibrationResult.status` starts with `Success`|
+|`cal_compute_and_apply`|`cal`|Computation of a calibration ended|SDK result. Successful if `result.status==0` and `result.calibrationResult.status` starts with `Success`. When calibrating one eye, the `samples` of each point only contain that eye|
 |`cal_load`|`cal`|A stored calibration was loaded, also when the previous one is restored after a failed load|SDK result|
 |`cal_cleared`|`cal`|Calibration was cleared, also because of a change of eye or because loading a calibration failed|`[]`|
 |`cal_finished`, `val_finished`|current mode|Interface is closing|Output of `calibrateAdvanced()`|

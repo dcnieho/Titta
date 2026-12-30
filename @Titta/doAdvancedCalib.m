@@ -200,7 +200,9 @@ function isDone = checkTracker(obj,wpnt,state,drawFunction)
     end
     switch kind
         case 'Compute'
-            state.complete(result,fixupTobiiCalResult(result.calibrationResult,Titta.eyeMask(obj.calibrationEye)));
+            % also for the event that is sent to the controller
+            result.calibrationResult = fixupTobiiCalResult(result.calibrationResult,Titta.eyeMask(obj.calibrationEye));
+            state.complete(result,result.calibrationResult);
         case 'GetCalibrationData'
             state.complete(result,obj.calibratedEyes);
         otherwise

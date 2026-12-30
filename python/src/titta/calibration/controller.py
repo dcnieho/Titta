@@ -15,7 +15,8 @@ class PointEvent(NamedTuple):
       ``status`` is 0 if collecting succeeded. For validation it is the record
     - ``<stage>_discard``: data of the point were discarded
     - ``cal_compute_and_apply``: a computation ended. It was successful if ``result.status`` is
-      0 and ``result.calibration_result.status`` starts with ``'success'``
+      0 and ``result.calibration_result.status`` starts with ``'success'``. The samples of each
+      point are only those of the eyes that are calibrated
     - ``cal_load``: a stored calibration was loaded
     - ``cal_cleared``: the calibration was cleared, also when changing the eye
     - ``<stage>_enter``: the interface changed to this stage. Sent to the function of the previous one
