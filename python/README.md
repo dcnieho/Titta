@@ -71,8 +71,10 @@ session.save('recordings/subj1', append_version=True)
 
 Use `Titta(settings, dummy=True)` to try an experiment without an eye tracker. The mouse then provides the gaze.
 
-Times that you give to `send_message` are in seconds, as `win.flip()` and `core.getTime()` of PsychoPy return them. Two other kinds of time need attention:
+Times that you give to `send_message` are in seconds on the clock of the flips, as `win.flip()` returns them. For other times:
 
+- For something that happens now, leave out the time: `tracker.send_message('response')`.
+- Do not use `core.getTime()`. PsychoPy can use another clock for the flips, and does so in each experiment that is made with Builder. The two then differ by seconds. If you need the current time on the clock of the flips, use `logging.defaultClock.getTime()`, after `from psychopy import logging`.
 - `key.tDown` of a key press is on another clock. Use `titta.time.from_ptb(key.tDown)`.
 - Do not use times from a clock that you made yourself, such as `core.Clock()`. Titta does not know when it was last reset.
 

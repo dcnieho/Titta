@@ -1,14 +1,17 @@
 """Times.
 
-Functions that tell Titta when something happened, such as ``send_message``, take times of PsychoPy in seconds,
-as returned by ``win.flip()`` and ``core.getTime()``. Convert other times first:
+Functions that tell Titta when something happened, such as ``send_message``, take times on the clock of the flips,
+in seconds, as returned by ``win.flip()``. That clock is ``psychopy.logging.defaultClock``. For other times:
 
+- For the current time, leave out the time in ``send_message``. For the current time on the clock of the flips,
+  use ``logging.defaultClock.getTime()``, with ``logging`` from ``psychopy``.
 - ``key.tDown`` of a key press is a time of Psychtoolbox, use :func:`from_ptb`.
-- For a clock of your own, such as ``core.Clock()``, use ``core.getTime()`` instead. Titta cannot
-  know when your clock was last reset.
+- Do not use ``core.getTime()``. PsychoPy can use another clock for the flips, and does so in each experiment that is
+  made with Builder. The two then differ by seconds.
+- Do not use a clock of your own, such as ``core.Clock()``. Titta cannot know when it was last reset.
 
 Timestamps in the data are in whole microseconds on the system clock of the Tobii SDK, and so are the time ranges
-of ``tracker.buffer``. Use :func:`to_system_time` to get these for a time of PsychoPy.
+of ``tracker.buffer``. Use :func:`to_system_time` to get these for the time of a flip.
 
 On Windows, PsychoPy and Psychtoolbox use the same clock as the Tobii SDK. On Linux and macOS
 their clocks differ, and are converted with an offset that is measured.
@@ -19,7 +22,7 @@ import numbers
 import os
 
 _sources = {}   # functions that read a clock, looked up once
-_MAX_AHEAD = 10 * 10**6     # a time further in the future is from another clock. Times can be as old as the user wants
+_MAX_AHEAD = 500000     # a time further in the future is from another clock. Times can be as old as the user wants
 
 
 def now():
@@ -28,20 +31,27 @@ def now():
 
 
 def from_ptb(seconds):
-    """The time of PsychoPy for one of Psychtoolbox, such as ``psychtoolbox.GetSecs()`` or that of a key press. Both are in seconds."""
+    """The time on the clock of the flips for one of Psychtoolbox, such as ``psychtoolbox.GetSecs()`` or that of a key press.
+
+    Both are in seconds.
+    """
     return _convert(seconds, 'psychtoolbox', 'psychopy') - _psychopy_start()
 
 
 def to_system_time(seconds):
-    """The time on the system clock, in microseconds, for a time of PsychoPy in seconds, such as from ``win.flip()``."""
+    """The time on the system clock, in microseconds, for a time on the clock of the flips in seconds, as ``win.flip()`` returns.
+
+    Do not use ``core.getTime()``, which can be another clock. See the top of this module.
+    """
     if isinstance(seconds, bool) or not isinstance(seconds, numbers.Real):
-        raise TypeError(f'{seconds!r} is not a time. Use a time of PsychoPy in seconds, such as from win.flip().')
+        raise TypeError(f'{seconds!r} is not a time. Use a time in seconds, as win.flip() returns.')
     if math.isfinite(seconds) and seconds >= 0:
         time = flip_time(seconds)
         if time <= now() + _MAX_AHEAD:
             return time
-    raise ValueError(f'{seconds!r} is not a time of PsychoPy in seconds, such as from win.flip() or core.getTime(). '
-                     'For a time of Psychtoolbox, such as key.tDown, use titta.time.from_ptb.')
+    raise ValueError(f'{seconds!r} is not a time on the clock of the flips in seconds, as win.flip() returns. For a time of '
+                     'Psychtoolbox, such as key.tDown, use titta.time.from_ptb. Do not use core.getTime() or a clock of '
+                     'your own, but psychopy.logging.defaultClock.getTime().')
 
 
 def flip_time(seconds):
@@ -50,7 +60,7 @@ def flip_time(seconds):
 
 
 def _psychopy_start():
-    # win.flip() and core.getTime() count from here
+    # win.flip() counts from here. Look it up each time, as Builder replaces this clock, and changes it after a pause
     from psychopy import logging
     return logging.defaultClock.getLastResetTime()
 

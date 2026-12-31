@@ -414,7 +414,7 @@ def _range(start, end):
     for t in (start, end):
         if t is not None and (isinstance(t, bool) or not isinstance(t, numbers.Integral)):
             raise TypeError(f'A time range is in whole microseconds, not {t!r}. '
-                            'For a time of PsychoPy, such as from win.flip(), use titta.time.to_system_time.')
+                            'For a time that win.flip() returned, use titta.time.to_system_time.')
     return tuple(None if t is None else int(t) for t in (start, end))
 
 

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 import psychopy
-from psychopy import core, visual
+from psychopy import core, logging, visual
 
 from titta import Titta, get_gaze_duration_in_area, stimulus_info
 from titta.calibration import NonHumanPrimateController, VideoDisplay, VideoPlayer
@@ -106,7 +106,7 @@ def show(stimulus, operator_stimulus, message, rect=None, duration=None, looking
         outline.size = (right - left) * scale, (bottom - top) * scale
         outline.pos = ((left + right - win.size[0]) / 2 * scale, (win.size[1] - top - bottom) / 2 * scale)
     try:
-        while duration is None or t + duration - core.getTime() > 3 * frame_time:
+        while duration is None or t + duration - logging.defaultClock.getTime() > 3 * frame_time:
             if operator_stimulus:
                 operator_stimulus.draw()
             if rect is not None:
@@ -124,7 +124,7 @@ def show(stimulus, operator_stimulus, message, rect=None, duration=None, looking
             operator_win.flip()
     finally:
         reward.stop()
-    core.wait(max(0, t + duration - .75 * frame_time - core.getTime()))
+    core.wait(max(0, t + duration - .75 * frame_time - logging.defaultClock.getTime()))
 
 
 tracker.buffer.start('gaze')

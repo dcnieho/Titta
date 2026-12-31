@@ -5,7 +5,7 @@ participant, so that it does not affect the timing of the stimuli. The screens c
 """
 from pathlib import Path
 
-from psychopy import core, visual
+from psychopy import core, logging, visual
 
 from titta import Titta, stimulus_info
 from titta.calibration import AnimatedDisplay
@@ -65,13 +65,13 @@ def show(stimulus, operator_stimulus, duration, message):
     t = win.flip()
     tracker.send_message(message, t)
     end = t + duration
-    while end - core.getTime() > 3 * frame_time:
+    while end - logging.defaultClock.getTime() > 3 * frame_time:
         if operator_stimulus:
             operator_stimulus.draw()
         gaze = tracker.buffer.peek_n('gaze', round(LIVE_GAZE_TIME * tracker.frequency))
         draw_live_gaze(operator_win, gaze, LIVE_GAZE_TIME, resolution=win.size)
         operator_win.flip()
-    core.wait(max(0, end - .75 * frame_time - core.getTime()))
+    core.wait(max(0, end - .75 * frame_time - logging.defaultClock.getTime()))
 
 
 tracker.buffer.start('gaze')

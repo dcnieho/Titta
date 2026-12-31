@@ -325,13 +325,14 @@ class Titta:
     def send_message(self, text, time=None):
         """Store a message with a time, by default the current time.
 
-        ``time`` is a time of PsychoPy in seconds, such as that of a stimulus::
+        ``time`` is a time on the clock of the flips in seconds, such as that of a stimulus::
 
             stimulus.draw()
             t = win.flip()
             tracker.send_message('STIM ON', t)
 
-        For the time of a key press, use ``titta.time.from_ptb(key.tDown)``. Returns the time that was
+        For the time of a key press, use ``titta.time.from_ptb(key.tDown)``. Do not use
+        ``core.getTime()``, as that can be another clock, see ``titta.time``. Returns the time that was
         stored, which is in microseconds, as the timestamps of gaze.
         """
         return self._store_message(text, None if time is None else to_system_time(time))

@@ -52,8 +52,8 @@ class TalkToProLab:
 
     ``host`` is the address of the computer with Pro Lab, if that is another one. The clocks of both
     computers are then synchronized when connecting and again when sending events, so send some
-    regularly. Times are times of PsychoPy in seconds, such as from ``win.flip()``. For others,
-    see ``titta.time``.
+    regularly. Times are in seconds on the clock of the flips, as ``win.flip()`` returns. Do not use
+    ``core.getTime()``, as that can be another clock. For other times, see ``titta.time``.
 
     All methods wait for the response of Pro Lab. That usually takes less than a millisecond, but
     can take longer, so upload media before the experiment and send events between trials.
@@ -387,7 +387,7 @@ class TalkToProLab:
     def send_stimulus_event(self, media_id, start, end=None, *, position=None, background=None):
         """Tell Pro Lab when an image or video from the project was shown.
 
-        ``start`` and ``end`` are times of PsychoPy in seconds, as ``win.flip()`` returns. Without ``end``, it was
+        ``start`` and ``end`` are times in seconds, as ``win.flip()`` returns. Without ``end``, it was
         shown until the next stimulus. The last stimulus of a recording needs an end. Stimuli can be sent in any
         order, but cannot overlap. One can start at the time at which the previous one ends.
 
